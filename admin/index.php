@@ -11,7 +11,11 @@ if (!isset($_SESSION['admin_id'])) {
     exit;
 }
 
-// Chặn tài khoản Sinh viên vào trang Quản trị:
+// Chặn tài khoản Phòng ban IT / Sinh viên vào trang Quản trị tổng:
+if (($_SESSION['admin_role'] ?? '') === 'it_staff') {
+    header('Location: ../it_notify.php');
+    exit;
+}
 if (($_SESSION['admin_role'] ?? '') !== 'admin') {
     header('Location: ../index.php');
     exit;
@@ -43,6 +47,7 @@ $pdo->exec("SET NAMES utf8mb4");
 ensureUsersExpiryColumn($pdo);
 ensureIncidentReportScreenshotColumn($pdo);
 ensureItChannelAnnouncementsTable($pdo);
+ensureItStaffRoleAndDefaultAccount($pdo);
 purgeExpiredStudentAccounts($pdo);
 
 $adminId   = (int) $_SESSION['admin_id'];
@@ -1066,7 +1071,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     setFlash('danger', 'Mật khẩu phải có tối thiểu 6 ký tự để đảm bảo an toàn.');
                     break;
                 }
-                if (!in_array($newRole, ['admin', 'student'], true)) {
+                if (!in_array($newRole, ['admin', 'it_staff', 'student'], true)) {
                     $newRole = 'student';
                 }
 
@@ -1143,7 +1148,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $targetUserId = (int)($_POST['user_id'] ?? 0);
                 $targetRole   = trim($_POST['role'] ?? '');
 
-                if ($targetUserId <= 0 || !in_array($targetRole, ['admin', 'student'], true)) {
+                if ($targetUserId <= 0 || !in_array($targetRole, ['admin', 'it_staff', 'student'], true)) {
                     setFlash('danger', 'Dữ liệu vai trò không hợp lệ.');
                     break;
                 }
@@ -1866,18 +1871,12 @@ for ($i = 2; $i >= 0; $i--) {
     ];
 }
 
-// Kênh tiếp nhận thông báo từ Bộ phận CNTT
+// Kênh tiếp nhận thông báo từ Bộ phận CNTT (kèm trạng thái tiến độ IT & sự cố/bảo trì liên kết)
 $itChannelConfig = getItChannelConfig($pdo);
 $itChannelItems = [];
 $itChannelNewCount = 0;
 try {
-    $itChannelItems = $pdo->query(
-        'SELECT a.*, COALESCE(s.name, "Hệ thống chung") AS service_name
-         FROM it_channel_announcements a
-         LEFT JOIN services s ON s.id = a.service_id
-         ORDER BY (a.status = "new") DESC, a.created_at DESC, a.id DESC
-         LIMIT 60'
-    )->fetchAll(PDO::FETCH_ASSOC);
+    $itChannelItems = fetchItDepartmentAnnouncements($pdo, null, 60);
     $itChannelNewCount = count(array_filter($itChannelItems, fn($x) => ($x['status'] ?? '') === 'new'));
 } catch (Throwable $e) {
     error_log('[Admin IT Channel Fetch Error] ' . $e->getMessage());
@@ -3653,6 +3652,8 @@ $aiSettings = loadAiSettings();
                         <td>
                           <?php if ($u['role'] === 'student'): ?>
                             <span class="badge bg-teal-soft text-teal border border-teal-subtle"><i class="fa-solid fa-user-graduate me-1"></i>Sinh viên</span>
+                          <?php elseif ($u['role'] === 'it_staff'): ?>
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="fa-solid fa-headset me-1"></i>Phòng IT</span>
                           <?php else: ?>
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa-solid fa-shield-halved me-1"></i>Admin</span>
                           <?php endif; ?>
@@ -4458,14 +4459,37 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                           <i class="fa-regular fa-clock me-1"></i>Khung IT báo: <?= date('H:i d/m', strtotime((string) $it['scheduled_at'])) ?> – <?= date('H:i d/m', strtotime((string) $it['expected_end'])) ?>
                         </div>
                       <?php endif; ?>
+                      <?php if (!empty($it['it_progress_status']) || !empty($it['it_progress_note'])): ?>
+                        <div class="mt-1 p-1 px-2 rounded border bg-info-subtle text-info-emphasis" style="font-size:0.75rem">
+                          <strong><i class="fa-solid fa-arrows-rotate me-1"></i>IT cập nhật:</strong>
+                          <?= htmlspecialchars(mapItProgressStatusLabel((string) ($it['it_progress_status'] ?? ''))) ?>
+                          <?php if (!empty($it['it_progress_note'])): ?>
+                            — <?= htmlspecialchars((string) $it['it_progress_note']) ?>
+                          <?php endif; ?>
+                        </div>
+                      <?php endif; ?>
                     </td>
                     <td>
                       <span class="badge <?= $itMeta['status_badge'] ?>"><?= htmlspecialchars($itMeta['status_label']) ?></span>
                       <?php if (!empty($it['linked_incident_id'])): ?>
-                        <div class="mt-1"><span class="badge bg-danger-subtle text-danger border">Sự cố #<?= (int) $it['linked_incident_id'] ?></span></div>
+                        <div class="mt-1">
+                          <span class="badge bg-danger-subtle text-danger border">
+                            Sự cố #<?= (int) $it['linked_incident_id'] ?>
+                            <?php if (!empty($it['linked_incident_status'])): ?>
+                              · <?= htmlspecialchars(mapItProgressStatusLabel((string) $it['linked_incident_status'])) ?>
+                            <?php endif; ?>
+                          </span>
+                        </div>
                       <?php endif; ?>
                       <?php if (!empty($it['linked_maintenance_id'])): ?>
-                        <div class="mt-1"><span class="badge bg-warning-subtle text-warning-emphasis border">Bảo trì #<?= (int) $it['linked_maintenance_id'] ?></span></div>
+                        <div class="mt-1">
+                          <span class="badge bg-warning-subtle text-warning-emphasis border">
+                            Bảo trì #<?= (int) $it['linked_maintenance_id'] ?>
+                            <?php if (!empty($it['linked_maintenance_status'])): ?>
+                              · <?= htmlspecialchars(mapItProgressStatusLabel((string) $it['linked_maintenance_status'])) ?>
+                            <?php endif; ?>
+                          </span>
+                        </div>
                       <?php endif; ?>
                     </td>
                     <td class="text-end" style="white-space:nowrap">
@@ -5025,6 +5049,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               <label class="form-label small fw-600">Phân quyền vai trò <span class="text-danger">*</span></label>
               <select name="role" class="form-select" required>
                 <option value="student" selected>Sinh viên (student) - Chỉ xem lịch dịch vụ</option>
+                <option value="it_staff">Phòng ban IT (it_staff) - Cổng gửi tin &amp; cập nhật sự cố IT</option>
                 <option value="admin">Quản trị viên (admin) - Toàn quyền hệ thống</option>
               </select>
               <div class="form-text small">Tài khoản Sinh viên có thời hạn sử dụng tự động là 6 năm kể từ ngày tạo.</div>
@@ -5103,6 +5128,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               <label class="form-label small fw-600">Chọn vai trò mới</label>
               <select id="changeRoleSelect" name="role" class="form-select">
                 <option value="student">Sinh viên (student) - Chỉ xem lịch dịch vụ ngoài trang chủ</option>
+                <option value="it_staff">Phòng ban IT (it_staff) - Cổng gửi tin &amp; cập nhật sự cố IT</option>
                 <option value="admin">Quản trị viên (admin) - Toàn quyền quản trị hệ thống</option>
               </select>
             </div>

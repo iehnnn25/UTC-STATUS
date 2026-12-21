@@ -279,4 +279,137 @@ class ItChannelAndDownloadTest extends TestCase
                 ->execute([':sid' => $serviceId]);
         }
     }
+
+    public function testItStaffLoginPortalListAndAutoSyncStatusToAdmin(): void
+    {
+        require_once dirname(__DIR__, 2) . '/config/it_channel.php';
+        ensureItStaffRoleAndDefaultAccount($this->pdo);
+
+        $itUser = $this->pdo->query("SELECT id, username, full_name, role FROM users WHERE username = 'phongit' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $this->assertTrue(is_array($itUser) && (int) ($itUser['id'] ?? 0) > 0, 'Phải có tài khoản mặc định phongit.');
+        $this->assertSame('it_staff', $itUser['role'] ?? '');
+
+        $itUserId = (int) $itUser['id'];
+        $itSession = [
+            'admin_id'       => $itUserId,
+            'admin_username' => 'phongit',
+            'admin_name'     => (string) ($itUser['full_name'] ?: 'Phòng Hạ tầng & Mạng CNTT UTH'),
+            'admin_role'     => 'it_staff',
+            'it_notify_csrf' => 'test-it-csrf-token-123',
+        ];
+        $adminSession = [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin',
+        ];
+
+        $serviceRow = $this->pdo->query(
+            "SELECT s.id FROM services s
+             WHERE s.status = 'operational'
+               AND NOT EXISTS (
+                   SELECT 1 FROM incident_services ix
+                   JOIN incidents i ON i.id = ix.incident_id
+                   WHERE ix.service_id = s.id AND i.status <> 'resolved'
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM maintenance_services mx
+                   JOIN maintenances m ON m.id = mx.maintenance_id
+                   WHERE mx.service_id = s.id AND m.status = 'in_progress'
+               )
+             ORDER BY s.id ASC LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+        $serviceId = (int) ($serviceRow['id'] ?? 3);
+        $aid = 0;
+        $incId = 0;
+
+        try {
+            // 1. Tài khoản it_staff bị chặn khỏi trang Admin tổng (redirect ../it_notify.php)
+            $admGuard = $this->callEndpoint('admin/index.php', [], [], $itSession, 'GET');
+            $this->assertSame(302, $admGuard['http_code']);
+
+            // 2. Tài khoản it_staff mở it_notify.php & gửi báo sự cố không cần nhập Key
+            $sendRes = $this->callEndpoint('it_notify.php', [], [
+                'csrf_token'  => 'test-it-csrf-token-123',
+                'action'      => 'send_announcement',
+                'source_name' => 'Phòng Hạ tầng & Mạng CNTT UTH',
+                'category'    => 'outage',
+                'priority'    => 'urgent',
+                'service_id'  => $serviceId,
+                'title'       => 'QA IT Staff Outage Sync',
+                'content'     => 'Đang mất kết nối tạm thời ở máy chủ Thư viện số.',
+            ], $itSession, 'POST');
+            $this->assertSame(200, $sendRes['http_code']);
+            $this->assertStringContainsString('QA IT Staff Outage Sync', $sendRes['stdout']);
+            $this->assertStringContainsString('Chờ Admin xử lý', $sendRes['stdout']);
+
+            $stmtFind = $this->pdo->prepare("SELECT id FROM it_channel_announcements WHERE title = 'QA IT Staff Outage Sync' ORDER BY id DESC LIMIT 1");
+            $stmtFind->execute();
+            $aid = (int) $stmtFind->fetchColumn();
+            $this->assertTrue($aid > 0);
+
+            // 3. Admin công bố sự cố từ thông báo của Phòng IT
+            $pubRes = $this->callEndpoint('api/it_channel.php', [], [
+                'action'          => 'publish_incident',
+                'announcement_id' => $aid,
+                'severity'        => 'critical',
+            ], $adminSession, 'POST');
+            $this->assertSame(200, $pubRes['http_code']);
+            $incId = (int) ($pubRes['json']['incident_id'] ?? 0);
+            $this->assertTrue($incId > 0);
+
+            $svcDuring = $this->pdo->query("SELECT status FROM services WHERE id = {$serviceId}")->fetchColumn();
+            $this->assertSame('major_outage', $svcDuring);
+
+            // 4. Phòng IT xem lại danh sách đã gửi -> thấy trạng thái Sự cố #incId từ Admin
+            $listView = $this->callEndpoint('it_notify.php', [], [], $itSession, 'GET');
+            $this->assertSame(200, $listView['http_code']);
+            $this->assertStringContainsString("Sự cố #{$incId}", $listView['stdout']);
+
+            // 5. Phòng IT cập nhật tiến độ sang 'monitoring' -> tự đồng bộ sang incidents
+            $monRes = $this->callEndpoint('it_notify.php', [], [
+                'csrf_token'      => 'test-it-csrf-token-123',
+                'action'          => 'update_it_progress',
+                'announcement_id' => $aid,
+                'progress_status' => 'monitoring',
+                'progress_note'   => 'Đã khởi động lại cụm máy chủ, đang theo dõi.',
+            ], $itSession, 'POST');
+            $this->assertSame(200, $monRes['http_code']);
+            $incStatusMon = $this->pdo->query("SELECT status FROM incidents WHERE id = {$incId}")->fetchColumn();
+            $this->assertSame('monitoring', $incStatusMon);
+
+            // 6. Phòng IT cập nhật 'resolved' -> tự đóng sự cố bên Admin & khôi phục dịch vụ về operational
+            $resDone = $this->callEndpoint('it_notify.php', [], [
+                'csrf_token'      => 'test-it-csrf-token-123',
+                'action'          => 'update_it_progress',
+                'announcement_id' => $aid,
+                'progress_status' => 'resolved',
+                'progress_note'   => 'Đã khắc phục hoàn toàn, hệ thống ổn định.',
+            ], $itSession, 'POST');
+            $this->assertSame(200, $resDone['http_code']);
+
+            $incStatusDone = $this->pdo->query("SELECT status FROM incidents WHERE id = {$incId}")->fetchColumn();
+            $svcStatusDone = $this->pdo->query("SELECT status FROM services WHERE id = {$serviceId}")->fetchColumn();
+            $annRowAfter   = $this->pdo->query("SELECT status, action_taken, it_progress_status FROM it_channel_announcements WHERE id = {$aid}")->fetch(PDO::FETCH_ASSOC);
+
+            $this->assertSame('resolved', $incStatusDone);
+            $this->assertSame('operational', $svcStatusDone);
+            $this->assertSame('archived', $annRowAfter['status'] ?? '');
+            $this->assertSame('restored_operational', $annRowAfter['action_taken'] ?? '');
+            $this->assertSame('resolved', $annRowAfter['it_progress_status'] ?? '');
+        } finally {
+            if ($incId > 0) {
+                $this->pdo->prepare('DELETE FROM incident_updates WHERE incident_id = :id')->execute([':id' => $incId]);
+                $this->pdo->prepare('DELETE FROM incident_services WHERE incident_id = :id')->execute([':id' => $incId]);
+                $this->pdo->prepare('DELETE FROM incidents WHERE id = :id')->execute([':id' => $incId]);
+            }
+            if ($aid > 0) {
+                $this->pdo->prepare('DELETE FROM it_channel_announcements WHERE id = :id')->execute([':id' => $aid]);
+                $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "it_channel" AND target_id = :id')->execute([':id' => $aid]);
+            }
+            $this->pdo->prepare('DELETE FROM service_status_history WHERE service_id = :sid AND (reason LIKE :p1 OR reason LIKE :p2)')
+                ->execute([':sid' => $serviceId, ':p1' => '%Phòng%IT%', ':p2' => '%tự động từ cập nhật Phòng%']);
+            $this->pdo->prepare("UPDATE services SET status = 'operational', updated_at = NOW() WHERE id = :sid")
+                ->execute([':sid' => $serviceId]);
+        }
+    }
 }

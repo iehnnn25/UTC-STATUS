@@ -157,6 +157,14 @@ function formatStudentExpiryInfo(?string $expiresAt, string $role): array
         ];
     }
 
+    if ($role === 'it_staff') {
+        return [
+            'label'       => 'Vĩnh viễn',
+            'sublabel'    => 'Tài khoản Phòng ban IT',
+            'badge_class' => 'bg-info-subtle text-info-emphasis border border-info-subtle',
+        ];
+    }
+
     $ts = ($expiresAt !== null && trim($expiresAt) !== '') ? strtotime($expiresAt) : false;
     if ($ts === false) {
         return [

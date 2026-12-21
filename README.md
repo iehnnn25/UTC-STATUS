@@ -17,6 +17,7 @@ Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Sta
 | Vai trò | Tên đăng nhập | Mật khẩu mặc định | Quyền hạn |
 | :--- | :--- | :--- | :--- |
 | **Quản trị viên (Admin)** | `admin` | `Admin@123` | Toàn quyền: Thêm/Sửa/Xóa Dịch vụ & Nhóm, Quản lý Sự cố & Bảo trì, Health Check, Xem Nhật ký Audit |
+| **Phòng ban IT (IT Staff)** | `phongit` | `PhongIT@123` | Đăng nhập vào Cổng Phòng ban IT (`it_notify.php`): gửi thông báo Sự cố/Bảo trì/Khôi phục, xem danh sách đã gửi & trạng thái Admin, tự cập nhật tiến độ đồng bộ trực tiếp sang Admin |
 | **Sinh viên (Student)** | `sinhvien` | `SinhVien@123` | Tra cứu trạng thái dịch vụ, xem lịch bảo trì và gửi báo cáo sự cố |
 
 > Đổi các mật khẩu mẫu ngay sau khi cài đặt và không dùng tài khoản mặc định trên hệ thống công khai.

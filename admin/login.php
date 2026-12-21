@@ -26,11 +26,13 @@ require_once __DIR__ . '/../config/auth_otp.php';
 require_once __DIR__ . '/../config/student_email.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
 require_once __DIR__ . '/../config/account_expiry.php';
+require_once __DIR__ . '/../config/it_channel.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
 
 purgeExpiredStudentAccounts($pdo);
+ensureItStaffRoleAndDefaultAccount($pdo);
 
 $siteLockState = getActiveMaintenanceLockState($pdo);
 $isAdminAccess = (($_GET['admin_access'] ?? '') === '1') || (($_POST['admin_access'] ?? '') === '1');
@@ -110,6 +112,9 @@ function completeAuthenticatedSessionLogin(
     if (($user['role'] ?? '') === 'student') {
         setFlash('success', 'Chào mừng sinh viên ' . htmlspecialchars((string) $_SESSION['admin_name']) . ' đã đăng nhập vào Hệ thống Lịch Dịch Vụ UTH.');
         header('Location: ../index.php');
+    } elseif (($user['role'] ?? '') === 'it_staff') {
+        setFlash('success', 'Đăng nhập thành công! Chào mừng ' . htmlspecialchars((string) $_SESSION['admin_name']) . ' vào Cổng Báo Tin Phòng Ban IT.');
+        header('Location: ../it_notify.php');
     } else {
         setFlash('success', 'Đăng nhập thành công! Chào mừng ' . htmlspecialchars((string) $_SESSION['admin_name']) . ' quay trở lại Bảng Quản trị.');
         header('Location: index.php');
@@ -148,7 +153,7 @@ if (!isset($_SESSION['admin_id']) && !empty($_COOKIE['status_admin_remember'])) 
                     'httponly' => true,
                     'samesite' => 'Lax',
                 ]);
-            } elseif ($u && !empty($u['remember_token']) && password_verify($cToken, $u['remember_token']) && (empty($siteLockState['locked']) || ($u['role'] ?? '') === 'admin')) {
+            } elseif ($u && !empty($u['remember_token']) && password_verify($cToken, $u['remember_token']) && (empty($siteLockState['locked']) || in_array(($u['role'] ?? ''), ['admin', 'it_staff'], true))) {
                 session_regenerate_id(true);
                 $_SESSION['admin_id']       = (int) $u['id'];
                 $_SESSION['admin_name']     = !empty($u['full_name']) ? $u['full_name'] : $u['username'];
@@ -158,6 +163,8 @@ if (!isset($_SESSION['admin_id']) && !empty($_COOKIE['status_admin_remember'])) 
 
                 if ($u['role'] === 'student') {
                     header('Location: ../index.php');
+                } elseif ($u['role'] === 'it_staff') {
+                    header('Location: ../it_notify.php');
                 } else {
                     header('Location: index.php');
                 }
@@ -167,10 +174,14 @@ if (!isset($_SESSION['admin_id']) && !empty($_COOKIE['status_admin_remember'])) 
     }
 }
 
-// Redirect if already logged in (chỉ cho phép admin đi tiếp khi đang khóa bảo trì)
+// Redirect if already logged in (chỉ cho phép admin & phòng IT đi tiếp khi đang khóa bảo trì)
 if (isset($_SESSION['admin_id'])) {
     if (($_SESSION['admin_role'] ?? '') === 'admin') {
         header('Location: index.php');
+        exit;
+    }
+    if (($_SESSION['admin_role'] ?? '') === 'it_staff') {
+        header('Location: ../it_notify.php');
         exit;
     }
     if (empty($siteLockState['locked'])) {
@@ -275,7 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit;
                 }
 
-                if (!empty($siteLockState['locked']) && ($user['role'] ?? '') !== 'admin') {
+                if (!empty($siteLockState['locked']) && !in_array(($user['role'] ?? ''), ['admin', 'it_staff'], true)) {
                     logAuthAction(
                         $pdo,
                         (int) $user['id'],
@@ -283,7 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'login_blocked_maintenance',
                         'Đăng nhập sinh viên tạm khóa do hệ thống đang ở chế độ bảo trì'
                     );
-                    setFlash('danger', 'Hệ thống đang trong thời gian bảo trì nên tạm khóa đăng nhập sinh viên. Chỉ Quản trị viên được phép truy cập.');
+                    setFlash('danger', 'Hệ thống đang trong thời gian bảo trì nên tạm khóa đăng nhập sinh viên. Chỉ Quản trị viên và Phòng ban IT được phép truy cập.');
                     header('Location: login.php?tab=login&admin_access=1');
                     exit;
                 }

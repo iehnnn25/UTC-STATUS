@@ -1,10 +1,15 @@
 <?php
 /**
- * UTH STATUS – Cổng Gửi Thông Báo Từ Phòng Ban IT Nhà Trường Tới Admin
+ * UTH STATUS – Cổng Gửi Thông Báo & Theo Dõi Xử Lý Dành Cho Phòng Ban IT
  * File: it_notify.php
  *
- * Trang dành cho Phòng ban IT (Đội mạng, Hệ thống, Vận hành) gửi nhanh thông báo
- * Sự cố, Kế hoạch Bảo trì hoặc Xác nhận Hoàn thành / Khôi phục về cho Admin UTH STATUS xử lý.
+ * Luồng vận hành:
+ *  - Tài khoản Phòng ban IT (`role = 'it_staff'`, mẫu: `phongit` / `PhongIT@123`) đăng nhập
+ *    tại `admin/login.php` sẽ được chuyển thẳng vào trang này.
+ *  - Gửi thông báo Sự cố / Kế hoạch Bảo trì / Khôi phục / Cảnh báo tới Trang Quản trị Admin UTH STATUS.
+ *  - Xem danh sách toàn bộ thông báo đã gửi và trạng thái cập nhật mới nhất từ Admin UTH STATUS.
+ *  - Tự cập nhật tiến độ hoặc đánh dấu "Đã khắc phục hoàn toàn / Đã hoàn tất bảo trì" để hệ thống
+ *    tự động đồng bộ sang Sự cố / Lịch bảo trì / Trạng thái dịch vụ bên Admin & Trang Sinh viên.
  */
 
 declare(strict_types=1);
@@ -17,6 +22,7 @@ require_once __DIR__ . '/config/it_channel.php';
 $pdo = Database::getInstance();
 $pdo->exec('SET NAMES utf8mb4');
 ensureItChannelAnnouncementsTable($pdo);
+ensureItStaffRoleAndDefaultAccount($pdo);
 $cfg = getItChannelConfig($pdo);
 
 if (empty($_SESSION['it_notify_csrf'])) {
@@ -24,19 +30,33 @@ if (empty($_SESSION['it_notify_csrf'])) {
 }
 $csrf = $_SESSION['it_notify_csrf'];
 
+$sessionUserId   = (int) ($_SESSION['admin_id'] ?? 0);
+$sessionUserName = (string) ($_SESSION['admin_username'] ?? '');
+$sessionFullName = (string) ($_SESSION['admin_name'] ?? $sessionUserName);
+$sessionRole     = (string) ($_SESSION['admin_role'] ?? '');
+
+$isAdminSession   = $sessionUserId > 0 && $sessionRole === 'admin';
+$isItStaffSession = $sessionUserId > 0 && $sessionRole === 'it_staff';
+$isAuthorizedDept = $isAdminSession || $isItStaffSession;
+
 $services = [];
 try {
-    $services = $pdo->query('SELECT id, name FROM services ORDER BY sort_order ASC, id ASC')->fetchAll(PDO::FETCH_ASSOC);
+    $services = $pdo->query('SELECT id, name, status FROM services ORDER BY sort_order ASC, id ASC')->fetchAll(PDO::FETCH_ASSOC);
 } catch (Throwable $e) {
     $services = [];
 }
 
-$isAdminSession = !empty($_SESSION['admin_id']) && (($_SESSION['admin_role'] ?? '') === 'admin');
-$feedback = null;
+$flash = $_SESSION['flash'] ?? null;
+unset($_SESSION['flash']);
+$feedback = is_array($flash) ? $flash : null;
+
+$defaultSourceName = ($isItStaffSession && $sessionFullName !== '')
+    ? $sessionFullName
+    : 'Phòng Hạ tầng & Mạng CNTT UTH';
 
 // Giữ lại dữ liệu người dùng nhập khi xảy ra lỗi xác thực / validate
 $formState = [
-    'source_name'  => 'Phòng Hạ tầng & Mạng CNTT UTH',
+    'source_name'  => $defaultSourceName,
     'category'     => 'outage',
     'priority'     => 'high',
     'service_id'   => '',
@@ -47,50 +67,116 @@ $formState = [
 ];
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $formState = [
-        'source_name'  => trim((string) ($_POST['source_name'] ?? 'Phòng ban IT UTH')),
-        'category'     => trim((string) ($_POST['category'] ?? 'outage')),
-        'priority'     => trim((string) ($_POST['priority'] ?? 'high')),
-        'service_id'   => trim((string) ($_POST['service_id'] ?? '')),
-        'scheduled_at' => trim((string) ($_POST['scheduled_at'] ?? date('Y-m-d\TH:i'))),
-        'expected_end' => trim((string) ($_POST['expected_end'] ?? date('Y-m-d\TH:i', strtotime('+2 hours')))),
-        'title'        => trim((string) ($_POST['title'] ?? '')),
-        'content'      => trim((string) ($_POST['content'] ?? '')),
-    ];
+    $postAction = trim((string) ($_POST['action'] ?? 'send_announcement'));
 
     if (!hash_equals($csrf, (string) ($_POST['csrf_token'] ?? ''))) {
-        $feedback = ['type' => 'danger', 'message' => 'Phiên làm việc hết hạn. Vui lòng tải lại trang và gửi lại.'];
-    } elseif (empty($cfg['enabled'])) {
-        $feedback = ['type' => 'warning', 'message' => 'Kênh tiếp nhận tin từ Phòng ban IT đang tạm tắt trong cấu hình Admin.'];
-    } else {
-        $providedKey = trim((string) ($_POST['channel_key'] ?? ''));
-        if (!$isAdminSession && ($providedKey === '' || !hash_equals((string) $cfg['webhook_key'], $providedKey))) {
-            $feedback = ['type' => 'danger', 'message' => 'Mã xác thực Kênh IT (X-IT-Channel-Key) không chính xác.'];
+        $feedback = ['type' => 'danger', 'message' => 'Phiên làm việc hết hạn. Vui lòng tải lại trang và thử lại.'];
+    } elseif ($postAction === 'update_it_progress') {
+        if (!$isAuthorizedDept) {
+            $feedback = ['type' => 'danger', 'message' => 'Vui lòng đăng nhập tài khoản Phòng ban IT hoặc Admin để cập nhật trạng thái thông báo.'];
         } else {
-            $res = ingestItChannelAnnouncement($pdo, [
-                'source_channel' => 'it_department_portal',
-                'source_name'    => $formState['source_name'],
-                'category'       => $formState['category'],
-                'priority'       => $formState['priority'],
-                'service_id'     => $formState['service_id'] !== '' ? (int) $formState['service_id'] : null,
-                'title'          => $formState['title'],
-                'content'        => $formState['content'],
-                'scheduled_at'   => $formState['scheduled_at'] ?: null,
-                'expected_end'   => $formState['expected_end'] ?: null,
-                'auto_publish'   => false, // Luôn chuyển vào hộp thư Admin để Admin Công bố / Lên lịch / Khôi phục
-            ], null, $formState['source_name']);
+            $aid       = (int) ($_POST['announcement_id'] ?? 0);
+            $newStatus = trim((string) ($_POST['progress_status'] ?? ''));
+            $note      = trim((string) ($_POST['progress_note'] ?? ''));
 
-            if ($res['ok']) {
-                $feedback = [
-                    'type'    => 'success',
-                    'message' => "Đã gửi thông báo mã [#{$res['id']}] tới Trang Quản trị (Admin UTH STATUS) thành công! Admin sẽ xem và cập nhật trạng thái hệ thống ngay.",
-                ];
-                // Xóa tiêu đề/nội dung sau khi gửi thành công để tránh gửi trùng
-                $formState['title'] = '';
-                $formState['content'] = '';
+            if ($aid <= 0) {
+                $feedback = ['type' => 'danger', 'message' => 'Mã thông báo cần cập nhật không hợp lệ.'];
             } else {
-                $feedback = ['type' => 'danger', 'message' => $res['error'] ?? 'Không thể gửi thông báo.'];
+                $updRes = updateItAnnouncementProgressFromDepartment(
+                    $pdo,
+                    $aid,
+                    $newStatus,
+                    $note,
+                    $sessionUserId,
+                    $sessionFullName !== '' ? $sessionFullName : ($sessionUserName !== '' ? $sessionUserName : 'Phòng ban IT UTH')
+                );
+                if (!empty($updRes['ok'])) {
+                    $syncMsg = !empty($updRes['synced_target'])
+                        ? ' Hệ thống đã tự động đồng bộ: ' . $updRes['synced_target'] . '.'
+                        : '';
+                    $restoredMsg = !empty($updRes['restored_services'])
+                        ? ' Đã cập nhật lại trạng thái cho ' . (int) $updRes['restored_services'] . ' dịch vụ.'
+                        : '';
+                    $feedback = [
+                        'type'    => 'success',
+                        'message' => "Đã cập nhật trạng thái thông báo [#{$aid}] sang \"" . mapItProgressStatusLabel($newStatus) . "\" thành công!{$syncMsg}{$restoredMsg}",
+                    ];
+                } else {
+                    $feedback = ['type' => 'danger', 'message' => $updRes['error'] ?? 'Không thể cập nhật trạng thái.'];
+                }
             }
+        }
+    } else {
+        $formState = [
+            'source_name'  => trim((string) ($_POST['source_name'] ?? $defaultSourceName)),
+            'category'     => trim((string) ($_POST['category'] ?? 'outage')),
+            'priority'     => trim((string) ($_POST['priority'] ?? 'high')),
+            'service_id'   => trim((string) ($_POST['service_id'] ?? '')),
+            'scheduled_at' => trim((string) ($_POST['scheduled_at'] ?? date('Y-m-d\TH:i'))),
+            'expected_end' => trim((string) ($_POST['expected_end'] ?? date('Y-m-d\TH:i', strtotime('+2 hours')))),
+            'title'        => trim((string) ($_POST['title'] ?? '')),
+            'content'      => trim((string) ($_POST['content'] ?? '')),
+        ];
+
+        if (empty($cfg['enabled'])) {
+            $feedback = ['type' => 'warning', 'message' => 'Kênh tiếp nhận tin từ Phòng ban IT đang tạm tắt trong cấu hình Admin.'];
+        } else {
+            $providedKey = trim((string) ($_POST['channel_key'] ?? ''));
+            if (!$isAuthorizedDept && ($providedKey === '' || !hash_equals((string) $cfg['webhook_key'], $providedKey))) {
+                $feedback = ['type' => 'danger', 'message' => 'Mã xác thực Kênh IT (X-IT-Channel-Key) không chính xác.'];
+            } else {
+                $res = ingestItChannelAnnouncement($pdo, [
+                    'source_channel' => 'it_department_portal',
+                    'source_name'    => $formState['source_name'],
+                    'category'       => $formState['category'],
+                    'priority'       => $formState['priority'],
+                    'service_id'     => $formState['service_id'] !== '' ? (int) $formState['service_id'] : null,
+                    'title'          => $formState['title'],
+                    'content'        => $formState['content'],
+                    'scheduled_at'   => $formState['scheduled_at'] ?: null,
+                    'expected_end'   => $formState['expected_end'] ?: null,
+                    'auto_publish'   => false,
+                ], $isAuthorizedDept ? $sessionUserId : null, $formState['source_name']);
+
+                if ($res['ok']) {
+                    $feedback = [
+                        'type'    => 'success',
+                        'message' => "Đã gửi thông báo mã [#{$res['id']}] tới Trang Quản trị (Admin UTH STATUS) thành công! Bạn có thể theo dõi trạng thái xử lý và cập nhật tiến độ ngay ở danh sách bên dưới.",
+                    ];
+                    $formState['title'] = '';
+                    $formState['content'] = '';
+                } else {
+                    $feedback = ['type' => 'danger', 'message' => $res['error'] ?? 'Không thể gửi thông báo.'];
+                }
+            }
+        }
+    }
+}
+
+$sentList = [];
+$statsTotal = 0;
+$statsPending = 0;
+$statsActive = 0;
+$statsDone = 0;
+
+if ($isAuthorizedDept) {
+    $sentList = fetchItDepartmentAnnouncements($pdo, $isAdminSession ? null : $sessionUserId, 80);
+    $statsTotal = count($sentList);
+    foreach ($sentList as $row) {
+        $act = (string) ($row['action_taken'] ?? '');
+        $st  = (string) ($row['status'] ?? 'new');
+        $incSt = (string) ($row['linked_incident_status'] ?? '');
+        $mSt   = (string) ($row['linked_maintenance_status'] ?? '');
+        $isCompleted = ($act === 'restored_operational')
+            || ($st === 'archived')
+            || ($incSt === 'resolved' && $mSt === '')
+            || ($mSt === 'completed' && $incSt === '');
+        if ($isCompleted) {
+            $statsDone++;
+        } elseif ($st === 'new' && empty($row['linked_incident_id']) && empty($row['linked_maintenance_id'])) {
+            $statsPending++;
+        } else {
+            $statsActive++;
         }
     }
 }
@@ -100,7 +186,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cổng Gửi Thông Báo Phòng Ban IT – UTH STATUS</title>
+  <title>Cổng Báo Tin Phòng Ban IT – UTH STATUS</title>
   <link rel="icon" type="image/x-icon" href="favicon.ico" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
@@ -111,47 +197,96 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
       background: linear-gradient(145deg, #f0f9f8 0%, #f8fafc 60%, #eef2ff 100%);
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     }
-    .it-shell { max-width: 780px; margin: 0 auto; padding: 28px 16px 48px; }
+    .it-shell { max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
     .it-card {
       background: #ffffff;
       border-radius: 20px;
       border: 1px solid rgba(15, 110, 102, 0.14);
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
-      padding: 26px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.05);
+      padding: 24px 26px;
+    }
+    .it-stat {
+      background: #fff;
+      border-radius: 14px;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      padding: 14px 16px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
     }
     .btn-uth { background: var(--uth-teal); color: #fff; border: 0; font-weight: 700; }
     .btn-uth:hover { background: var(--uth-teal-dark); color: #fff; }
+    .btn-outline-uth { color: var(--uth-teal); border: 1px solid rgba(15, 110, 102, 0.35); background: #fff; font-weight: 600; }
+    .btn-outline-uth:hover { background: rgba(15, 110, 102, 0.08); color: var(--uth-teal-dark); }
+    .it-table th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; background: #f8fafc; }
+    .it-table td { font-size: 0.87rem; vertical-align: top; }
+    .filter-pill.active { background: var(--uth-teal) !important; color: #fff !important; border-color: var(--uth-teal) !important; }
   </style>
 </head>
 <body>
   <div class="it-shell">
+    <!-- Topbar -->
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
       <div class="d-flex align-items-center gap-2">
-        <img src="assets/img/icons/icon-192.png" alt="UTH" width="38" height="38" class="rounded-3 border" />
+        <img src="assets/img/icons/icon-192.png" alt="UTH" width="40" height="40" class="rounded-3 border bg-white p-1" />
         <div>
-          <div class="fw-bold" style="color:var(--uth-teal)">CỔNG BÁO TIN PHÒNG BAN IT</div>
-          <div class="small text-muted">Gửi thông báo Sự cố / Bảo trì / Hoàn thành về Admin UTH STATUS</div>
+          <div class="fw-bold d-flex align-items-center gap-2" style="color:var(--uth-teal)">
+            <span>CỔNG BÁO TIN PHÒNG BAN IT</span>
+            <?php if ($isItStaffSession): ?>
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:0.7rem">PHÒNG IT</span>
+            <?php elseif ($isAdminSession): ?>
+              <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.7rem">ADMIN</span>
+            <?php endif; ?>
+          </div>
+          <div class="small text-muted">Gửi thông báo Sự cố / Bảo trì / Hoàn thành về Admin UTH STATUS &amp; theo dõi xử lý</div>
         </div>
       </div>
-      <a href="admin/index.php#tab-it-channel" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
-        <i class="fa-solid fa-gauge-high me-1"></i>Trang Admin
-      </a>
+
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <?php if ($isItStaffSession): ?>
+          <span class="small text-muted d-none d-md-inline"><i class="fa-solid fa-user-shield me-1 text-success"></i><?= htmlspecialchars($sessionFullName) ?></span>
+          <a href="#sentHistorySection" class="btn btn-sm btn-outline-uth rounded-pill px-3">
+            <i class="fa-solid fa-list-check me-1"></i>Đã gửi (<?= $statsTotal ?>)
+          </a>
+          <a href="admin/logout.php" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
+            <i class="fa-solid fa-right-from-bracket me-1"></i>Đăng xuất
+          </a>
+        <?php elseif ($isAdminSession): ?>
+          <a href="admin/index.php#tab-it-channel" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
+            <i class="fa-solid fa-gauge-high me-1"></i>Trang Admin
+          </a>
+        <?php else: ?>
+          <a href="admin/login.php" class="btn btn-sm btn-uth rounded-pill px-3">
+            <i class="fa-solid fa-right-to-bracket me-1"></i>Đăng nhập Phòng IT
+          </a>
+        <?php endif; ?>
+      </div>
     </div>
 
-    <div class="it-card">
-      <h1 class="h5 fw-bold mb-1">Gửi Thông Báo Vận Hành Từ Phòng Ban IT Về Admin</h1>
-      <p class="small text-muted mb-3">
-        Khi phát hiện sự cố, chuẩn bị bảo trì hoặc đã khắc phục xong dịch vụ, bộ phận IT gửi thông báo tại đây để Quản trị viên công bố hoặc khôi phục trạng thái hệ thống về bình thường.
-      </p>
+    <?php if ($feedback): ?>
+      <div class="alert alert-<?= htmlspecialchars((string) $feedback['type']) ?> alert-dismissible fade show small fw-semibold shadow-sm" role="alert">
+        <?= htmlspecialchars((string) $feedback['message']) ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+      </div>
+    <?php endif; ?>
 
-      <?php if ($feedback): ?>
-        <div class="alert alert-<?= htmlspecialchars($feedback['type']) ?> small fw-semibold">
-          <?= htmlspecialchars($feedback['message']) ?>
+    <!-- Khối 1: Form Gửi Thông Báo -->
+    <div class="it-card mb-4">
+      <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+          <h1 class="h5 fw-bold mb-1">Gửi Thông Báo Vận Hành Từ Phòng Ban IT Về Admin</h1>
+          <p class="small text-muted mb-0">
+            Khi phát hiện sự cố, chuẩn bị bảo trì hoặc đã khắc phục xong dịch vụ, bộ phận IT gửi thông báo tại đây để Quản trị viên công bố hoặc đồng bộ trạng thái hệ thống.
+          </p>
         </div>
-      <?php endif; ?>
+        <?php if ($isAuthorizedDept): ?>
+          <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-3">
+            <i class="fa-solid fa-circle-check me-1"></i>Đã xác thực tài khoản <?= $isAdminSession ? 'Admin' : 'Phòng IT' ?>
+          </span>
+        <?php endif; ?>
+      </div>
 
       <form method="POST" action="it_notify.php">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
+        <input type="hidden" name="action" value="send_announcement" />
 
         <div class="row g-3 mb-3">
           <div class="col-md-6">
@@ -159,10 +294,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <input type="text" id="itSourceName" name="source_name" class="form-control" value="<?= htmlspecialchars($formState['source_name']) ?>" required />
           </div>
           <div class="col-md-6">
-            <label for="itChannelKey" class="form-label small fw-bold">Mã xác thực Kênh IT (Key) <?= $isAdminSession ? '' : '<span class="text-danger">*</span>' ?></label>
-            <?php if ($isAdminSession): ?>
+            <label for="itChannelKey" class="form-label small fw-bold">Mã xác thực Kênh IT (Key) <?= $isAuthorizedDept ? '' : '<span class="text-danger">*</span>' ?></label>
+            <?php if ($isAuthorizedDept): ?>
               <div class="form-control bg-success-subtle text-success border-success-subtle fw-semibold small d-flex align-items-center gap-2">
-                <i class="fa-solid fa-shield-check"></i>Đã xác thực phiên Quản trị viên — không cần nhập Key
+                <i class="fa-solid fa-shield-halved"></i>Đã xác thực bằng phiên đăng nhập <?= $isAdminSession ? 'Quản trị viên' : 'Phòng ban IT' ?> — không cần nhập Key
               </div>
               <input type="hidden" id="itChannelKey" name="channel_key" value="" />
             <?php else: ?>
@@ -219,7 +354,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
         <div class="mb-3">
           <label for="itTitle" class="form-label small fw-bold">Tiêu đề thông báo <span class="text-danger">*</span></label>
-          <input type="text" id="itTitle" name="title" class="form-control" value="<?= htmlspecialchars($formState['title']) ?>" placeholder="VD: Máy chủ Thư viện số bị quá tải cần xử lý" required />
+          <input type="text" id="itTitle" name="title" class="form-control" value="<?= htmlspecialchars($formState['title']) ?>" placeholder="VD: Sự cố gián đoạn kết nối LMS / Thư viện số" required />
         </div>
 
         <div class="mb-4">
@@ -232,8 +367,238 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         </button>
       </form>
     </div>
+
+    <!-- Khối 2: Danh Sách Thông Báo Đã Gửi & Cập Nhật Trạng Thái Đồng Bộ Sang Admin -->
+    <div id="sentHistorySection">
+      <?php if (!$isAuthorizedDept): ?>
+        <div class="it-card text-center py-4">
+          <div class="mb-2 text-muted"><i class="fa-solid fa-lock fa-2x" style="color:var(--uth-teal)"></i></div>
+          <h2 class="h6 fw-bold mb-1">Xem Danh Sách Đã Gửi &amp; Tự Cập Nhật Trạng Thái Sự Cố</h2>
+          <p class="small text-muted mb-3">
+            Đăng nhập bằng <strong>tài khoản Phòng ban IT</strong> để xem lại toàn bộ thông báo đã gửi, theo dõi trạng thái Admin UTH STATUS phản hồi và cập nhật tiến độ khắc phục (tự động đồng bộ sang trang Admin).
+          </p>
+          <a href="admin/login.php" class="btn btn-uth rounded-pill px-4">
+            <i class="fa-solid fa-right-to-bracket me-1"></i>Đăng nhập tài khoản Phòng ban IT
+          </a>
+        </div>
+      <?php else: ?>
+        <!-- 4 thẻ thống kê nhanh -->
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-3">
+            <div class="it-stat">
+              <div class="small text-muted fw-semibold">Tổng đã gửi</div>
+              <div class="fs-4 fw-bold" style="color:var(--uth-teal)"><?= $statsTotal ?></div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="it-stat">
+              <div class="small text-muted fw-semibold">Chờ Admin xử lý</div>
+              <div class="fs-4 fw-bold text-warning-emphasis"><?= $statsPending ?></div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="it-stat">
+              <div class="small text-muted fw-semibold">Đang xử lý / Công bố</div>
+              <div class="fs-4 fw-bold text-danger"><?= $statsActive ?></div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="it-stat">
+              <div class="small text-muted fw-semibold">Đã khắc phục / Xong</div>
+              <div class="fs-4 fw-bold text-success"><?= $statsDone ?></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="it-card">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div>
+              <h2 class="h6 fw-bold mb-0" style="color:var(--uth-teal)">
+                <i class="fa-solid fa-list-check me-2"></i>Danh Sách Thông Báo Đã Gửi &amp; Đồng Bộ Trạng Thái Với Admin
+              </h2>
+              <div class="small text-muted">Khi Phòng IT cập nhật trạng thái tại đây (đặc biệt khi chọn <strong>Đã khắc phục hoàn toàn</strong>), bên Admin UTH STATUS và trang Sinh viên sẽ tự động cập nhật theo ngay lập tức.</div>
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill active" onclick="filterSentRows('all', this)">Tất cả</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('pending', this)">Chờ Admin</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('active', this)">Đang mở</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('done', this)">Đã xong</button>
+              <button type="button" class="btn btn-sm btn-outline-uth rounded-pill ms-1" onclick="window.location.reload()" title="Làm mới trạng thái mới nhất từ Admin">
+                <i class="fa-solid fa-rotate"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-responsive border rounded-3">
+            <table class="table table-hover it-table mb-0" id="itSentTable">
+              <thead>
+                <tr>
+                  <th style="width:95px">Mã / Lúc gửi</th>
+                  <th style="width:170px">Loại &amp; Dịch vụ</th>
+                  <th>Nội dung &amp; Tiến độ IT</th>
+                  <th style="width:210px">Trạng thái từ Admin</th>
+                  <th class="text-end" style="width:155px">Cập nhật</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php if (empty($sentList)): ?>
+                  <tr>
+                    <td colspan="5" class="text-center py-4 text-muted">
+                      Chưa có thông báo nào được gửi. Sử dụng biểu mẫu phía trên để gửi thông báo đầu tiên về Admin UTH STATUS.
+                    </td>
+                  </tr>
+                <?php else: foreach ($sentList as $row):
+                  $meta = mapItAnnouncementMeta($row);
+                  $cat = (string) ($row['category'] ?? 'notice');
+                  $act = (string) ($row['action_taken'] ?? '');
+                  $st  = (string) ($row['status'] ?? 'new');
+                  $incId = !empty($row['linked_incident_id']) ? (int) $row['linked_incident_id'] : 0;
+                  $incSt = (string) ($row['linked_incident_status'] ?? '');
+                  $mId   = !empty($row['linked_maintenance_id']) ? (int) $row['linked_maintenance_id'] : 0;
+                  $mSt   = (string) ($row['linked_maintenance_status'] ?? '');
+                  $isDoneRow = ($act === 'restored_operational')
+                      || ($st === 'archived')
+                      || ($incId > 0 && $incSt === 'resolved' && $mId === 0)
+                      || ($mId > 0 && $mSt === 'completed' && $incId === 0);
+                  $rowGroup = $isDoneRow ? 'done' : (($st === 'new' && $incId === 0 && $mId === 0) ? 'pending' : 'active');
+
+                  $defaultNextStatus = 'resolved';
+                  if ($cat === 'maintenance' || ($mId > 0 && $incId === 0)) {
+                      $defaultNextStatus = 'completed';
+                  }
+
+                  $modalData = htmlspecialchars(json_encode([
+                      'id'         => (int) $row['id'],
+                      'title'      => (string) ($row['title'] ?? ''),
+                      'service'    => (string) ($row['service_name'] ?? 'Hệ thống chung'),
+                      'category'   => $cat,
+                      'linked_inc' => $incId,
+                      'linked_m'   => $mId,
+                      'default_st' => $defaultNextStatus,
+                      'cur_note'   => (string) ($row['it_progress_note'] ?? ''),
+                  ], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
+                ?>
+                  <tr class="it-sent-row" data-group="<?= $rowGroup ?>">
+                    <td style="white-space:nowrap">
+                      <div class="fw-bold" style="color:var(--uth-teal)">#<?= (int) $row['id'] ?></div>
+                      <div class="text-muted" style="font-size:0.74rem"><?= date('H:i d/m/Y', strtotime((string) $row['created_at'])) ?></div>
+                    </td>
+                    <td>
+                      <div class="d-flex flex-wrap gap-1 mb-1">
+                        <span class="badge <?= $meta['category_badge'] ?>"><?= htmlspecialchars($meta['category_label']) ?></span>
+                      </div>
+                      <div class="small fw-semibold text-dark"><?= htmlspecialchars((string) $row['service_name']) ?></div>
+                      <div class="mt-1"><span class="badge <?= $meta['priority_badge'] ?>"><?= htmlspecialchars($meta['priority_label']) ?></span></div>
+                    </td>
+                    <td>
+                      <div class="fw-bold mb-1"><?= htmlspecialchars((string) $row['title']) ?></div>
+                      <div class="text-muted small"><?= nl2br(htmlspecialchars((string) $row['content'])) ?></div>
+                      <?php if (!empty($row['it_progress_status']) || !empty($row['it_progress_note'])): ?>
+                        <div class="mt-2 p-2 rounded border bg-info-subtle text-info-emphasis small">
+                          <strong><i class="fa-solid fa-wrench me-1"></i>Cập nhật từ IT:</strong>
+                          <?= htmlspecialchars(mapItProgressStatusLabel((string) ($row['it_progress_status'] ?? ''))) ?>
+                          <?php if (!empty($row['it_progress_note'])): ?>
+                            <div class="mt-1"><?= nl2br(htmlspecialchars((string) $row['it_progress_note'])) ?></div>
+                          <?php endif; ?>
+                        </div>
+                      <?php endif; ?>
+                    </td>
+                    <td>
+                      <span class="badge <?= $meta['status_badge'] ?>"><?= htmlspecialchars($meta['status_label']) ?></span>
+                      <?php if ($incId > 0): ?>
+                        <div class="mt-1 small">
+                          <span class="badge bg-danger-subtle text-danger border">
+                            Sự cố #<?= $incId ?><?= $incSt !== '' ? ' · ' . htmlspecialchars(mapItProgressStatusLabel($incSt)) : '' ?>
+                          </span>
+                        </div>
+                      <?php endif; ?>
+                      <?php if ($mId > 0): ?>
+                        <div class="mt-1 small">
+                          <span class="badge bg-warning-subtle text-warning-emphasis border">
+                            Bảo trì #<?= $mId ?><?= $mSt !== '' ? ' · ' . htmlspecialchars(mapItProgressStatusLabel($mSt)) : '' ?>
+                          </span>
+                        </div>
+                      <?php endif; ?>
+                      <?php if (!empty($row['processed_by_name'])): ?>
+                        <div class="text-muted mt-1" style="font-size:0.72rem">Admin xử lý: <?= htmlspecialchars((string) $row['processed_by_name']) ?></div>
+                      <?php endif; ?>
+                    </td>
+                    <td class="text-end" style="white-space:nowrap">
+                      <?php if (!$isDoneRow): ?>
+                        <button type="button" class="btn btn-sm btn-uth fw-semibold px-2 py-1" style="font-size:0.78rem"
+                                data-item="<?= $modalData ?>"
+                                onclick="openItProgressModal(this)">
+                          <i class="fa-solid fa-pen-to-square me-1"></i>Cập nhật trạng thái
+                        </button>
+                      <?php else: ?>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">
+                          <i class="fa-solid fa-circle-check me-1"></i>Đã đồng bộ xong
+                        </span>
+                      <?php endif; ?>
+                    </td>
+                  </tr>
+                <?php endforeach; endif; ?>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      <?php endif; ?>
+    </div>
   </div>
 
+  <!-- Modal: Phòng ban IT cập nhật tiến độ / đánh dấu đã khắc phục -->
+  <?php if ($isAuthorizedDept): ?>
+  <div class="modal fade" id="modalItProgressUpdate" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius:16px">
+        <form method="POST" action="it_notify.php">
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
+          <input type="hidden" name="action" value="update_it_progress" />
+          <input type="hidden" id="itProgAid" name="announcement_id" value="0" />
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title h6 fw-bold mb-0" style="color:var(--uth-teal)">
+              <i class="fa-solid fa-arrows-rotate me-2"></i>Cập Nhật Trạng Thái &amp; Đồng Bộ Sang Admin
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+          </div>
+          <div class="modal-body">
+            <div class="p-2 px-3 rounded-3 bg-light border small mb-3">
+              <div class="fw-bold text-dark" id="itProgTitle"></div>
+              <div class="text-muted mt-1" id="itProgMeta"></div>
+            </div>
+            <div class="mb-3">
+              <label for="itProgStatus" class="form-label small fw-bold">Trạng thái mới <span class="text-danger">*</span></label>
+              <select id="itProgStatus" name="progress_status" class="form-select" required>
+                <option value="investigating">🔍 Đang kiểm tra / điều tra</option>
+                <option value="identified">🧭 Đã xác định nguyên nhân</option>
+                <option value="monitoring">📈 Đang theo dõi ổn định</option>
+                <option value="in_progress">⚙️ Đang thực hiện bảo trì</option>
+                <option value="resolved">✅ Đã khắc phục hoàn toàn (Tự khôi phục bên Admin)</option>
+                <option value="completed">✅ Đã hoàn tất bảo trì (Tự khôi phục bên Admin)</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label for="itProgNote" class="form-label small fw-bold">Ghi chú tiến độ / Kết quả khắc phục</label>
+              <textarea id="itProgNote" name="progress_note" class="form-control" rows="3" placeholder="VD: Đã thay thế nguồn dự phòng và khởi động lại dịch vụ. Hệ thống đã ổn định..."></textarea>
+            </div>
+            <div class="alert alert-info py-2 px-3 small mb-0">
+              <i class="fa-solid fa-circle-info me-1"></i>
+              Trạng thái này sẽ <strong>tự động đồng bộ ngay</strong> sang Sự cố / Lịch bảo trì liên kết bên trang Quản trị Admin UTH STATUS và Cổng Sinh viên.
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-uth px-4">
+              <i class="fa-solid fa-floppy-disk me-1"></i>Lưu &amp; Đồng bộ sang Admin
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     function toggleItKeyVis() {
       var inp = document.getElementById('itChannelKey');
@@ -257,6 +622,32 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         else if (cat === 'maintenance') titleEl.placeholder = 'VD: Bảo trì định kỳ nâng cấp hạ tầng mạng';
         else if (cat === 'recovery') titleEl.placeholder = 'VD: Đã hoàn tất xử lý & khôi phục dịch vụ bình thường';
       }
+    }
+    function filterSentRows(group, btn) {
+      document.querySelectorAll('.filter-pill').forEach(function (el) {
+        el.classList.remove('active');
+      });
+      if (btn) btn.classList.add('active');
+      document.querySelectorAll('#itSentTable tbody tr.it-sent-row').forEach(function (tr) {
+        var g = tr.getAttribute('data-group');
+        tr.style.display = (group === 'all' || g === group) ? '' : 'none';
+      });
+    }
+    function openItProgressModal(btn) {
+      var raw = btn.getAttribute('data-item');
+      if (!raw) return;
+      var item = JSON.parse(raw);
+      document.getElementById('itProgAid').value = item.id || 0;
+      document.getElementById('itProgTitle').textContent = '#' + item.id + ' · ' + (item.title || '');
+      var meta = 'Dịch vụ: ' + (item.service || 'Hệ thống chung');
+      if (item.linked_inc > 0) meta += ' • Liên kết Sự cố #' + item.linked_inc;
+      if (item.linked_m > 0) meta += ' • Liên kết Bảo trì #' + item.linked_m;
+      document.getElementById('itProgMeta').textContent = meta;
+      var stEl = document.getElementById('itProgStatus');
+      if (stEl) stEl.value = item.default_st || 'resolved';
+      var noteEl = document.getElementById('itProgNote');
+      if (noteEl) noteEl.value = '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalItProgressUpdate')).show();
     }
     syncItCategoryFields();
   </script>

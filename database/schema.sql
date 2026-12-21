@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `full_name`  VARCHAR(150) DEFAULT NULL COMMENT 'Họ và tên quản trị viên / biên tập viên',
     `email`      VARCHAR(191) NOT NULL,
     `password`   VARCHAR(255) NOT NULL COMMENT 'Bcrypt hash từ password_hash()',
-    `role`       ENUM('admin','student') NOT NULL DEFAULT 'student',
+    `role`       ENUM('admin','it_staff','student') NOT NULL DEFAULT 'student',
     `status`     ENUM('active','locked') NOT NULL DEFAULT 'active' COMMENT 'Trạng thái hoạt động tài khoản',
     `expires_at` DATETIME DEFAULT NULL COMMENT 'Hạn sử dụng tài khoản SV (6 năm)',
     `reset_token` VARCHAR(100) DEFAULT NULL COMMENT 'Mã xác nhận khôi phục mật khẩu (OTP / Token)',
@@ -334,9 +334,11 @@ CREATE TABLE IF NOT EXISTS `site_settings` (
 
 -- 1. Tài khoản Quản trị:
 -- Admin: admin (mihhien50@gmail.com) / Admin@123
-INSERT INTO `users` (`id`, `username`, `email`, `password`, `role`) VALUES
-  (1, 'admin',    'mihhien50@gmail.com',         '$2y$10$OntUUzXIfsOfmaIrPFKl/OWKbf4iGGVIwvbhCUXCrpaRyW3pfa0Za', 'admin'),
-  (3, 'sinhvien', 'sinhvien@student.uth.edu.vn', '$2y$10$3dwNwYhjxnlelwT.c7QyGeFqKPNk.rE7WglE.CiSMgyQya8tFdMLO', 'student')
+-- Phòng ban IT: phongit (it.department@uth.edu.vn) / PhongIT@123
+INSERT INTO `users` (`id`, `username`, `full_name`, `email`, `password`, `role`) VALUES
+  (1, 'admin',    'Quản trị viên UTH STATUS',       'mihhien50@gmail.com',         '$2y$10$OntUUzXIfsOfmaIrPFKl/OWKbf4iGGVIwvbhCUXCrpaRyW3pfa0Za', 'admin'),
+  (2, 'phongit',  'Phòng Hạ tầng & Mạng CNTT UTH',  'it.department@uth.edu.vn',    '$2y$10$h8/Z1QFrkdgfFmsAwhD0K.jNpeb17rxgFNHnJUAV6pQR/.oFCnMHm', 'it_staff'),
+  (3, 'sinhvien', 'Sinh viên UTH',                  'sinhvien@student.uth.edu.vn', '$2y$10$3dwNwYhjxnlelwT.c7QyGeFqKPNk.rE7WglE.CiSMgyQya8tFdMLO', 'student')
   ON DUPLICATE KEY UPDATE `id` = `id`;
 
 -- 2. Nhóm Dịch Vụ
