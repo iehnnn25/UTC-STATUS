@@ -108,7 +108,7 @@ function verifyCsrf(): void {
 
 function logAction(PDO $pdo, int $userId, string $username, string $action, string $targetType, ?int $targetId, string $details): void {
     try {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
         $stmt = $pdo->prepare(
             'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
              VALUES (:uid, :uname, :action, :ttype, :tid, :details, :ip, NOW())'
@@ -637,21 +637,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $pdo->commit();
                     logAction($pdo, $adminId, $adminName, 'resolve_incident', 'incident', $incidentId, "Đóng nhanh sự cố #{$incidentId}");
 
-                    $metaStmt = $pdo->prepare('SELECT title, severity FROM incidents WHERE id = :id');
-                    $metaStmt->execute([':id' => $incidentId]);
-                    $incMeta = $metaStmt->fetch() ?: [];
-                    $serviceNames = fetchServiceNamesByIds($pdo, $affectedServiceIds);
-                    $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, 'incident_resolved', 'incident', $incidentId, [
-                        'id' => $incidentId,
-                        'title' => (string) ($incMeta['title'] ?? "Sự cố #{$incidentId}"),
-                        'severity' => (string) ($incMeta['severity'] ?? 'major'),
-                        'status' => 'resolved',
-                        'services' => $serviceNames,
-                        'message' => 'Sự cố đã được khắc phục hoàn toàn. Toàn bộ dịch vụ hoạt động bình thường trở lại.',
-                    ]);
+                    $sendNotifications = ($_POST['send_notifications'] ?? '0') === '1';
+                    $notifySummary = '';
+                    if ($sendNotifications) {
+                        $metaStmt = $pdo->prepare('SELECT title, severity FROM incidents WHERE id = :id');
+                        $metaStmt->execute([':id' => $incidentId]);
+                        $incMeta = $metaStmt->fetch() ?: [];
+                        $serviceNames = fetchServiceNamesByIds($pdo, $affectedServiceIds);
+                        $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, 'incident_resolved', 'incident', $incidentId, [
+                            'id' => $incidentId,
+                            'title' => (string) ($incMeta['title'] ?? "Sự cố #{$incidentId}"),
+                            'severity' => (string) ($incMeta['severity'] ?? 'major'),
+                            'status' => 'resolved',
+                            'services' => $serviceNames,
+                            'message' => 'Sự cố đã được khắc phục hoàn toàn. Toàn bộ dịch vụ hoạt động bình thường trở lại.',
+                        ]);
+                    }
                     $flashText = "Đã đóng sự cố #{$incidentId} và đồng bộ lại trạng thái các dịch vụ liên quan!";
                     if ($notifySummary !== '') {
                         $flashText .= ' ' . $notifySummary;
+                    } else {
+                        $flashText .= ' (Không gửi thông báo Email/Slack hàng loạt.)';
                     }
                     setFlash('success', $flashText);
                 }
@@ -885,8 +891,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $pdo->commit();
                     logAction($pdo, $adminId, $adminName, 'update_maintenance_status', 'maintenance', $maintId, "Đổi trạng thái bảo trì #{$maintId} thành '{$newStatus}'");
 
+                    $maintStatusLabels = [
+                        'scheduled'   => 'Đã lên lịch',
+                        'in_progress' => 'Đang bảo trì',
+                        'completed'   => 'Hoàn thành',
+                        'cancelled'   => 'Đã hủy',
+                    ];
+                    $newStatusLabel = $maintStatusLabels[$newStatus] ?? $newStatus;
+                    $sendNotifications = ($_POST['send_notifications'] ?? '0') === '1';
                     $notifySummary = '';
-                    if ($previousStatus !== $newStatus) {
+                    if ($previousStatus !== $newStatus && $sendNotifications) {
                         $serviceNames = fetchServiceNamesByIds($pdo, $affectedServiceIds);
                         $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, 'maintenance_updated', 'maintenance', $maintId, [
                             'id' => $maintId,
@@ -896,7 +910,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             'message' => (string) ($maintRow['description'] ?? ''),
                         ]);
                     }
-                    $flashText = "Đã cập nhật trạng thái bảo trì #{$maintId} sang [{$newStatus}]!";
+                    $flashText = "Đã cập nhật trạng thái bảo trì #{$maintId} sang [{$newStatusLabel}]!";
                     if ($notifySummary !== '') {
                         $flashText .= ' ' . $notifySummary;
                     }
@@ -1006,20 +1020,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $healthCheck = runHealthChecks($pdo, null, true, $adminId);
                 $checked = $healthCheck['checked_count'];
                 logAction($pdo, $adminId, $adminName, 'run_health_check', 'system', null, "Chạy Health Check tự động: kiểm tra {$checked} dịch vụ");
+                $configuredChecks = count(array_filter(
+                    $healthCheck['results'],
+                    static fn(array $result): bool => ($result['check_status'] ?? null) !== 'skipped'
+                ));
                 $failedChecks = array_values(array_filter(
                     $healthCheck['results'],
                     static fn(array $result): bool =>
                         ($result['check_status'] ?? null) !== 'skipped' &&
                         ($result['is_healthy'] ?? false) !== true
                 ));
-                if ($failedChecks !== []) {
+                if ($configuredChecks === 0) {
+                    setFlash(
+                        'warning',
+                        "Chưa có dịch vụ nào được cấu hình URL Health Check (0/{$checked} dịch vụ được kiểm tra). Hãy vào Sửa dịch vụ để nhập Health Check URL."
+                    );
+                } elseif ($failedChecks !== []) {
                     $failedNames = implode(', ', array_column($failedChecks, 'name'));
                     setFlash(
                         'warning',
                         'Health Check hoàn tất nhưng có ' . count($failedChecks) . ' dịch vụ lỗi hoặc URL không hợp lệ: ' . $failedNames
                     );
                 } else {
-                    setFlash('success', "Đã hoàn thành Health Check ({$checked} dịch vụ).");
+                    setFlash('success', "Đã hoàn thành Health Check ({$configuredChecks}/{$checked} dịch vụ có cấu hình URL).");
                 }
                 break;
 
@@ -1804,58 +1827,13 @@ $statusHistory = $pdo->query(
      ORDER BY ssh.created_at DESC LIMIT 100'
 )->fetchAll();
 
-// Analytics / Uptime calculation for 90 days per service
-$analyticsData = [];
-$totalPeriodMinutes = 90 * 24 * 60; // 129,600 minutes
-
-foreach ($services as $svc) {
-    $sid = (int) $svc['id'];
-    $stmtUptime = $pdo->prepare(
-        'SELECT COALESCE(AVG(uptime_pct), 100) AS avg_uptime
-         FROM service_daily_uptime
-         WHERE service_id = :id AND snapshot_date >= DATE(NOW()) - INTERVAL 89 DAY'
-    );
-    $stmtUptime->execute([':id' => $sid]);
-    $avgUptime = (float) $stmtUptime->fetchColumn();
-
-    $stmtDt = $pdo->prepare(
-        'SELECT
-            COUNT(*) AS inc_count,
-            COALESCE(SUM(TIMESTAMPDIFF(MINUTE, i.started_at, COALESCE(i.resolved_at, NOW()))), 0) AS downtime_min
-         FROM incidents i
-         JOIN incident_services isc ON isc.incident_id = i.id
-         WHERE isc.service_id = :id AND i.started_at >= NOW() - INTERVAL 90 DAY'
-    );
-    $stmtDt->execute([':id' => $sid]);
-    $dtStats = $stmtDt->fetch();
-
-    $downtimeMin = (int) ($dtStats['downtime_min'] ?? 0);
-    $incCount = (int) ($dtStats['inc_count'] ?? 0);
-
-    // Tính tỷ lệ Uptime thực tế theo thời gian gián đoạn
-    $calculatedUptime = $downtimeMin > 0 
-        ? round(100 - ($downtimeMin / $totalPeriodMinutes * 100), 2) 
-        : 100.00;
-    
-    // Nếu bảng service_daily_uptime có số liệu phản ánh chi tiết hơn (như LMS 99.62%), giữ số liệu nhỏ hơn
-    $effectiveUptime = min($avgUptime, $calculatedUptime);
-
-    $analyticsData[] = [
-        'id'             => $sid,
-        'name'           => $svc['name'],
-        'icon'           => $svc['icon'] ?: 'fa-server',
-        'group'          => $svc['group_name'],
-        'status'         => $svc['status'],
-        'uptime_pct'     => round($effectiveUptime, 2),
-        'incident_count' => $incCount,
-        'downtime_min'   => $downtimeMin,
-        'mttr_min'       => $incCount > 0 ? round($downtimeMin / $incCount) : 0,
-    ];
-}
+// Analytics / Uptime calculation for 90 days per service (dùng chung công thức với Sinh viên & API)
+$unifiedAnalytics = computeServicesUptimeAnalytics($pdo, $services);
+$analyticsData = array_values($unifiedAnalytics['per_service']);
 
 // Thống kê tổng hợp toàn hệ thống 90 ngày (Executive SLA Metrics)
-$systemAvgUptime = round(array_sum(array_column($analyticsData, 'uptime_pct')) / max(1, count($analyticsData)), 2);
-$totalSystemDowntimeMin = array_sum(array_column($analyticsData, 'downtime_min'));
+$systemAvgUptime = (float) $unifiedAnalytics['system_avg_uptime'];
+$totalSystemDowntimeMin = (int) $unifiedAnalytics['total_downtime_min'];
 $totalSystemDowntimeHours = round($totalSystemDowntimeMin / 60, 1);
 $totalIncidents90d = (int) $pdo->query('SELECT COUNT(*) FROM incidents WHERE started_at >= NOW() - INTERVAL 90 DAY')->fetchColumn();
 $totalMaintenances90d = (int) $pdo->query('SELECT COUNT(*) FROM maintenances WHERE scheduled_at >= NOW() - INTERVAL 90 DAY')->fetchColumn();
@@ -2080,7 +2058,20 @@ $aiSettings = loadAiSettings();
         </ul>
       </div>
 
-      <div class="admin-sidebar-footer">
+      <div class="admin-sidebar-footer d-flex flex-column gap-1">
+        <form method="POST" action="index.php" class="d-sm-none">
+          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+          <input type="hidden" name="action" value="run_health_check" />
+          <button type="submit" class="admin-sidebar-link w-100 border-0 bg-transparent text-start">
+            <i class="fa-solid fa-heart-pulse text-success"></i>
+            <span>Chạy Health Check</span>
+          </button>
+        </form>
+        <button type="button" class="admin-sidebar-link w-100 border-0 bg-transparent text-start d-sm-none"
+                data-bs-toggle="modal" data-bs-target="#modalAdminProfile" onclick="toggleAdminSidebar(true)">
+          <i class="fa-solid fa-user-gear"></i>
+          <span>Hồ sơ &amp; Đổi mật khẩu</span>
+        </button>
         <a href="../index.php" class="admin-sidebar-link" title="Chuyển sang xem Trang Lịch Dịch Vụ bên ngoài">
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
           <span>Xem Trang Lịch Dịch Vụ</span>
@@ -2140,9 +2131,9 @@ $aiSettings = loadAiSettings();
             <?php endif; ?>
           </div>
 
-          <button type="button" class="btn-admin-ghost d-none d-sm-inline-flex" data-bs-toggle="modal" data-bs-target="#modalAdminProfile" title="Hồ sơ cá nhân &amp; Đổi mật khẩu">
+          <button type="button" class="btn-admin-ghost d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalAdminProfile" title="Hồ sơ cá nhân &amp; Đổi mật khẩu" aria-label="Hồ sơ cá nhân và Đổi mật khẩu">
             <i class="fa-solid fa-user-gear"></i>
-            <span>Tài khoản</span>
+            <span class="d-none d-sm-inline">Tài khoản</span>
           </button>
 
           <a href="logout.php" class="btn-admin-ghost is-danger" title="Đăng xuất">
@@ -2527,11 +2518,12 @@ $aiSettings = loadAiSettings();
                         </button>
                       <?php endif; ?>
                       <?php if ($inc['status'] !== 'resolved'): ?>
-                        <form method="POST" action="index.php" class="d-inline me-1" onsubmit="return confirm('Đóng sự cố và khôi phục dịch vụ về bình thường?');">
+                        <form method="POST" action="index.php" class="d-inline me-1" onsubmit="return confirm('Đóng nhanh sự cố và khôi phục dịch vụ về bình thường?\n(Không tự động gửi Email/Slack hàng loạt. Nếu cần gửi thông báo, hãy dùng nút Cập nhật.)');">
                           <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
                           <input type="hidden" name="action" value="resolve_incident" />
                           <input type="hidden" name="incident_id" value="<?= $inc['id'] ?>" />
-                          <button type="submit" class="btn btn-sm btn-outline-success" title="Đóng sự cố nhanh">
+                          <input type="hidden" name="send_notifications" value="0" />
+                          <button type="submit" class="btn btn-sm btn-outline-success" title="Đóng sự cố nhanh (không tự gửi email)">
                             <i class="fa-solid fa-circle-check"></i> Đóng
                           </button>
                         </form>
@@ -2821,7 +2813,8 @@ $aiSettings = loadAiSettings();
                         <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
                         <input type="hidden" name="action" value="update_maintenance_status" />
                         <input type="hidden" name="maintenance_id" value="<?= $m['id'] ?>" />
-                        <select name="status" class="form-select form-select-sm" style="width:auto;font-size:0.82rem" onchange="this.form.submit()">
+                        <input type="hidden" name="send_notifications" value="0" />
+                        <select name="status" class="form-select form-select-sm" style="width:auto;font-size:0.82rem" onchange="this.form.submit()" aria-label="Đổi nhanh trạng thái bảo trì">
                           <option value="scheduled" <?= $m['status']==='scheduled'?'selected':''?>>📅 Đã lên lịch</option>
                           <option value="in_progress" <?= $m['status']==='in_progress'?'selected':''?>>⚙️ Đang bảo trì</option>
                           <option value="completed" <?= $m['status']==='completed'?'selected':''?>>✅ Hoàn thành</option>
@@ -3097,10 +3090,20 @@ $aiSettings = loadAiSettings();
                 </div>
               </div>
               <div class="d-flex align-items-baseline gap-2 mb-1">
-                <span class="fs-2 fw-800" style="color:var(--teal-primary)"><?= $systemAvgUptime ?>%</span>
-                <span class="badge bg-success-subtle text-success border border-success-subtle fw-700" style="font-size:0.75rem">
-                  <i class="fa-solid fa-circle-check me-1"></i>Đạt SLA (≥99.5%)
-                </span>
+                <span class="fs-2 fw-800" style="color:var(--teal-primary)"><?= number_format($systemAvgUptime, 2) ?>%</span>
+                <?php if ($systemAvgUptime >= 99.5): ?>
+                  <span class="badge bg-success-subtle text-success border border-success-subtle fw-700" style="font-size:0.75rem">
+                    <i class="fa-solid fa-circle-check me-1"></i>Đạt SLA (≥99.5%)
+                  </span>
+                <?php elseif ($systemAvgUptime >= 98.0): ?>
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-700" style="font-size:0.75rem">
+                    <i class="fa-solid fa-circle-exclamation me-1"></i>Sát ngưỡng SLA
+                  </span>
+                <?php else: ?>
+                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-700" style="font-size:0.75rem">
+                    <i class="fa-solid fa-xmark me-1"></i>Vi phạm SLA (&lt;98%)
+                  </span>
+                <?php endif; ?>
               </div>
               <div class="text-muted small">Cam kết ngưỡng tối thiểu: <strong class="text-dark">≥ 99.50%</strong></div>
             </div>
@@ -3316,7 +3319,7 @@ $aiSettings = loadAiSettings();
                         <strong class="<?= $row['uptime_pct'] >= 99.5 ? 'text-teal' : ($row['uptime_pct'] >= 98.0 ? 'text-warning' : 'text-danger') ?>" style="font-size:0.92rem;">
                           <?= number_format($row['uptime_pct'], 2) ?>%
                         </strong>
-                        <span class="text-muted" style="font-size:0.72rem;"><?= $row['uptime_pct'] >= 99.5 ? 'Đạt chuẩn SLA' : 'Sát ngưỡng SLA' ?></span>
+                        <span class="text-muted" style="font-size:0.72rem;"><?= $row['uptime_pct'] >= 99.5 ? 'Đạt chuẩn SLA' : ($row['uptime_pct'] >= 98.0 ? 'Sát ngưỡng SLA' : 'Vi phạm SLA') ?></span>
                       </div>
                       <div class="sla-progress-bar">
                         <div class="sla-progress-fill" style="width: <?= min(100, $row['uptime_pct']) ?>%; background: <?= $row['uptime_pct'] >= 99.5 ? 'var(--teal-primary)' : ($row['uptime_pct'] >= 98 ? '#f59e0b' : '#ef4444') ?>;"></div>
@@ -3350,7 +3353,7 @@ $aiSettings = loadAiSettings();
                       <?php endif; ?>
                     </td>
                     <td class="text-end no-print">
-                      <a href="../index.php" target="_blank" class="btn btn-xs btn-outline-teal d-inline-flex align-items-center gap-1" style="font-size:0.75rem; padding:3px 8px;" title="Xem biểu đồ lịch sử 90 ngày của dịch vụ này">
+                      <a href="../index.php?service_history=<?= (int) $row['id'] ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-teal d-inline-flex align-items-center gap-1" style="font-size:0.75rem; padding:3px 8px;" title="Xem biểu đồ lịch sử 90 ngày của dịch vụ này">
                         <i class="fa-solid fa-chart-simple"></i>Lịch sử
                       </a>
                     </td>
@@ -3370,7 +3373,11 @@ $aiSettings = loadAiSettings();
                 <h6 class="fw-800 text-success mb-0">Điểm Sáng Vận Hành &amp; Độ Sẵn Sàng Cao</h6>
               </div>
               <p class="small text-muted mb-2">
-                Độ khả dụng toàn trường trung bình 90 ngày đạt <strong><?= $systemAvgUptime ?>%</strong>, vượt cam kết chất lượng chuẩn SLA (99.50%). Đã có <strong><?= $perfectServiceCount ?> dịch vụ</strong> duy trì độ sẵn sàng tuyệt đối 100% không phát sinh gián đoạn kỹ thuật.
+                <?php if ($systemAvgUptime >= 99.5): ?>
+                  Độ khả dụng toàn trường trung bình 90 ngày đạt <strong><?= number_format($systemAvgUptime, 2) ?>%</strong>, đạt/vượt cam kết chất lượng chuẩn SLA (99.50%). Đã có <strong><?= $perfectServiceCount ?> dịch vụ</strong> duy trì độ sẵn sàng tuyệt đối 100% không phát sinh gián đoạn kỹ thuật.
+                <?php else: ?>
+                  Độ khả dụng toàn trường trung bình 90 ngày hiện đạt <strong><?= number_format($systemAvgUptime, 2) ?>%</strong> (chưa đạt mục tiêu SLA 99.50%). Hiện có <strong><?= $perfectServiceCount ?> dịch vụ</strong> duy trì độ sẵn sàng tuyệt đối 100%; cần ưu tiên rà soát các dịch vụ phát sinh gián đoạn bên trên.
+                <?php endif; ?>
               </p>
               <ul class="small text-muted mb-0 ps-3">
                 <li>Hạ tầng Wifi eduroam và Cổng thông tin sinh viên hoạt động ổn định liên tục.</li>
@@ -3576,7 +3583,7 @@ $aiSettings = loadAiSettings();
                 <?php if ($pendingResetCount > 0): ?>
                   <span class="badge bg-danger ms-1"><?= $pendingResetCount ?> chờ cấp</span>
                 <?php else: ?>
-                  <span class="badge bg-light text-dark border ms-1"><?= count($resetRequests) ?></span>
+                  <span class="badge bg-light text-dark border ms-1">0</span>
                 <?php endif; ?>
               </button>
             </li>
@@ -3716,7 +3723,7 @@ $aiSettings = loadAiSettings();
                     <tr>
                       <th>Mã Yêu Cầu</th>
                       <th>Sinh viên yêu cầu</th>
-                      <th>Email liên kết</th>
+                      <th>Email liên hệ gửi yêu cầu</th>
                       <th>Thời gian gửi</th>
                       <th>Trạng thái</th>
                       <th>Mật khẩu mới do Admin cấp</th>
@@ -3738,7 +3745,19 @@ $aiSettings = loadAiSettings();
                           <strong><?= htmlspecialchars($r['username']) ?></strong>
                           <div class="small text-muted"><?= htmlspecialchars($r['full_name'] ?: ($r['user_fullname'] ?? 'Chưa cập nhật')) ?></div>
                         </td>
-                        <td><a href="mailto:<?= htmlspecialchars($r['email']) ?>" class="text-decoration-none"><?= htmlspecialchars($r['email']) ?></a></td>
+                        <td>
+                          <?php
+                            $reqEmailVal = trim((string) ($r['email'] ?? ''));
+                            $origEmailVal = trim((string) ($r['user_email'] ?? ''));
+                            $emailMatches = ($origEmailVal !== '' && strcasecmp($reqEmailVal, $origEmailVal) === 0);
+                          ?>
+                          <a href="mailto:<?= htmlspecialchars($reqEmailVal) ?>" class="text-decoration-none fw-600"><?= htmlspecialchars($reqEmailVal) ?></a>
+                          <?php if ($origEmailVal !== '' && $emailMatches): ?>
+                            <div class="mt-1"><span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.68rem"><i class="fa-solid fa-check me-1"></i>Khớp email tài khoản</span></div>
+                          <?php elseif ($origEmailVal !== ''): ?>
+                            <div class="mt-1"><span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.68rem"><i class="fa-solid fa-triangle-exclamation me-1"></i>Khác email gốc (<?= htmlspecialchars($origEmailVal) ?>) — cần xác minh</span></div>
+                          <?php endif; ?>
+                        </td>
                         <td class="small text-muted"><?= date('d/m/Y H:i', strtotime($r['created_at'])) ?></td>
                         <td>
                           <?php if ($r['status'] === 'pending'): ?>
@@ -4076,7 +4095,7 @@ $aiSettings = loadAiSettings();
                         <?php endif; ?>
                         <?php if (!empty($rep['admin_note'])): ?>
                           <div class="p-1-5 px-2 rounded small border text-teal mt-1" style="background: var(--green-box-bg); border-color: var(--green-mint-border) !important; font-size:0.75rem">
-                            <strong><i class="fa-solid fa-comment-dots me-1"></i>IT Note:</strong> <?= htmlspecialchars($rep['admin_note']) ?>
+                            <strong><i class="fa-solid fa-comment-dots me-1"></i>Ghi chú CNTT:</strong> <?= htmlspecialchars($rep['admin_note']) ?>
                           </div>
                         <?php endif; ?>
                       </td>
@@ -4177,11 +4196,11 @@ $aiSettings = loadAiSettings();
                     <?php if (!empty($aiSettings['gemini_api_key']) && empty($aiSettings['prefer_smart_offline'])): ?>
                       <span class="badge bg-success"><i class="fa-solid fa-cloud me-1"></i>Google Gemini AI Cloud</span>
                     <?php else: ?>
-                      <span class="badge bg-info text-dark"><i class="fa-solid fa-bolt me-1"></i>Smart Offline Engine v2.0</span>
+                      <span class="badge bg-info text-dark"><i class="fa-solid fa-bolt me-1"></i>UTH AI Agent v3.0</span>
                     <?php endif; ?>
                   </div>
                   <div class="text-muted small" style="font-size:11.5px">
-                    <?= !empty($aiSettings['prefer_smart_offline']) ? 'Chạy 100% Offline trên XAMPP' : (!empty($aiSettings['gemini_api_key']) ? 'Tự động kết nối Google Gemini API' : 'Hoạt động nội bộ không cần Internet') ?>
+                    <?= !empty($aiSettings['prefer_smart_offline']) ? 'Hoạt động nội bộ theo dữ liệu thời gian thực (không cần API key ngoài)' : (!empty($aiSettings['gemini_api_key']) ? 'Tự động kết nối Google Gemini API' : 'Hoạt động nội bộ không cần Internet') ?>
                   </div>
                 </div>
               </div>
@@ -4270,7 +4289,7 @@ $aiSettings = loadAiSettings();
                   <input class="form-check-input" type="checkbox" role="switch" id="prefOfflineSwitch" name="prefer_smart_offline" value="1"
                          <?= !empty($aiSettings['prefer_smart_offline']) ? 'checked' : '' ?> />
                   <label class="form-check-label small fw-600" for="prefOfflineSwitch">
-                    Ưu tiên chạy Supercharged Smart Engine nội bộ (100% Offline trên XAMPP)
+                    Ưu tiên chạy UTH AI Agent nội bộ (không phụ thuộc API key bên ngoài)
                   </label>
                   <div class="text-muted small" style="font-size:11.5px">
                     Khi bật, hệ thống xử lý nội bộ tức thì mà không cần gọi API ra ngoài internet.
@@ -4343,7 +4362,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               </p>
             </div>
             <div class="d-flex flex-wrap gap-2">
-              <a href="../it_notify.php?key=<?= urlencode((string) ($itChannelConfig['webhook_key'] ?? '')) ?>" target="_blank" rel="noopener"
+              <a href="../it_notify.php" target="_blank" rel="noopener"
                  class="btn btn-sm btn-outline-teal fw-600">
                 <i class="fa-solid fa-arrow-up-right-from-square me-1"></i>Mở Cổng Phòng IT
               </a>
@@ -4359,13 +4378,14 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               <div class="col-lg-7">
                 <div class="small fw-700 mb-1"><i class="fa-solid fa-plug-circle-check text-success me-1"></i>Endpoint Webhook Inbound (HTTP POST JSON)</div>
                 <div class="input-group input-group-sm mb-2">
-                  <input type="text" id="itChannelEndpointInput" class="form-control font-monospace" value="<?= htmlspecialchars($itChannelEndpointUrl) ?>" readonly />
-                  <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('itChannelEndpointInput').value); this.textContent='Đã chép!';">Copy URL</button>
+                  <input type="text" id="itChannelEndpointInput" class="form-control font-monospace" value="<?= htmlspecialchars($itChannelEndpointUrl) ?>" readonly aria-label="URL Endpoint Webhook Kênh CNTT" />
+                  <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('itChannelEndpointInput').value); this.textContent='Đã chép!';">Sao chép URL</button>
                 </div>
                 <div class="small fw-700 mb-1">Header xác thực: <code>X-IT-Channel-Key</code></div>
                 <div class="input-group input-group-sm">
-                  <input type="text" id="itChannelKeyInput" class="form-control font-monospace" value="<?= htmlspecialchars((string) ($itChannelConfig['webhook_key'] ?? '')) ?>" readonly />
-                  <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('itChannelKeyInput').value); this.textContent='Đã chép!';">Copy Key</button>
+                  <input type="password" id="itChannelKeyInput" class="form-control font-monospace" value="<?= htmlspecialchars((string) ($itChannelConfig['webhook_key'] ?? '')) ?>" readonly aria-label="Mã xác thực X-IT-Channel-Key" />
+                  <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('itChannelKeyInput')" aria-label="Hiện hoặc ẩn Key"><i id="itChannelKeyInput_icon" class="fa-regular fa-eye"></i></button>
+                  <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('itChannelKeyInput').value); this.textContent='Đã chép!';">Sao chép Key</button>
                 </div>
               </div>
               <div class="col-lg-5">
@@ -5667,6 +5687,19 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     }
   }
 
+  function renderSafeAiMarkdown(raw) {
+    const escaped = String(raw ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    return escaped
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/`([^`\n]+)`/g, '<code class="px-1 rounded bg-body-secondary">$1</code>')
+      .replace(/\n/g, '<br>');
+  }
+
   function runAdminAiTest() {
     const inp = document.getElementById('adminAiTestInput');
     const resBox = document.getElementById('adminAiTestResult');
@@ -5690,7 +5723,8 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       .then(data => {
         btn.disabled = false;
         if (data.success && data.message) {
-          resBox.textContent = `[Provider: ${data.provider} | Model: ${data.model} | Thời gian: ${data.response_time_ms} ms]\n\n${data.message}`;
+          const meta = `[Provider: ${data.provider} | Model: ${data.model} | Thời gian: ${data.response_time_ms} ms]`;
+          resBox.innerHTML = `<div class="small text-muted mb-2">${renderSafeAiMarkdown(meta)}</div><div>${renderSafeAiMarkdown(data.message)}</div>`;
         } else {
           resBox.textContent = 'Lỗi: ' + (data.error || 'Không nhận được phản hồi');
         }

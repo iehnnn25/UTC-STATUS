@@ -285,7 +285,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
       </div>
 
       <!-- 7 System Feature Modules (Lucide-style thin line icons) -->
-      <nav class="uth-sidebar-nav" aria-label="7 phân hệ hệ thống">
+      <nav class="uth-sidebar-nav" aria-label="6 phân hệ hệ thống">
         <div class="uth-nav-section-label">Hệ thống giám sát</div>
 
         <button type="button" class="uth-nav-item active" data-feature-id="realtime-monitoring"
@@ -1434,7 +1434,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     <div class="offcanvas-header border-bottom">
       <h5 class="offcanvas-title fw-800 text-danger" id="offcanvasSidebarLabel">UTH <span
           style="color:var(--teal-primary)">STATUS</span></h5>
-      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng"></button>
     </div>
     <div class="offcanvas-body d-flex flex-direction-column justify-content-between">
       <ul class="nav nav-pills flex-column gap-2">

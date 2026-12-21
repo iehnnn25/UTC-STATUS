@@ -90,6 +90,9 @@ try {
         // Fallback silently if snapshot table is empty
     }
 
+    // Attach unified 90-day uptime analytics (khớp hoàn toàn với Admin Dashboard)
+    $unifiedUptime = computeServicesUptimeAnalytics($pdo, $allServices);
+
     $todayTs = strtotime(date('Y-m-d'));
     foreach ($allServices as &$svc) {
         $st = $svc['status'];
@@ -122,12 +125,7 @@ try {
             ];
         }
         $svc['uptime_bars'] = $bars;
-        if (!empty($uptimeMap[$sid])) {
-            $pctValues = array_column($uptimeMap[$sid], 'uptime_pct');
-            $svc['uptime_90d'] = round(array_sum($pctValues) / max(1, count($pctValues)), 2);
-        } else {
-            $svc['uptime_90d'] = 100.0;
-        }
+        $svc['uptime_90d'] = (float) ($unifiedUptime['per_service'][$sid]['uptime_pct'] ?? 100.0);
     }
     unset($svc);
 

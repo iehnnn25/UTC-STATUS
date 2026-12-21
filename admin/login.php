@@ -39,7 +39,7 @@ $adminAccessQuery = $isAdminAccess ? '&admin_access=1' : '';
 // ── Helper: Audit Logging ─────────────────────────────────────
 function logAuthAction(PDO $pdo, ?int $userId, string $username, string $action, string $details): void {
     try {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
         $stmt = $pdo->prepare(
             'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
              VALUES (:uid, :uname, :action, "auth", :tid, :details, :ip, NOW())'
@@ -235,7 +235,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         try {
-            $clientIp = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $clientIp = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
             $lockoutSeconds = getLoginLockoutSeconds($pdo, $account, $clientIp);
             if ($lockoutSeconds > 0) {
                 logAuthAction(
@@ -333,6 +333,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email           = trim($_POST['email'] ?? '');
         $password        = $_POST['password'] ?? '';
         $passwordConfirm = $_POST['password_confirm'] ?? '';
+        // Giữ lại họ tên, MSSV, email khi xảy ra lỗi để sinh viên không phải nhập lại từ đầu (không lưu mật khẩu)
+        $_SESSION['register_old_input'] = [
+            'full_name' => $fullName,
+            'username'  => $username,
+            'email'     => $email,
+        ];
 
         // Kiểm tra dữ liệu hợp lệ
         if ($fullName === '' || $username === '' || $email === '' || $password === '') {
@@ -391,7 +397,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Khởi tạo thử thách OTP qua email trước khi tạo mới tài khoản Sinh viên
             $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-            $clientIp     = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $clientIp     = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
             $challenge    = createAuthOtpChallenge(
                 $pdo,
                 'student_register',
@@ -421,6 +427,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
+            unset($_SESSION['register_old_input']);
             $_SESSION['pending_student_register_otp'] = [
                 'challenge_id' => $challenge['id'],
                 'username'     => $username,
@@ -572,7 +579,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
-            $clientIp  = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $clientIp  = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
             $challenge = createAuthOtpChallenge(
                 $pdo,
                 'student_register',
@@ -669,7 +676,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $displayName = !empty($user['full_name']) ? (string) $user['full_name'] : (string) $user['username'];
-            $clientIp    = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $clientIp    = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
             $challenge   = createAuthOtpChallenge(
                 $pdo,
                 'password_reset',
@@ -793,7 +800,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
-            $clientIp = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $clientIp = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
             clearFailedLoginAttempts($pdo, (string) $pending['username'], $clientIp);
             clearFailedLoginAttempts($pdo, (string) $pending['email'], $clientIp);
 
@@ -837,7 +844,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
-            $clientIp  = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $clientIp  = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
             $challenge = createAuthOtpChallenge(
                 $pdo,
                 'password_reset',
@@ -1745,8 +1752,8 @@ try {
 <?php
 $heroCaptions = [
     'login'    => 'Theo dõi tình trạng hoạt động các dịch vụ CNTT trọng yếu, sự cố tức thời và lịch bảo trì hệ thống theo thời gian thực.',
-    'register' => 'Đăng ký tài khoản Sinh viên UTH và xác thực bằng mã OTP 6 chữ số gửi trực tiếp qua Gmail để sử dụng đầy đủ tính năng.',
-    'forgot'   => 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về địa chỉ Gmail đã đăng ký.',
+    'register' => 'Đăng ký tài khoản Sinh viên UTH bằng email trường (@ut.edu.vn) và xác thực bằng mã OTP 6 chữ số để sử dụng đầy đủ tính năng.',
+    'forgot'   => 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về email đã đăng ký.',
 ];
 $initialHeroCaption = $heroCaptions[$activeTab] ?? $heroCaptions['login'];
 
@@ -1916,7 +1923,7 @@ $incStatusLabels = [
           <div class="flex-grow-1">
             <?= htmlspecialchars((string) $flash['message'], ENT_QUOTES, 'UTF-8') ?>
           </div>
-          <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+          <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
         </div>
       <?php endif; ?>
 
@@ -2073,7 +2080,10 @@ $incStatusLabels = [
               </button>
             </form>
           </div>
-        <?php else: ?>
+        <?php else:
+          $regOld = is_array($_SESSION['register_old_input'] ?? null) ? $_SESSION['register_old_input'] : [];
+          unset($_SESSION['register_old_input']);
+        ?>
         <form method="POST" action="login.php" novalidate id="registerForm">
           <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
           <input type="hidden" name="action" value="register" />
@@ -2088,6 +2098,7 @@ $incStatusLabels = [
                 id="reg_fullname" 
                 name="full_name" 
                 class="form-control" 
+                value="<?= htmlspecialchars((string) ($regOld['full_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                 placeholder="Ví dụ: Nguyễn Văn An" 
                 required 
               />
@@ -2104,6 +2115,7 @@ $incStatusLabels = [
                 id="reg_username" 
                 name="username" 
                 class="form-control" 
+                value="<?= htmlspecialchars((string) ($regOld['username'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                 placeholder="Ví dụ: 2251120123" 
                 required 
                 autocomplete="username"
@@ -2121,6 +2133,7 @@ $incStatusLabels = [
                 id="reg_email" 
                 name="email" 
                 class="form-control" 
+                value="<?= htmlspecialchars((string) ($regOld['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                 placeholder="Ví dụ: annv0123@ut.edu.vn" 
                 required 
                 autocomplete="email"
@@ -2459,9 +2472,14 @@ $incStatusLabels = [
     /**
      * Chuyển đổi tab hiển thị mượt mà
      */
-    function switchAuthTab(tabName) {
+    function switchAuthTab(tabName, isAutoInit = false) {
       const validTabs = ['login', 'register', 'forgot'];
       if (!validTabs.includes(tabName)) tabName = 'login';
+
+      if (!isAutoInit) {
+        // Tự ẩn thông báo lỗi cũ khi người dùng chủ động chuyển tab
+        document.querySelectorAll('.auth-card .alert-dismissible[role="alert"]').forEach(el => el.remove());
+      }
 
       validTabs.forEach(t => {
         const btn = document.getElementById('tab-btn-' + t);
@@ -2498,7 +2516,7 @@ $incStatusLabels = [
     window.addEventListener('DOMContentLoaded', () => {
       const hash = window.location.hash.replace('#tab-', '').replace('#', '');
       if (['login', 'register', 'forgot'].includes(hash)) {
-        switchAuthTab(hash);
+        switchAuthTab(hash, true);
       }
     });
 

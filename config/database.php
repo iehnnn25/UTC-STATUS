@@ -103,3 +103,44 @@ class Database
     /** Prevent cloning */
     private function __clone() {}
 }
+
+/**
+ * Lấy địa chỉ IP thực của client phía sau reverse proxy (Railway / Cloudflare / Nginx).
+ */
+if (!function_exists('getClientIpAddress')) {
+    function getClientIpAddress(): string
+    {
+        $candidates = [];
+
+        if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) {
+            $candidates[] = trim((string) $_SERVER['HTTP_CF_CONNECTING_IP']);
+        }
+        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            foreach (explode(',', (string) $_SERVER['HTTP_X_FORWARDED_FOR']) as $part) {
+                $candidates[] = trim($part);
+            }
+        }
+        if (!empty($_SERVER['HTTP_X_REAL_IP'])) {
+            $candidates[] = trim((string) $_SERVER['HTTP_X_REAL_IP']);
+        }
+        if (!empty($_SERVER['REMOTE_ADDR'])) {
+            $candidates[] = trim((string) $_SERVER['REMOTE_ADDR']);
+        }
+
+        $firstValid = null;
+        foreach ($candidates as $ip) {
+            if ($ip === '' || filter_var($ip, FILTER_VALIDATE_IP) === false) {
+                continue;
+            }
+            if ($firstValid === null) {
+                $firstValid = $ip;
+            }
+            // Ưu tiên IP công khai hợp lệ (tránh dải CGNAT/private proxy như Railway 100.64.x.x)
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+                return substr($ip, 0, 45);
+            }
+        }
+
+        return $firstValid !== null ? substr($firstValid, 0, 45) : '127.0.0.1';
+    }
+}

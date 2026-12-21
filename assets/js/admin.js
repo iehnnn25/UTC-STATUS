@@ -103,8 +103,24 @@ function switchAdminTab(targetSelector) {
   };
   const resolved = aliasMap[targetSelector] || targetSelector;
   const triggerBtn = document.querySelector(`#adminTabs button[data-bs-target="${resolved}"]`);
-  if (triggerBtn && window.bootstrap && bootstrap.Tab) {
-    bootstrap.Tab.getOrCreateInstance(triggerBtn).show();
+  const targetPane = document.querySelector(resolved);
+  if (triggerBtn && targetPane) {
+    // Đồng bộ dứt điểm class active/show tránh race condition sau redirect POST
+    document.querySelectorAll('#adminTabs button.nav-link').forEach(btn => {
+      const isMatch = btn === triggerBtn;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+    document.querySelectorAll('.admin-content > .tab-content > .tab-pane, #adminTabContent > .tab-pane').forEach(pane => {
+      const isMatch = pane === targetPane;
+      pane.classList.toggle('active', isMatch);
+      pane.classList.toggle('show', isMatch);
+    });
+    if (window.bootstrap && bootstrap.Tab) {
+      try {
+        bootstrap.Tab.getOrCreateInstance(triggerBtn).show();
+      } catch (e) {}
+    }
     updateAdminSectionTitle(triggerBtn);
     if (history.replaceState) {
       history.replaceState(null, '', resolved);

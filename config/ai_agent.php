@@ -492,7 +492,7 @@ function executeAgentTool(
             $rankCount = (int) $pdo->query("SELECT COUNT(*) FROM incident_reports WHERE status NOT IN ('resolved', 'rejected')")->fetchColumn();
 
             try {
-                $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
                 $pdo->prepare(
                     'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
                      VALUES (:uid, :uname, "user_incident_report", "incident_report", :tid, :det, :ip, NOW())'
@@ -776,7 +776,7 @@ function executeAgentTool(
 
             reconcileServiceStatus($pdo, (int) $svc['id'], $userId, $note, $newStatus, true);
             try {
-                $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
                 $pdo->prepare(
                     'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
                      VALUES (:uid, :uname, "update_service", "service", :tid, :det, :ip, NOW())'
@@ -890,7 +890,7 @@ function executeAgentTool(
             }
 
             try {
-                $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
                 $pdo->prepare(
                     'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
                      VALUES (:uid, :uname, "update_incident_fifo", "incident_report", :tid, :det, :ip, NOW())'
@@ -966,7 +966,7 @@ function executeAgentTool(
             ], $userId);
 
             try {
-                $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
                 $pdo->prepare(
                     'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
                      VALUES (:uid, :uname, "maintenance_lock_toggle", "site_settings", NULL, :det, :ip, NOW())'
@@ -1593,11 +1593,13 @@ function planAndRunDeterministicAgent(PDO $pdo, array $actor, string $message, a
         ];
     }
 
-    // 2f. Báo cáo tổng quan quản trị
+    // 2f. Báo cáo tổng quan quản trị (bao gồm số lượng báo cáo FIFO đang chờ)
     if (
         str_contains($norm, 'bao cao tong quan')
         || str_contains($norm, 'suc khoe he thong')
         || str_contains($norm, 'thong ke quan tri')
+        || (str_contains($norm, 'thong ke') && (str_contains($norm, 'he thong') || str_contains($norm, 'trang thai') || str_contains($norm, 'fifo')))
+        || (str_contains($norm, 'fifo') && (str_contains($norm, 'bao nhieu') || str_contains($norm, 'so bao cao') || str_contains($norm, 'so luong') || str_contains($norm, 'dang cho')))
     ) {
         $res = executeAgentTool($pdo, $actor, 'get_system_health_report', [], false);
         return [

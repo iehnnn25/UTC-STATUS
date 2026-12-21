@@ -374,4 +374,63 @@ class QaFixesTest extends TestCase
             }
         }
     }
+
+    public function testAuditRound2RegressionFixes(): void
+    {
+        // 1. formatStudentExpiryInfo never outputs "12 tháng"
+        $sixYearsExact = (new \DateTimeImmutable('today'))->modify('+6 years')->format('Y-m-d H:i:s');
+        $sixYearsMinusDay = (new \DateTimeImmutable('today'))->modify('+6 years -1 day')->format('Y-m-d H:i:s');
+        $infoExact = formatStudentExpiryInfo($sixYearsExact, 'student');
+        $infoMinus = formatStudentExpiryInfo($sixYearsMinusDay, 'student');
+        $this->assertFalse(str_contains($infoExact['sublabel'], '12 tháng'), 'Không được hiển thị 5 năm 12 tháng: ' . $infoExact['sublabel']);
+        $this->assertFalse(str_contains($infoMinus['sublabel'], '12 tháng'), 'Không được hiển thị 5 năm 12 tháng: ' . $infoMinus['sublabel']);
+
+        // 2. getClientIpAddress prefers valid public X-Forwarded-For over CGNAT proxy IP
+        $origXff = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null;
+        $origRemote = $_SERVER['REMOTE_ADDR'] ?? null;
+        try {
+            $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.10, 100.64.0.9';
+            $_SERVER['REMOTE_ADDR'] = '100.64.0.9';
+            $this->assertSame('203.0.113.10', getClientIpAddress());
+        } finally {
+            if ($origXff === null) unset($_SERVER['HTTP_X_FORWARDED_FOR']); else $_SERVER['HTTP_X_FORWARDED_FOR'] = $origXff;
+            if ($origRemote === null) unset($_SERVER['REMOTE_ADDR']); else $_SERVER['REMOTE_ADDR'] = $origRemote;
+        }
+
+        // 3. Unified uptime analytics matches getSystemMetrics()
+        $services = $this->pdo->query('SELECT s.id, s.name, s.status, s.icon, g.name AS group_name FROM services s LEFT JOIN service_groups g ON g.id = s.group_id ORDER BY s.sort_order ASC, s.id ASC')->fetchAll(PDO::FETCH_ASSOC);
+        $analytics = computeServicesUptimeAnalytics($this->pdo, $services);
+        $metrics = getSystemMetrics($this->pdo);
+        $this->assertSame($metrics['avg_uptime_90d'], $analytics['system_avg_uptime']);
+        $this->assertTrue($analytics['system_avg_uptime'] >= 0.0 && $analytics['system_avg_uptime'] <= 100.0);
+
+        // 4. Security & UX checks in source files
+        $root = dirname(__DIR__, 2);
+        $adminSrc = (string) file_get_contents($root . '/admin/index.php');
+        $this->assertStringContainsString('name="send_notifications" value="0"', $adminSrc);
+        $this->assertFalse(str_contains($adminSrc, 'it_notify.php?key='), 'Không được lộ X-IT-Channel-Key qua URL');
+        $this->assertStringContainsString('Email liên hệ gửi yêu cầu', $adminSrc);
+        $this->assertStringContainsString('renderSafeAiMarkdown', $adminSrc);
+
+        $itNotifySrc = (string) file_get_contents($root . '/it_notify.php');
+        $this->assertStringContainsString('action="it_notify.php"', $itNotifySrc);
+        $this->assertStringContainsString('type="password" id="itChannelKey"', $itNotifySrc);
+
+        $loginSrc = (string) file_get_contents($root . '/admin/login.php');
+        $this->assertStringContainsString('register_old_input', $loginSrc);
+        $this->assertFalse(str_contains($loginSrc, 'gửi trực tiếp qua Gmail'), 'Không còn ghi nhầm Gmail');
+
+        // 5. Admin AI Agent answers system status + FIFO pending count prompt
+        $aiRes = $this->callEndpoint('api/ai_chat.php', [], [
+            'message' => 'Thống kê trạng thái hệ thống và số báo cáo FIFO đang chờ',
+        ], [
+            'admin_id'       => 1,
+            'admin_name'     => 'Admin User',
+            'admin_username' => 'admin',
+            'admin_role'     => 'admin',
+        ], 'POST');
+        $this->assertSame(200, $aiRes['http_code']);
+        $this->assertTrue((bool) ($aiRes['json']['success'] ?? false));
+        $this->assertStringContainsString('FIFO', (string) ($aiRes['json']['message'] ?? ''));
+    }
 }

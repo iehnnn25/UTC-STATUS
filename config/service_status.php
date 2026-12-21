@@ -106,6 +106,77 @@ function reconcileServiceStatus(
 }
 
 /**
+ * Tính toán đồng bộ độ khả dụng (Uptime SLA 90 ngày) cho từng dịch vụ và toàn hệ thống.
+ * Dùng chung cho cả trang Sinh viên, API status.php và trang Quản trị Admin để đảm bảo
+ * không lệch số liệu giữa các vai trò.
+ *
+ * @param array<int, array<string, mixed>> $services
+ * @return array{per_service: array<int, array<string, mixed>>, system_avg_uptime: float, total_downtime_min: int}
+ */
+function computeServicesUptimeAnalytics(PDO $pdo, array $services): array
+{
+    $totalPeriodMinutes = 90 * 24 * 60; // 129,600 phút
+    $perService = [];
+    $stmtUptime = $pdo->prepare(
+        'SELECT COALESCE(AVG(uptime_pct), 100) AS avg_uptime
+         FROM service_daily_uptime
+         WHERE service_id = :id AND snapshot_date >= DATE(NOW()) - INTERVAL 89 DAY'
+    );
+    $stmtDt = $pdo->prepare(
+        'SELECT
+            COUNT(*) AS inc_count,
+            COALESCE(SUM(TIMESTAMPDIFF(MINUTE, i.started_at, COALESCE(i.resolved_at, NOW()))), 0) AS downtime_min
+         FROM incidents i
+         JOIN incident_services isc ON isc.incident_id = i.id
+         WHERE isc.service_id = :id AND i.started_at >= NOW() - INTERVAL 90 DAY'
+    );
+
+    $sumUptime = 0.0;
+    $totalDowntimeMin = 0;
+
+    foreach ($services as $svc) {
+        $sid = (int) $svc['id'];
+        $stmtUptime->execute([':id' => $sid]);
+        $avgUptime = (float) $stmtUptime->fetchColumn();
+
+        $stmtDt->execute([':id' => $sid]);
+        $dtStats = $stmtDt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $downtimeMin = max(0, (int) ($dtStats['downtime_min'] ?? 0));
+        $incCount = (int) ($dtStats['inc_count'] ?? 0);
+
+        $calculatedUptime = $downtimeMin > 0
+            ? round(max(0.0, 100.0 - ($downtimeMin / $totalPeriodMinutes * 100.0)), 2)
+            : 100.00;
+
+        $effectiveUptime = round(max(0.0, min(100.0, min($avgUptime, $calculatedUptime))), 2);
+        $sumUptime += $effectiveUptime;
+        $totalDowntimeMin += $downtimeMin;
+
+        $perService[$sid] = [
+            'id'             => $sid,
+            'name'           => (string) ($svc['name'] ?? ''),
+            'icon'           => (string) (($svc['icon'] ?? '') ?: 'fa-server'),
+            'group'          => (string) ($svc['group_name'] ?? 'Chung'),
+            'status'         => (string) ($svc['status'] ?? 'operational'),
+            'uptime_pct'     => $effectiveUptime,
+            'incident_count' => $incCount,
+            'downtime_min'   => $downtimeMin,
+            'mttr_min'       => $incCount > 0 ? (int) round($downtimeMin / $incCount) : 0,
+        ];
+    }
+
+    $systemAvgUptime = $perService !== []
+        ? round($sumUptime / count($perService), 2)
+        : 100.00;
+
+    return [
+        'per_service'        => $perService,
+        'system_avg_uptime'  => $systemAvgUptime,
+        'total_downtime_min' => $totalDowntimeMin,
+    ];
+}
+
+/**
  * Trả về toàn bộ chỉ số vận hành hệ thống (System Metrics) chuẩn xác,
  * đồng bộ giữa Server-side Pre-rendering và RESTful API.
  * Đảm bảo các cập nhật trực tiếp trạng thái dịch vụ (Quick Status / Service Edit)
@@ -171,14 +242,9 @@ function getSystemMetrics(PDO $pdo): array {
         $overallColor   = '#22c55e';
     }
 
-    // 2. Uptime trung bình 90 ngày
-    $stmtAvgUptime = $pdo->query(
-        'SELECT COALESCE(AVG(uptime_pct), 99.3) AS avg_uptime
-         FROM service_daily_uptime
-         WHERE snapshot_date >= DATE(NOW()) - INTERVAL 89 DAY'
-    );
-    $avgUptime = round((float) $stmtAvgUptime->fetchColumn(), 1);
-    if ($avgUptime <= 0) $avgUptime = 99.3;
+    // 2. Uptime trung bình 90 ngày (dùng chung công thức chuẩn giữa Admin & Sinh viên)
+    $uptimeAnalytics = computeServicesUptimeAnalytics($pdo, $allServices);
+    $avgUptime = round((float) $uptimeAnalytics['system_avg_uptime'], 2);
 
     // 3. Sự cố đang hoạt động (Active incidents)
     $stmtInc = $pdo->query(

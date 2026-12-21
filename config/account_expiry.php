@@ -128,7 +128,7 @@ function purgeExpiredStudentAccounts(PDO $pdo): array
             );
             $logStmt->execute([
                 ':details' => 'Tự động xóa ' . count($deletedUsernames) . ' tài khoản Sinh viên hết hạn (sau 6 năm): ' . implode(', ', $deletedUsernames),
-                ':ip'      => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
+                ':ip'      => function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'),
             ]);
         }
 
@@ -176,9 +176,12 @@ function formatStudentExpiryInfo(?string $expiresAt, string $role): array
         ];
     }
 
-    $daysLeft = (int) ceil(($ts - $now) / 86400);
-    $yearsLeft = intdiv($daysLeft, 365);
-    $monthsLeft = intdiv($daysLeft % 365, 30);
+    $nowDt = new DateTimeImmutable('today');
+    $expDt = (new DateTimeImmutable())->setTimestamp($ts)->setTime(0, 0, 0);
+    $diff = $nowDt->diff($expDt);
+    $daysLeft = max(1, (int) $diff->days);
+    $yearsLeft = (int) $diff->y;
+    $monthsLeft = (int) $diff->m;
     $remainText = $yearsLeft > 0
         ? "Còn {$yearsLeft} năm" . ($monthsLeft > 0 ? " {$monthsLeft} tháng" : '')
         : ($monthsLeft > 0 ? "Còn {$monthsLeft} tháng" : "Còn {$daysLeft} ngày");

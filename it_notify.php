@@ -31,40 +31,63 @@ try {
     $services = [];
 }
 
-$prefillKey = trim((string) ($_GET['key'] ?? ''));
+$isAdminSession = !empty($_SESSION['admin_id']) && (($_SESSION['admin_role'] ?? '') === 'admin');
 $feedback = null;
 
+// Giữ lại dữ liệu người dùng nhập khi xảy ra lỗi xác thực / validate
+$formState = [
+    'source_name'  => 'Phòng Hạ tầng & Mạng CNTT UTH',
+    'category'     => 'outage',
+    'priority'     => 'high',
+    'service_id'   => '',
+    'scheduled_at' => date('Y-m-d\TH:i'),
+    'expected_end' => date('Y-m-d\TH:i', strtotime('+2 hours')),
+    'title'        => '',
+    'content'      => '',
+];
+
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $formState = [
+        'source_name'  => trim((string) ($_POST['source_name'] ?? 'Phòng ban IT UTH')),
+        'category'     => trim((string) ($_POST['category'] ?? 'outage')),
+        'priority'     => trim((string) ($_POST['priority'] ?? 'high')),
+        'service_id'   => trim((string) ($_POST['service_id'] ?? '')),
+        'scheduled_at' => trim((string) ($_POST['scheduled_at'] ?? date('Y-m-d\TH:i'))),
+        'expected_end' => trim((string) ($_POST['expected_end'] ?? date('Y-m-d\TH:i', strtotime('+2 hours')))),
+        'title'        => trim((string) ($_POST['title'] ?? '')),
+        'content'      => trim((string) ($_POST['content'] ?? '')),
+    ];
+
     if (!hash_equals($csrf, (string) ($_POST['csrf_token'] ?? ''))) {
         $feedback = ['type' => 'danger', 'message' => 'Phiên làm việc hết hạn. Vui lòng tải lại trang và gửi lại.'];
     } elseif (empty($cfg['enabled'])) {
         $feedback = ['type' => 'warning', 'message' => 'Kênh tiếp nhận tin từ Phòng ban IT đang tạm tắt trong cấu hình Admin.'];
     } else {
         $providedKey = trim((string) ($_POST['channel_key'] ?? ''));
-        $isAdminSession = !empty($_SESSION['admin_id']) && (($_SESSION['admin_role'] ?? '') === 'admin');
         if (!$isAdminSession && ($providedKey === '' || !hash_equals((string) $cfg['webhook_key'], $providedKey))) {
             $feedback = ['type' => 'danger', 'message' => 'Mã xác thực Kênh IT (X-IT-Channel-Key) không chính xác.'];
-            $prefillKey = $providedKey;
         } else {
-            $prefillKey = $providedKey !== '' ? $providedKey : $prefillKey;
             $res = ingestItChannelAnnouncement($pdo, [
                 'source_channel' => 'it_department_portal',
-                'source_name'    => trim((string) ($_POST['source_name'] ?? 'Phòng ban IT UTH')),
-                'category'       => trim((string) ($_POST['category'] ?? 'outage')),
-                'priority'       => trim((string) ($_POST['priority'] ?? 'high')),
-                'service_id'     => !empty($_POST['service_id']) ? (int) $_POST['service_id'] : null,
-                'title'          => trim((string) ($_POST['title'] ?? '')),
-                'content'        => trim((string) ($_POST['content'] ?? '')),
-                'scheduled_at'   => $_POST['scheduled_at'] ?? null,
-                'expected_end'   => $_POST['expected_end'] ?? null,
+                'source_name'    => $formState['source_name'],
+                'category'       => $formState['category'],
+                'priority'       => $formState['priority'],
+                'service_id'     => $formState['service_id'] !== '' ? (int) $formState['service_id'] : null,
+                'title'          => $formState['title'],
+                'content'        => $formState['content'],
+                'scheduled_at'   => $formState['scheduled_at'] ?: null,
+                'expected_end'   => $formState['expected_end'] ?: null,
                 'auto_publish'   => false, // Luôn chuyển vào hộp thư Admin để Admin Công bố / Lên lịch / Khôi phục
-            ], null, trim((string) ($_POST['source_name'] ?? 'Phòng ban IT UTH')));
+            ], null, $formState['source_name']);
 
             if ($res['ok']) {
                 $feedback = [
                     'type'    => 'success',
                     'message' => "Đã gửi thông báo mã [#{$res['id']}] tới Trang Quản trị (Admin UTH STATUS) thành công! Admin sẽ xem và cập nhật trạng thái hệ thống ngay.",
                 ];
+                // Xóa tiêu đề/nội dung sau khi gửi thành công để tránh gửi trùng
+                $formState['title'] = '';
+                $formState['content'] = '';
             } else {
                 $feedback = ['type' => 'danger', 'message' => $res['error'] ?? 'Không thể gửi thông báo.'];
             }
@@ -127,17 +150,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         </div>
       <?php endif; ?>
 
-      <form method="POST" action="it_notify.php<?= $prefillKey !== '' ? '?key=' . urlencode($prefillKey) : '' ?>">
+      <form method="POST" action="it_notify.php">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
 
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label for="itSourceName" class="form-label small fw-bold">Đơn vị / Phòng ban IT gửi <span class="text-danger">*</span></label>
-            <input type="text" id="itSourceName" name="source_name" class="form-control" value="Phòng Hạ tầng &amp; Mạng CNTT UTH" required />
+            <input type="text" id="itSourceName" name="source_name" class="form-control" value="<?= htmlspecialchars($formState['source_name']) ?>" required />
           </div>
           <div class="col-md-6">
-            <label for="itChannelKey" class="form-label small fw-bold">Mã xác thực Kênh IT (Key) <span class="text-danger">*</span></label>
-            <input type="text" id="itChannelKey" name="channel_key" class="form-control font-monospace" value="<?= htmlspecialchars($prefillKey) ?>" placeholder="Nhập X-IT-Channel-Key do Admin cấp" required />
+            <label for="itChannelKey" class="form-label small fw-bold">Mã xác thực Kênh IT (Key) <?= $isAdminSession ? '' : '<span class="text-danger">*</span>' ?></label>
+            <?php if ($isAdminSession): ?>
+              <div class="form-control bg-success-subtle text-success border-success-subtle fw-semibold small d-flex align-items-center gap-2">
+                <i class="fa-solid fa-shield-check"></i>Đã xác thực phiên Quản trị viên — không cần nhập Key
+              </div>
+              <input type="hidden" id="itChannelKey" name="channel_key" value="" />
+            <?php else: ?>
+              <div class="input-group">
+                <input type="password" id="itChannelKey" name="channel_key" class="form-control font-monospace" value="" placeholder="Nhập X-IT-Channel-Key do Admin cấp" autocomplete="off" required />
+                <button type="button" class="btn btn-outline-secondary" onclick="toggleItKeyVis()" aria-label="Ẩn/hiện Key">
+                  <i id="itChannelKeyIcon" class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            <?php endif; ?>
           </div>
         </div>
 
@@ -145,10 +180,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
           <div class="col-md-4">
             <label for="itCategory" class="form-label small fw-bold">Loại thông báo <span class="text-danger">*</span></label>
             <select id="itCategory" name="category" class="form-select" onchange="syncItCategoryFields()">
-              <option value="outage">🔴 Báo Sự cố dịch vụ</option>
-              <option value="maintenance">🛠️ Báo Kế hoạch Bảo trì</option>
-              <option value="recovery">🟢 Báo Đã Hoàn thành / Khôi phục</option>
-              <option value="warning">🟠 Cảnh báo sớm</option>
+              <option value="outage" <?= $formState['category'] === 'outage' ? 'selected' : '' ?>>🔴 Báo Sự cố dịch vụ</option>
+              <option value="maintenance" <?= $formState['category'] === 'maintenance' ? 'selected' : '' ?>>🛠️ Báo Kế hoạch Bảo trì</option>
+              <option value="recovery" <?= $formState['category'] === 'recovery' ? 'selected' : '' ?>>🟢 Báo Đã Hoàn thành / Khôi phục</option>
+              <option value="warning" <?= $formState['category'] === 'warning' ? 'selected' : '' ?>>🟠 Cảnh báo sớm</option>
             </select>
           </div>
           <div class="col-md-4">
@@ -156,17 +191,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <select id="itServiceId" name="service_id" class="form-select">
               <option value="">-- Toàn bộ hệ thống CNTT --</option>
               <?php foreach ($services as $s): ?>
-                <option value="<?= (int) $s['id'] ?>"><?= htmlspecialchars((string) $s['name']) ?></option>
+                <option value="<?= (int) $s['id'] ?>" <?= $formState['service_id'] === (string) $s['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $s['name']) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
           <div class="col-md-4">
             <label for="itPriority" class="form-label small fw-bold">Mức độ ưu tiên</label>
             <select id="itPriority" name="priority" class="form-select">
-              <option value="normal">Bình thường</option>
-              <option value="high" selected>Cao</option>
-              <option value="urgent">Khẩn cấp</option>
-              <option value="low">Thấp</option>
+              <option value="normal" <?= $formState['priority'] === 'normal' ? 'selected' : '' ?>>Bình thường</option>
+              <option value="high" <?= $formState['priority'] === 'high' ? 'selected' : '' ?>>Cao</option>
+              <option value="urgent" <?= $formState['priority'] === 'urgent' ? 'selected' : '' ?>>Khẩn cấp</option>
+              <option value="low" <?= $formState['priority'] === 'low' ? 'selected' : '' ?>>Thấp</option>
             </select>
           </div>
         </div>
@@ -174,22 +209,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         <div class="row g-3 mb-3 d-none" id="itMaintWindowRow">
           <div class="col-md-6">
             <label for="itSchedAt" class="form-label small fw-bold">Thời gian bắt đầu dự kiến</label>
-            <input type="datetime-local" id="itSchedAt" name="scheduled_at" class="form-control" value="<?= date('Y-m-d\TH:i') ?>" />
+            <input type="datetime-local" id="itSchedAt" name="scheduled_at" class="form-control" value="<?= htmlspecialchars($formState['scheduled_at']) ?>" />
           </div>
           <div class="col-md-6">
             <label for="itExpEnd" class="form-label small fw-bold">Dự kiến hoàn thành</label>
-            <input type="datetime-local" id="itExpEnd" name="expected_end" class="form-control" value="<?= date('Y-m-d\TH:i', strtotime('+2 hours')) ?>" />
+            <input type="datetime-local" id="itExpEnd" name="expected_end" class="form-control" value="<?= htmlspecialchars($formState['expected_end']) ?>" />
           </div>
         </div>
 
         <div class="mb-3">
           <label for="itTitle" class="form-label small fw-bold">Tiêu đề thông báo <span class="text-danger">*</span></label>
-          <input type="text" id="itTitle" name="title" class="form-control" placeholder="VD: Máy chủ Thư viện số bị quá tải cần xử lý" required />
+          <input type="text" id="itTitle" name="title" class="form-control" value="<?= htmlspecialchars($formState['title']) ?>" placeholder="VD: Máy chủ Thư viện số bị quá tải cần xử lý" required />
         </div>
 
         <div class="mb-4">
           <label for="itContent" class="form-label small fw-bold">Nội dung chi tiết / Kết quả khắc phục <span class="text-danger">*</span></label>
-          <textarea id="itContent" name="content" class="form-control" rows="4" placeholder="Mô tả tình trạng sự cố, phạm vi bảo trì hoặc xác nhận đã hoàn thành khắc phục để Admin cập nhật trạng thái..." required></textarea>
+          <textarea id="itContent" name="content" class="form-control" rows="4" placeholder="Mô tả tình trạng sự cố, phạm vi bảo trì hoặc xác nhận đã hoàn thành khắc phục để Admin cập nhật trạng thái..." required><?= htmlspecialchars($formState['content']) ?></textarea>
         </div>
 
         <button type="submit" class="btn btn-uth w-100 py-2 rounded-3">
@@ -200,6 +235,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
   </div>
 
   <script>
+    function toggleItKeyVis() {
+      var inp = document.getElementById('itChannelKey');
+      var ico = document.getElementById('itChannelKeyIcon');
+      if (!inp) return;
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        if (ico) ico.className = 'fa-regular fa-eye-slash';
+      } else {
+        inp.type = 'password';
+        if (ico) ico.className = 'fa-regular fa-eye';
+      }
+    }
     function syncItCategoryFields() {
       var cat = document.getElementById('itCategory')?.value || 'outage';
       var row = document.getElementById('itMaintWindowRow');

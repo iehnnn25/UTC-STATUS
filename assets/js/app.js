@@ -1371,16 +1371,13 @@ async function handleUserReportSubmit(e) {
     if (res.ok && json.success) {
       const statusLabel = json.status === 'pending' ? 'Chờ xử lý' : json.status;
       feedback.innerHTML = `
-        <div class="alert alert-success mt-3 mb-0">
+          <div class="alert alert-success mt-3 mb-0">
           <p class="fw-700 mb-2"><i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>Đã tiếp nhận báo cáo sự cố</p>
-          <dl class="row small mb-2">
+          <dl class="row small mb-0">
             <dt class="col-sm-4">Mã báo cáo</dt><dd class="col-sm-8 fw-700">#${escHtml(json.report_id)}</dd>
             <dt class="col-sm-4">Trạng thái</dt><dd class="col-sm-8">${escHtml(statusLabel)}</dd>
             <dt class="col-sm-4">Dịch vụ</dt><dd class="col-sm-8 mb-0">${escHtml(json.service_name)}</dd>
           </dl>
-          <button type="button" class="btn btn-sm btn-outline-success fw-600" onclick="modals['modalUserReport']?.hide(); openMyReportsModal();">
-            <i class="fa-solid fa-clipboard-list me-1"></i>Xem danh sách báo cáo đã gửi
-          </button>
         </div>`;
       document.getElementById('formUserReport').reset();
       resetReportScreenshot();
@@ -2624,6 +2621,18 @@ window.loadItChannelAnnouncements = loadItChannelAnnouncements;
     } else if (openTarget === 'maintenances') {
       setTimeout(() => handleMobileNavAction('maintenance'), 250);
     }
+    const serviceHistoryId = parseInt(params.get('service_history') || '0', 10);
+    if (serviceHistoryId > 0 && typeof openServiceDetailModal === 'function') {
+      setTimeout(() => openServiceDetailModal(serviceHistoryId), 300);
+    }
+    document.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Escape') {
+        const svcModal = document.getElementById('modalServiceDetail');
+        if (svcModal && svcModal.classList.contains('show') && modals['modalServiceDetail']) {
+          modals['modalServiceDetail'].hide();
+        }
+      }
+    });
 
     const bar = document.getElementById('uthPwaInstallBar');
     const installBtn = document.getElementById('btnPwaInstallNow');

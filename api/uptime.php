@@ -10,6 +10,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/service_status.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -84,7 +85,8 @@ try {
         ];
     }
 
-    $avgUptime = round($totalPct / 90, 2);
+    $unifiedUptime = computeServicesUptimeAnalytics($pdo, [$service]);
+    $avgUptime = (float) ($unifiedUptime['per_service'][(int) $service['id']]['uptime_pct'] ?? round($totalPct / 90, 2));
 
     // ── Downtime duration from resolved incidents ─────────────
     $dtStmt = $pdo->prepare(

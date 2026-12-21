@@ -112,9 +112,26 @@
       return;
     }
 
-    const isInsideAdmin = window.location.pathname.includes('/admin');
+    const isLoginPage = window.location.pathname.includes('/login.php');
+    const isInsideAdmin = window.location.pathname.includes('/admin') && !isLoginPage;
 
     if (actionName === 'openIncidentModal') {
+      if (isLoginPage) {
+        appendBotMessage(
+          '🔒 Vui lòng **đăng nhập tài khoản Sinh viên** để mở biểu mẫu gửi báo cáo sự cố FIFO.',
+          [],
+          [],
+          [],
+          null,
+          false
+        );
+        const accInput = document.getElementById('login_account');
+        if (typeof switchAuthTab === 'function') switchAuthTab('login');
+        if (accInput) {
+          setTimeout(() => accInput.focus(), 120);
+        }
+        return;
+      }
       if (isInsideAdmin) {
         const fifoTabBtn = document.querySelector('button[data-bs-target="#tab-fifo-incidents"]');
         if (fifoTabBtn && typeof bootstrap !== 'undefined') {
@@ -133,6 +150,26 @@
     }
 
     if (actionName === 'openMaintenanceModal') {
+      if (isLoginPage) {
+        const publicMaint = document.querySelector('.auth-bulletins-panel, .auth-bulletin-grid, #authPublicBulletins');
+        window.utcAiToggle(false);
+        if (publicMaint) {
+          publicMaint.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          publicMaint.classList.add('border-warning');
+          setTimeout(() => publicMaint.classList.remove('border-warning'), 1800);
+        } else {
+          window.utcAiToggle(true);
+          appendBotMessage(
+            'ℹ️ Vui lòng xem khung **Lịch bảo trì sắp tới** trên màn hình đăng nhập hoặc đăng nhập để xem chi tiết.',
+            [],
+            [],
+            [],
+            null,
+            false
+          );
+        }
+        return;
+      }
       if (isInsideAdmin) {
         const maintTabBtn = document.querySelector('button[data-bs-target="#tab-maintenances"]');
         if (maintTabBtn && typeof bootstrap !== 'undefined') {
