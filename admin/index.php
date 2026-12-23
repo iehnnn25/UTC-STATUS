@@ -1920,11 +1920,11 @@ $aiSettings = loadAiSettings();
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Custom Admin Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/style.css?v=4.0" />
+  <link rel="stylesheet" href="../assets/css/style.css?v=4.1" />
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="../assets/css/ai_chat.css?v=3.0" />
   <!-- Admin Dashboard Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/admin.css?v=3.2" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=3.3" />
 </head>
 <body class="admin-dashboard">
 

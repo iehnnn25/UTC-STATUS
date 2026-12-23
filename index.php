@@ -146,7 +146,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Font Awesome 6 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <!-- Base & Modal Stylesheet -->
-  <link rel="stylesheet" href="assets/css/style.css?v=4.0" />
+  <link rel="stylesheet" href="assets/css/style.css?v=4.1" />
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="assets/css/ai_chat.css?v=3.0" />
   <!-- Modern Dashboard Stylesheet -->
