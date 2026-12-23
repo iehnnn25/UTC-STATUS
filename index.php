@@ -109,8 +109,8 @@ $userInitials = mb_strtoupper(
     'UTF-8'
 );
 $roleLabelMap = [
-    'admin'   => 'Quản trị viên (Admin)',
-    'student' => 'Sinh viên (Student)',
+    'admin'   => 'Quản trị viên',
+    'student' => 'Sinh viên',
 ];
 $userRoleLabel = $roleLabelMap[$adminRole] ?? 'Thành viên UTH';
 
@@ -373,7 +373,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </svg>
             <span>Tải ứng dụng</span>
           </span>
-          <span class="uth-nav-badge">App</span>
+          <span class="uth-nav-badge">Di động</span>
         </button>
 
         <?php if ($adminRole === 'admin'): ?>
@@ -466,11 +466,11 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <i id="iconThemeToggle" class="fa-regular fa-moon"></i>
           </button>
 
-          <!-- Tải App Android & iOS Quick Button -->
+          <!-- Tải ứng dụng Android & iOS Quick Button -->
           <button type="button" id="btnNavDownloadApp" class="btn btn-sm btn-outline-teal fw-700 d-inline-flex align-items-center gap-1 rounded-pill px-2 px-sm-3"
-                  title="Tải ứng dụng Android &amp; iOS" aria-label="Tải ứng dụng Mobile">
+                  title="Tải ứng dụng Android &amp; iOS" aria-label="Tải ứng dụng di động">
             <i class="fa-solid fa-mobile-screen-button"></i>
-            <span class="d-none d-sm-inline">Tải App</span>
+            <span class="d-none d-sm-inline">Tải ứng dụng</span>
           </button>
 
           <!-- Notification Bell -->
@@ -513,12 +513,17 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               </li>
               <li>
                 <button type="button" class="dropdown-item py-2" onclick="openDownloadAppModal()">
-                  <i class="fa-solid fa-mobile-screen-button me-2 text-teal"></i>Tải App Mobile (Android &amp; iOS)
+                  <i class="fa-solid fa-mobile-screen-button me-2 text-teal"></i>Tải ứng dụng di động (Android &amp; iOS)
                 </button>
               </li>
               <li>
                 <button type="button" class="dropdown-item py-2" onclick="openSubscribeModal()">
                   <i class="fa-regular fa-envelope me-2 text-success"></i>Đăng ký tự động nhận thông báo
+                </button>
+              </li>
+              <li>
+                <button type="button" class="dropdown-item py-2" onclick="openChangePasswordModal()">
+                  <i class="fa-solid fa-key me-2 text-secondary"></i>Đổi mật khẩu
                 </button>
               </li>
               <li><hr class="dropdown-divider my-1" /></li>
@@ -544,7 +549,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
           </div>
           <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <button type="button" id="btnPwaInstallNow" class="btn btn-sm btn-teal px-3">Tải App</button>
+            <button type="button" id="btnPwaInstallNow" class="btn btn-sm btn-teal px-3">Tải ứng dụng</button>
             <button type="button" id="btnPwaInstallDismiss" class="btn btn-sm btn-outline-secondary" aria-label="Đóng gợi ý tải ứng dụng">
               <i class="fa-solid fa-xmark"></i>
             </button>
@@ -605,7 +610,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <div class="uth-kpi-card is-clickable" role="button" tabindex="0" onclick="openUptimeHistoryModal()">
             <div>
               <div id="statAvgUptime" class="uth-kpi-number"><?= $avgUptime ?>%</div>
-              <div class="uth-kpi-label">Uptime 90 ngày</div>
+              <div class="uth-kpi-label">Độ ổn định 90 ngày</div>
             </div>
             <div class="uth-sparkline-wrap" aria-hidden="true">
               <svg id="uptimeSparklineSvg" viewBox="0 0 220 44" preserveAspectRatio="none">
@@ -921,7 +926,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                   <div class="stats-card-icon-box text-warning bg-warning-subtle-box"><i class="fa-solid fa-spinner fa-spin"></i></div>
                 </div>
                 <div id="maintKpiInProgress" class="stats-card-value text-warning">0</div>
-                <div class="stats-card-meta"><i class="fa-solid fa-clock-rotate-left text-warning me-1"></i>Bảo trì live</div>
+                <div class="stats-card-meta"><i class="fa-solid fa-clock-rotate-left text-warning me-1"></i>Đang diễn ra</div>
               </div>
             </div>
             <div class="col-4">
@@ -989,11 +994,11 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               <label class="form-label small fw-600">Hình thức nhận thông báo:</label>
               <select id="subType" class="form-select">
                 <option value="email">Hộp thư Email</option>
-                <option value="slack">Slack Webhook</option>
+                <option value="slack">Kênh Slack</option>
               </select>
             </div>
             <div class="mb-3">
-              <label class="form-label small fw-600">Địa chỉ Email hoặc Slack URL:</label>
+              <label class="form-label small fw-600">Địa chỉ Email hoặc liên kết Slack:</label>
               <input type="text" id="subEndpoint" class="form-control" placeholder="vd: annv0123@ut.edu.vn"
                 required />
             </div>
@@ -1020,10 +1025,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
             <div>
               <h5 class="modal-title mb-0">
-                Real-time Monitoring &amp; Status
+                Giám Sát Trạng Thái Tức Thời
               </h5>
               <div class="small text-muted mt-0-5">
-                Giám Sát Trạng Thái Tức Thời – Hệ Thống Dịch Vụ Đại Học Giao Thông Vận Tải
+                Hệ Thống Dịch Vụ CNTT – Đại Học Giao Thông Vận Tải TP.HCM
               </div>
             </div>
           </div>
@@ -1034,7 +1039,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <div>
               <div class="fw-700 fs-6 text-dark d-flex align-items-center gap-2">
                 <i class="fa-solid fa-network-wired text-teal"></i>
-                <span>Ma trận trạng thái dịch vụ (Datadog Component Matrix)</span>
+                <span>Ma trận trạng thái dịch vụ</span>
               </div>
               <div class="text-muted small mt-0-5">
                 <i class="fa-solid fa-arrows-rotate me-1 text-teal"></i>Cập nhật tự động theo thời gian thực mỗi 30 giây
@@ -1061,10 +1066,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
             <div>
               <h5 class="modal-title mb-0 fw-700" style="color: var(--green-dark);">
-                Uptime &amp; Incident History
+                Lịch Sử Hoạt Động &amp; Sự Cố
               </h5>
               <div class="small text-muted mt-0-5">
-                Thống Kê Cam Kết SLA 90 Ngày &amp; Lịch Sử Xử Lý Sự Cố Hệ Thống
+                Thống Kê Độ Ổn Định 90 Ngày &amp; Lịch Sử Xử Lý Sự Cố Hệ Thống
               </div>
             </div>
           </div>
@@ -1076,11 +1081,11 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <div class="col-6 col-md-3">
               <div class="stats-card-minimal h-100">
                 <div class="d-flex align-items-center justify-content-between mb-2">
-                  <span class="stats-card-label">Uptime SLA 90 ngày</span>
+                  <span class="stats-card-label">Độ ổn định 90 ngày</span>
                   <div class="stats-card-icon-box text-success bg-success-subtle-box"><i class="fa-solid fa-shield-check"></i></div>
                 </div>
                 <div id="uptimeKpiSla" class="stats-card-value text-success">99.88%</div>
-                <div class="stats-card-meta"><i class="fa-solid fa-circle-check text-success me-1"></i>Đạt chuẩn SLA UTH</div>
+                <div class="stats-card-meta"><i class="fa-solid fa-circle-check text-success me-1"></i>Đạt chuẩn ổn định UTH</div>
               </div>
             </div>
             <div class="col-6 col-md-3">
@@ -1096,10 +1101,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <div class="col-6 col-md-3">
               <div class="stats-card-minimal h-100">
                 <div class="d-flex align-items-center justify-content-between mb-2">
-                  <span class="stats-card-label">MTTR (Xử lý TB)</span>
+                  <span class="stats-card-label">Thời gian xử lý TB</span>
                   <div class="stats-card-icon-box text-primary bg-teal-subtle-box"><i class="fa-solid fa-stopwatch"></i></div>
                 </div>
-                <div id="uptimeKpiMttr" class="stats-card-value text-primary">58 min</div>
+                <div id="uptimeKpiMttr" class="stats-card-value text-primary">58 phút</div>
                 <div class="stats-card-meta"><i class="fa-solid fa-bolt text-warning me-1"></i>Dưới mục tiêu 2h</div>
               </div>
             </div>
@@ -1129,13 +1134,13 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     </div>
   </div>
 
-  <!-- 9. Modal: User Incident Reporting (Triage Form) -->
+  <!-- 9. Modal: Tiếp nhận báo cáo sự cố -->
   <div class="modal fade" id="modalUserReport" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content utc-modal">
         <div class="modal-header">
           <h5 class="modal-title fw-700" style="color:#d97706">
-            <i class="fa-solid fa-triangle-exclamation me-2"></i>User Incident Reporting – Tiếp Nhận Báo Cáo Sự Cố
+            <i class="fa-solid fa-triangle-exclamation me-2"></i>Tiếp Nhận Báo Cáo Sự Cố
           </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
@@ -1144,7 +1149,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <div class="alert alert-info py-2 small mb-3">
               <i class="fa-solid fa-circle-info me-1"></i>
               Nếu bạn phát hiện sự cố gián đoạn dịch vụ, hãy gửi thông tin mô tả bên dưới. Đội ngũ IT Trung tâm CNTT sẽ
-              tiếp nhận và tiến hành quy trình phân loại (Triage) xử lý ngay.
+              tiếp nhận và tiến hành quy trình phân loại xử lý ngay.
             </div>
 
             <div class="row g-3 mb-3">
@@ -1227,7 +1232,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <div class="d-flex gap-2 ms-auto">
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
               <button type="submit" id="btnSubmitReport" class="btn btn-warning fw-600 text-dark">
-                <i class="fa-solid fa-paper-plane me-1"></i>Gửi Báo Cáo Sự Cố (Submit Triage)
+                <i class="fa-solid fa-paper-plane me-1"></i>Gửi Báo Cáo Sự Cố
               </button>
             </div>
           </div>
@@ -1276,7 +1281,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <h5 class="modal-title fw-700 mb-0">
               <i class="fa-solid fa-clipboard-list me-2" style="color:var(--teal-primary)"></i>Báo Cáo Sự Cố Đã Gửi Của Tôi
             </h5>
-            <div class="small text-muted">Theo dõi tiến độ xử lý FIFO và ghi chú phản hồi từ Trung tâm CNTT</div>
+            <div class="small text-muted">Theo dõi tiến độ xử lý theo thứ tự tiếp nhận và ghi chú phản hồi từ Trung tâm CNTT</div>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
         </div>
@@ -1324,13 +1329,13 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                 <div>
                   <div class="d-flex align-items-center gap-2 mb-2">
                     <i class="fa-brands fa-android fs-4 text-success"></i>
-                    <h6 class="fw-700 mb-0">Android (APK Native v3.2)</h6>
+                    <h6 class="fw-700 mb-0">Android (Tệp cài đặt APK v3.2)</h6>
                   </div>
-                  <p class="small text-muted mb-3">Cài đặt trực tiếp file APK gốc với lưu mật khẩu, thông báo CNTT, lịch sử báo sự cố &amp; AI Agent.</p>
+                  <p class="small text-muted mb-3">Cài đặt trực tiếp tệp APK gốc với lưu mật khẩu, thông báo CNTT, lịch sử báo sự cố &amp; Trợ lý AI.</p>
                 </div>
                 <div class="d-grid gap-2">
                   <a href="download_app.php?download=android" class="btn btn-teal btn-sm fw-700 py-2">
-                    <i class="fa-solid fa-download me-1"></i>Tải APK Android (.apk)
+                    <i class="fa-solid fa-download me-1"></i>Tải tệp cài đặt Android (.apk)
                   </a>
                   <button type="button" id="btnModalPwaInstall" class="btn btn-outline-success btn-sm fw-600 d-none">
                     <i class="fa-solid fa-bolt me-1"></i>Cài nhanh từ trình duyệt
@@ -1345,7 +1350,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                     <i class="fa-brands fa-apple fs-4"></i>
                     <h6 class="fw-700 mb-0">iPhone / iPad (iOS)</h6>
                   </div>
-                  <p class="small text-muted mb-2">Tải hồ sơ WebClip hoặc mở bằng <strong>Safari</strong> &rarr; <strong>Chia sẻ</strong> &rarr; <strong>Thêm vào Màn hình chính</strong>.</p>
+                  <p class="small text-muted mb-2">Tải hồ sơ cài đặt nhanh hoặc mở bằng <strong>Safari</strong> &rarr; <strong>Chia sẻ</strong> &rarr; <strong>Thêm vào Màn hình chính</strong>.</p>
                 </div>
                 <div class="d-grid gap-2">
                   <a href="download_app.php?download=ios_profile" class="btn btn-dark btn-sm fw-700 py-2">
@@ -1363,39 +1368,93 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     </div>
   </div>
 
-  <!-- 10. Modal: Incident Commander (Trung tâm chỉ huy sự cố) -->
+  <!-- 9E. Modal: Đổi mật khẩu tài khoản sinh viên / người dùng -->
+  <div class="modal fade" id="modalChangePassword" tabindex="-1" aria-labelledby="modalChangePasswordTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content utc-modal">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-700 mb-0" id="modalChangePasswordTitle">
+              <i class="fa-solid fa-key me-2"></i>Đổi mật khẩu tài khoản
+            </h5>
+            <div class="small text-muted">Cập nhật mật khẩu đăng nhập cho tài khoản <strong><?= htmlspecialchars($currentUsername ?: $adminName) ?></strong></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <form id="formChangePassword" autocomplete="off">
+          <div class="modal-body p-4">
+            <div id="cpFeedback" class="mb-3" role="status" aria-live="polite"></div>
+            <div class="mb-3">
+              <label for="cpCurrentPassword" class="form-label small fw-600">Mật khẩu hiện tại <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <input type="password" id="cpCurrentPassword" name="current_password" class="form-control" placeholder="Nhập mật khẩu đang dùng" required />
+                <button type="button" class="btn btn-outline-secondary" onclick="toggleCpVisibility('cpCurrentPassword', this)" aria-label="Hiện hoặc ẩn mật khẩu">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label for="cpNewPassword" class="form-label small fw-600">Mật khẩu mới <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <input type="password" id="cpNewPassword" name="new_password" class="form-control" placeholder="Tối thiểu 6 ký tự" minlength="6" required />
+                <button type="button" class="btn btn-outline-secondary" onclick="toggleCpVisibility('cpNewPassword', this)" aria-label="Hiện hoặc ẩn mật khẩu">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label for="cpConfirmPassword" class="form-label small fw-600">Xác nhận mật khẩu mới <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <input type="password" id="cpConfirmPassword" name="confirm_password" class="form-control" placeholder="Nhập lại mật khẩu mới" minlength="6" required />
+                <button type="button" class="btn btn-outline-secondary" onclick="toggleCpVisibility('cpConfirmPassword', this)" aria-label="Hiện hoặc ẩn mật khẩu">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="form-text small text-muted">Sau khi đổi mật khẩu, hãy dùng mật khẩu mới cho lần đăng nhập tiếp theo.</div>
+          </div>
+          <div class="modal-footer border-0">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+            <button type="submit" id="btnSubmitChangePassword" class="btn btn-teal fw-600">Lưu mật khẩu mới</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. Modal: Trung tâm chỉ huy sự cố -->
   <div class="modal fade" id="modalCommander" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content utc-modal">
         <div class="modal-header">
           <h5 class="modal-title fw-700 text-danger">
-            <i class="fa-solid fa-shield-halved me-2"></i>Admin Incident Commander – Trung Tâm Chỉ Huy Sự Cố
+            <i class="fa-solid fa-shield-halved me-2"></i>Trung Tâm Chỉ Huy Sự Cố
           </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-4">
           <!-- Incident Workflow Roadmap -->
           <div class="mb-4">
-            <div class="fw-700 text-dark mb-2">Quy Trình Xử Lý Sự Cố Chuẩn (Atlassian Incident Lifecycle)</div>
+            <div class="fw-700 text-dark mb-2">Quy Trình Xử Lý Sự Cố Chuẩn</div>
             <div class="d-flex align-items-center justify-content-between p-3 rounded bg-light border flex-wrap gap-2">
               <div class="text-center">
-                <span class="badge bg-danger px-3 py-2 mb-1 d-inline-block">1. Investigating</span>
+                <span class="badge bg-danger px-3 py-2 mb-1 d-inline-block">1. Đang điều tra</span>
                 <div class="small fw-600">Điều tra sơ bộ</div>
               </div>
               <i class="fa-solid fa-arrow-right text-muted d-none d-sm-inline"></i>
               <div class="text-center">
-                <span class="badge bg-warning text-dark px-3 py-2 mb-1 d-inline-block">2. Identified</span>
+                <span class="badge bg-warning text-dark px-3 py-2 mb-1 d-inline-block">2. Đã xác định</span>
                 <div class="small fw-600">Xác định lỗi</div>
               </div>
               <i class="fa-solid fa-arrow-right text-muted d-none d-sm-inline"></i>
               <div class="text-center">
-                <span class="badge bg-primary px-3 py-2 mb-1 d-inline-block">3. Monitoring</span>
-                <div class="small fw-600">Giám sát vá</div>
+                <span class="badge bg-primary px-3 py-2 mb-1 d-inline-block">3. Đang theo dõi</span>
+                <div class="small fw-600">Giám sát bản vá</div>
               </div>
               <i class="fa-solid fa-arrow-right text-muted d-none d-sm-inline"></i>
               <div class="text-center">
-                <span class="badge bg-success px-3 py-2 mb-1 d-inline-block">4. Resolved</span>
-                <div class="small fw-600">Hoàn tất &amp; SLA</div>
+                <span class="badge bg-success px-3 py-2 mb-1 d-inline-block">4. Đã khắc phục</span>
+                <div class="small fw-600">Hoàn tất xử lý</div>
               </div>
             </div>
           </div>
@@ -1405,22 +1464,20 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
           <!-- Incident Postmortem Checklist -->
           <div class="p-3 rounded border mb-4">
-            <div class="fw-700 mb-2 text-dark"><i class="fa-solid fa-file-shield me-2 text-primary"></i>Quy chuẩn
-              Incident Postmortem (RCA Checklist)</div>
+            <div class="fw-700 mb-2 text-dark"><i class="fa-solid fa-file-shield me-2 text-primary"></i>Quy chuẩn Tổng kết Sau sự cố</div>
             <ul class="small text-muted mb-0 ps-3">
-              <li><strong>Phát hiện &amp; Phân loại:</strong> Thời gian phát hiện (TTD) và mức độ ảnh hưởng (Severity).
+              <li><strong>Phát hiện &amp; Phân loại:</strong> Thời gian phát hiện và mức độ ảnh hưởng.
               </li>
-              <li><strong>Phân tích Nguyên nhân Gốc rễ (RCA):</strong> Xác định mã nguồn, cơ sở dữ liệu hay hạ tầng mạng
+              <li><strong>Phân tích Nguyên nhân Gốc rễ:</strong> Xác định mã nguồn, cơ sở dữ liệu hay hạ tầng mạng
                 gây lỗi.</li>
-              <li><strong>Biện pháp Khắc phục Triệt để:</strong> Các đầu việc ngăn ngừa tái diễn (Action Items &amp;
-                Patches).</li>
+              <li><strong>Biện pháp Khắc phục Triệt để:</strong> Các đầu việc ngăn ngừa tái diễn và bản vá hệ thống.</li>
             </ul>
           </div>
 
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <span class="small text-muted">Dành riêng cho cán bộ kỹ thuật và quản trị viên Trung tâm CNTT</span>
             <a href="admin/login.php" class="btn btn-danger fw-600">
-              <i class="fa-solid fa-arrow-right-to-bracket me-1"></i>Vào Bảng Điều Khiển Quản Trị (Admin Panel)
+              <i class="fa-solid fa-arrow-right-to-bracket me-1"></i>Vào Bảng Điều Khiển Quản Trị
             </a>
           </div>
         </div>
@@ -1455,7 +1512,11 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
         </li>
         <li class="nav-item">
           <a class="nav-link text-dark" href="download_app.php"><i
-              class="fa-solid fa-mobile-screen-button me-2 text-primary"></i>Tải App (Android &amp; iOS)</a>
+              class="fa-solid fa-mobile-screen-button me-2 text-primary"></i>Tải ứng dụng (Android &amp; iOS)</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link text-dark" href="#" onclick="openChangePasswordModal(); return false;"><i
+              class="fa-solid fa-key me-2 text-secondary"></i>Đổi mật khẩu</a>
         </li>
         <?php if ($adminRole === 'admin'): ?>
         <li class="nav-item">
@@ -1487,9 +1548,9 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.4"></script>
+  <script src="assets/js/app.js?v=4.5"></script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="assets/js/ai_chat.js?v=3.0"></script>
+  <script src="assets/js/ai_chat.js?v=3.1"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

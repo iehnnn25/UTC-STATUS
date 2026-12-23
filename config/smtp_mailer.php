@@ -435,15 +435,31 @@ function sendStudentOtpEmail(
     $safeOtp  = htmlspecialchars($otpCode, ENT_QUOTES, 'UTF-8');
     $safeAct  = htmlspecialchars($actionLabel, ENT_QUOTES, 'UTF-8');
 
+    $baseUrlForLogo = detectAppBaseUrl();
+    $logoUrl = htmlspecialchars(
+        (str_starts_with($baseUrlForLogo, 'https://') ? $baseUrlForLogo : 'https://www.uthstatus.id.vn') . '/assets/img/uth-email-avatar.png',
+        ENT_QUOTES,
+        'UTF-8'
+    );
+
     $htmlBody = <<<HTML
 <!DOCTYPE html>
 <html lang="vi">
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
-    <div style="background:#00696b;color:#ffffff;padding:18px 24px;">
-      <div style="font-size:18px;font-weight:700;">UTH STATUS</div>
-      <div style="font-size:13px;opacity:0.9;">Hệ thống Lịch &amp; Trạng thái Dịch vụ CNTT — ĐH GTVT TP.HCM</div>
+    <div style="background:#00696b;color:#ffffff;padding:16px 24px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="padding-right:12px;vertical-align:middle;">
+            <img src="{$logoUrl}" alt="UTH" width="42" height="42" style="display:block;width:42px;height:42px;border-radius:50%;background:#ffffff;object-fit:contain;" />
+          </td>
+          <td style="vertical-align:middle;">
+            <div style="font-size:18px;font-weight:700;line-height:1.2;">UTH STATUS</div>
+            <div style="font-size:12px;opacity:0.92;margin-top:2px;">Hệ thống Lịch &amp; Trạng thái Dịch vụ CNTT — ĐH GTVT TP.HCM</div>
+          </td>
+        </tr>
+      </table>
     </div>
     <div style="padding:24px;">
       <p style="margin:0 0 12px 0;font-size:14px;">Xin chào <strong>{$safeName}</strong>,</p>
@@ -775,6 +791,11 @@ function sendFifoResolvedEmail(
     ?string $siteUrl = null
 ): array {
     $baseUrl       = detectAppBaseUrl($siteUrl);
+    $logoUrl       = htmlspecialchars(
+        (str_starts_with($baseUrl, 'https://') ? $baseUrl : 'https://www.uthstatus.id.vn') . '/assets/img/uth-email-avatar.png',
+        ENT_QUOTES,
+        'UTF-8'
+    );
     $portalUrl     = htmlspecialchars("{$baseUrl}/index.php", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeName      = htmlspecialchars($toName !== '' ? $toName : 'Sinh viên UTH', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeTitle     = htmlspecialchars($reportTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -790,9 +811,18 @@ function sendFifoResolvedEmail(
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
-    <div style="background:#0f766e;color:#ffffff;padding:18px 24px;">
-      <div style="font-size:18px;font-weight:700;">UTH STATUS</div>
-      <div style="font-size:13px;opacity:0.9;">Thông Báo Hoàn Thành Xử Lý Sự Cố — ĐH GTVT TP.HCM</div>
+    <div style="background:#0f766e;color:#ffffff;padding:16px 24px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="padding-right:12px;vertical-align:middle;">
+            <img src="{$logoUrl}" alt="UTH" width="42" height="42" style="display:block;width:42px;height:42px;border-radius:50%;background:#ffffff;object-fit:contain;" />
+          </td>
+          <td style="vertical-align:middle;">
+            <div style="font-size:18px;font-weight:700;line-height:1.2;">UTH STATUS</div>
+            <div style="font-size:12px;opacity:0.92;margin-top:2px;">Thông Báo Hoàn Thành Xử Lý Sự Cố — ĐH GTVT TP.HCM</div>
+          </td>
+        </tr>
+      </table>
     </div>
     <div style="padding:24px;">
       <div style="display:inline-block;background:#dcfce7;color:#15803d;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px;margin-bottom:14px;">
@@ -833,6 +863,11 @@ function sendAdminPasswordIssuedEmail(
     ?string $siteUrl = null
 ): array {
     $baseUrl      = detectAppBaseUrl($siteUrl);
+    $logoUrl      = htmlspecialchars(
+        (str_starts_with($baseUrl, 'https://') ? $baseUrl : 'https://www.uthstatus.id.vn') . '/assets/img/uth-email-avatar.png',
+        ENT_QUOTES,
+        'UTF-8'
+    );
     $loginUrl     = htmlspecialchars("{$baseUrl}/admin/login.php", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeName     = htmlspecialchars($toName !== '' ? $toName : $username, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeUsername = htmlspecialchars($username, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -845,9 +880,18 @@ function sendAdminPasswordIssuedEmail(
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
   <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
-    <div style="background:#0f766e;color:#ffffff;padding:18px 24px;">
-      <div style="font-size:18px;font-weight:700;">UTH STATUS</div>
-      <div style="font-size:13px;opacity:0.9;">Cấp Lại Mật Khẩu Tài Khoản — ĐH GTVT TP.HCM</div>
+    <div style="background:#0f766e;color:#ffffff;padding:16px 24px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="padding-right:12px;vertical-align:middle;">
+            <img src="{$logoUrl}" alt="UTH" width="42" height="42" style="display:block;width:42px;height:42px;border-radius:50%;background:#ffffff;object-fit:contain;" />
+          </td>
+          <td style="vertical-align:middle;">
+            <div style="font-size:18px;font-weight:700;line-height:1.2;">UTH STATUS</div>
+            <div style="font-size:12px;opacity:0.92;margin-top:2px;">Cấp Lại Mật Khẩu Tài Khoản — ĐH GTVT TP.HCM</div>
+          </td>
+        </tr>
+      </table>
     </div>
     <div style="padding:24px;">
       <p style="margin:0 0 12px 0;font-size:14px;">Xin chào <strong>{$safeName}</strong>,</p>

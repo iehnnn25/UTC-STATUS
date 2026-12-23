@@ -218,7 +218,7 @@ class FrontendConsistencyTest extends TestCase {
             'statusHistSearchInput',
             'svcVisibleCount',
             'Sự cố Công bố',
-            'Báo cáo SV (FIFO)',
+            'Báo cáo Sinh viên',
         ];
 
         foreach ($expectedTokens as $token) {

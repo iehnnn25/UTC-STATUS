@@ -433,4 +433,91 @@ class QaFixesTest extends TestCase
         $this->assertTrue((bool) ($aiRes['json']['success'] ?? false));
         $this->assertStringContainsString('FIFO', (string) ($aiRes['json']['message'] ?? ''));
     }
+
+    public function testStudentChangePasswordApiAndChatboxToggleFix(): void
+    {
+        $root = dirname(__DIR__, 2);
+
+        // 1. Chatbox close button restores launcher pill on desktop
+        $aiJs = (string) file_get_contents($root . '/assets/js/ai_chat.js');
+        $this->assertStringContainsString("if (pill) pill.style.display = 'none';", $aiJs);
+        $this->assertStringContainsString("if (pill) pill.style.display = '';", $aiJs);
+        $this->assertStringContainsString('Trợ lý AI UTH', $aiJs);
+
+        // 2. Student page renders change password modal & localized Vietnamese labels
+        $stuRes = $this->callEndpoint('index.php', [], [], [
+            'admin_id'   => 8,
+            'admin_name' => 'Sinh Viên QA',
+            'admin_role' => 'student',
+        ], 'GET');
+        $stuHtml = $stuRes['stdout'];
+        $this->assertStringContainsString('openChangePasswordModal', $stuHtml);
+        $this->assertStringContainsString('modalChangePassword', $stuHtml);
+        foreach (['User Incident Reporting', 'Sinh viên (Student)', 'Datadog Component Matrix', 'Submit Triage'] as $removed) {
+            $this->assertFalse(str_contains($stuHtml, $removed), "Trang sinh viên không còn chuỗi tiếng Anh: {$removed}");
+        }
+
+        // 3. api/change_password.php validation & success flow with temp student account
+        $suffix = bin2hex(random_bytes(4));
+        $tmpUser = 'qa_cp_' . $suffix;
+        $origPass = 'OldPass@123';
+        $newPass  = 'NewPass@456';
+        $ins = $this->pdo->prepare(
+            'INSERT INTO users (username, full_name, email, password, role, status, created_at)
+             VALUES (:u, :fn, :e, :p, "student", "active", NOW())'
+        );
+        $ins->execute([
+            ':u'  => $tmpUser,
+            ':fn' => 'QA Change Password',
+            ':e'  => $tmpUser . '@ut.edu.vn',
+            ':p'  => password_hash($origPass, PASSWORD_DEFAULT),
+        ]);
+        $tmpId = (int) $this->pdo->lastInsertId();
+        $sess = [
+            'admin_id'       => $tmpId,
+            'admin_name'     => 'QA Change Password',
+            'admin_username' => $tmpUser,
+            'admin_role'     => 'student',
+        ];
+
+        try {
+            $wrongRes = $this->callEndpoint('api/change_password.php', [], [
+                'current_password' => 'WrongPass@0',
+                'new_password'     => $newPass,
+                'confirm_password' => $newPass,
+            ], $sess, 'POST');
+            $this->assertSame(422, $wrongRes['http_code']);
+            $this->assertFalse((bool) ($wrongRes['json']['success'] ?? true));
+
+            $mismatchRes = $this->callEndpoint('api/change_password.php', [], [
+                'current_password' => $origPass,
+                'new_password'     => $newPass,
+                'confirm_password' => 'Mismatch@789',
+            ], $sess, 'POST');
+            $this->assertSame(422, $mismatchRes['http_code']);
+
+            $sameRes = $this->callEndpoint('api/change_password.php', [], [
+                'current_password' => $origPass,
+                'new_password'     => $origPass,
+                'confirm_password' => $origPass,
+            ], $sess, 'POST');
+            $this->assertSame(422, $sameRes['http_code']);
+
+            $okRes = $this->callEndpoint('api/change_password.php', [], [
+                'current_password' => $origPass,
+                'new_password'     => $newPass,
+                'confirm_password' => $newPass,
+            ], $sess, 'POST');
+            $this->assertSame(200, $okRes['http_code']);
+            $this->assertTrue((bool) ($okRes['json']['success'] ?? false));
+
+            $hashStmt = $this->pdo->prepare('SELECT password FROM users WHERE id = :id');
+            $hashStmt->execute([':id' => $tmpId]);
+            $storedHash = (string) $hashStmt->fetchColumn();
+            $this->assertTrue(password_verify($newPass, $storedHash));
+        } finally {
+            $this->pdo->prepare('DELETE FROM activity_logs WHERE user_id = :id')->execute([':id' => $tmpId]);
+            $this->pdo->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $tmpId]);
+        }
+    }
 }

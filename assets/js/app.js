@@ -42,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'modalNotificationsCenter',
     'modalMyReports',
     'modalDownloadApp',
+    'modalChangePassword',
     'modalCommander',
     'modalCreateIncidentQuick',
     'modalCreateMaintenanceQuick'
@@ -577,24 +578,24 @@ const STATUS_PAGE_FEATURES = [
   {
     id: 'uptime-history',
     code: 'UPTIME_SLA',
-    title: 'Uptime & History',
-    subtitle: 'Lịch sử & SLA 90 ngày',
-    description: 'Thống kê lịch sử sự cố 90 ngày, phần trăm uptime tổng quan (SLI/SLA) và thời gian phục hồi MTTR.',
+    title: 'Lịch sử & Độ ổn định',
+    subtitle: 'Lịch sử & độ ổn định 90 ngày',
+    description: 'Thống kê lịch sử sự cố 90 ngày, tỷ lệ ổn định tổng quan và thời gian khắc phục trung bình.',
     icon: 'fa-chart-line',
-    iconColor: '#2563eb', // Màu xanh dương biểu đồ phân tích SLA / Uptime
+    iconColor: '#2563eb', // Màu xanh dương biểu đồ phân tích độ ổn định
     status: 'operational',
     badgeColor: '#22c55e',
     badgeText: '',
-    tooltip: 'Lịch sử & SLA: Báo cáo tỷ lệ Uptime 90 ngày và MTTR phục hồi',
+    tooltip: 'Lịch sử & độ ổn định: Báo cáo tỷ lệ ổn định 90 ngày và thời gian phục hồi',
     actionRoute: '#uptime-history',
     handler: 'openUptimeHistoryModal'
   },
   {
     id: 'scheduled-maintenance',
     code: 'MAINTENANCE',
-    title: 'Maintenance',
+    title: 'Lịch bảo trì',
     subtitle: 'Lịch trình bảo trì',
-    description: 'Lịch trình bảo trì định kỳ, thời gian downtime dự kiến và phạm vi ảnh hưởng các phân hệ.',
+    description: 'Lịch trình bảo trì định kỳ, thời gian tạm ngưng dự kiến và phạm vi ảnh hưởng các phân hệ.',
     icon: 'fa-calendar-check',
     iconColor: '#d97706', // Màu vàng hổ phách lịch trình bảo dưỡng / bảo trì
     status: 'operational',
@@ -607,39 +608,39 @@ const STATUS_PAGE_FEATURES = [
   {
     id: 'automated-alerts',
     code: 'ALERTS',
-    title: 'Alerts & Sub',
+    title: 'Thông báo tự động',
     subtitle: 'Thông báo tự động',
-    description: 'Hệ thống thông báo tự động đa kênh (Email, Webhook Slack/Discord/Teams, SMS, RSS Feed).',
+    description: 'Hệ thống thông báo tự động đa kênh qua email và các kênh liên lạc của nhà trường.',
     icon: 'fa-bell',
-    iconColor: '#7c3aed', // Màu tím chuông thông báo đa kênh / Subscription
+    iconColor: '#7c3aed', // Màu tím chuông thông báo đa kênh
     status: 'operational',
     badgeColor: '#22c55e',
     badgeText: '',
-    tooltip: 'Đăng ký thông báo: Nhận cảnh báo tức thì qua Email & Webhook',
+    tooltip: 'Đăng ký thông báo: Nhận cảnh báo tức thì qua email',
     actionRoute: '#automated-alerts',
     handler: 'openSubscribeModal'
   },
   {
     id: 'user-reporting',
     code: 'USER_TRIAGE',
-    title: 'Incident Report',
+    title: 'Báo cáo sự cố',
     subtitle: 'Báo cáo sự cố',
-    description: 'Kênh tiếp nhận báo cáo lỗi từ giảng viên, sinh viên với quy trình phân loại triage nhanh.',
+    description: 'Kênh tiếp nhận báo cáo lỗi từ giảng viên, sinh viên với quy trình phân loại nhanh.',
     icon: 'fa-triangle-exclamation',
     iconColor: '#ea580c', // Màu cam cảnh báo sự cố / phản ánh lỗi người dùng
     status: 'operational',
     badgeColor: '#22c55e',
     badgeText: '',
-    tooltip: 'Báo cáo sự cố: Gửi phản ánh lỗi trực tiếp đến đội ngũ IT',
+    tooltip: 'Báo cáo sự cố: Gửi phản ánh lỗi trực tiếp đến đội ngũ CNTT',
     actionRoute: '#user-reporting',
     handler: 'openUserReportingModal'
   },
   {
     id: 'my-reports',
     code: 'MY_REPORTS',
-    title: 'My Reports',
+    title: 'Báo cáo đã gửi',
     subtitle: 'Báo cáo đã gửi',
-    description: 'Theo dõi trạng thái xử lý FIFO, ghi chú phản hồi IT và ảnh đính kèm các sự cố bạn đã gửi.',
+    description: 'Theo dõi trạng thái xử lý theo thứ tự tiếp nhận, ghi chú phản hồi CNTT và ảnh đính kèm các sự cố bạn đã gửi.',
     icon: 'fa-clipboard-list',
     iconColor: '#0f6e66',
     status: 'operational',
@@ -652,9 +653,9 @@ const STATUS_PAGE_FEATURES = [
   {
     id: 'download-app',
     code: 'MOBILE_APP',
-    title: 'Mobile App',
+    title: 'Ứng dụng di động',
     subtitle: 'Tải ứng dụng',
-    description: 'Tải trực tiếp APK Android Native hoặc cài đặt hồ sơ / WebClip iOS lên màn hình chính điện thoại.',
+    description: 'Tải trực tiếp tệp cài đặt Android hoặc cài đặt lối tắt iOS lên màn hình chính điện thoại.',
     icon: 'fa-mobile-screen-button',
     iconColor: '#0d9488',
     status: 'operational',
@@ -667,7 +668,7 @@ const STATUS_PAGE_FEATURES = [
   {
     id: 'admin-commander',
     code: 'COMMANDER',
-    title: 'Commander',
+    title: 'Chỉ huy sự cố',
     subtitle: 'Chỉ huy vận hành',
     description: 'Bảng điều khiển quản trị viên: phát hiện cảnh báo sớm, tạo thông báo sự cố và cập nhật tiến độ.',
     icon: 'fa-shield-halved',
@@ -675,7 +676,7 @@ const STATUS_PAGE_FEATURES = [
     status: 'operational',
     badgeColor: '#22c55e',
     badgeText: '',
-    tooltip: 'Chỉ huy sự cố: Điều phối quy trình xử lý và Postmortem',
+    tooltip: 'Chỉ huy sự cố: Điều phối quy trình xử lý và tổng kết sau sự cố',
     actionRoute: '#admin-commander',
     handler: 'openIncidentCommanderModal'
   }
@@ -744,8 +745,8 @@ function updateFeatureStatuses(data) {
   const featUptime = STATUS_PAGE_FEATURES.find(f => f.id === 'uptime-history');
   if (featUptime) {
     const uptimeVal = s.avg_uptime_90d || 99.88;
-    featUptime.badgeText = `SLA ${uptimeVal}%`;
-    featUptime.tooltip = `Uptime trung bình 90 ngày đạt ${uptimeVal}% (Cam kết chất lượng SLA)`;
+    featUptime.badgeText = `Ổn định ${uptimeVal}%`;
+    featUptime.tooltip = `Độ ổn định trung bình 90 ngày đạt ${uptimeVal}%`;
   }
 
   // 4. Incident Commander Status
@@ -947,7 +948,7 @@ function openRealtimeMonitoringModal() {
           <button class="btn btn-sm btn-realtime-uptime w-100 d-flex align-items-center justify-content-center gap-1-5 shadow-2xs"
                   onclick="openServiceDetailModal(${svc.id})">
             <i class="fa-solid fa-chart-simple text-teal"></i>
-            <span>Xem Biểu Đồ Uptime 90 Ngày</span>
+            <span>Xem Biểu Đồ Độ Ổn Định 90 Ngày</span>
           </button>
         </div>
       </div>`;
@@ -1006,8 +1007,8 @@ async function openUptimeHistoryModal() {
     
     const avgMttrMins = resolvedCount > 0 ? Math.round(totalDowntimeMinutes / resolvedCount) : 58;
     const avgMttrText = avgMttrMins >= 60 
-      ? `${Math.floor(avgMttrMins / 60)}h ${avgMttrMins % 60}m` 
-      : `${avgMttrMins} min`;
+      ? `${Math.floor(avgMttrMins / 60)} giờ ${avgMttrMins % 60} phút` 
+      : `${avgMttrMins} phút`;
     const availableHours = (90 * 24 - Math.round(effectiveDowntime / 60)).toLocaleString('vi-VN');
 
     // Cập nhật 4 thẻ KPI
@@ -1392,7 +1393,7 @@ async function handleUserReportSubmit(e) {
     feedback.innerHTML = '<div class="alert alert-danger py-2 small">Không thể kết nối đến máy chủ.</div>';
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i>Gửi Báo Cáo Sự Cố (Submit Triage)';
+    btn.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i>Gửi Báo Cáo Sự Cố';
   }
 }
 
@@ -1411,7 +1412,7 @@ function openIncidentCommanderModal() {
       <div class="p-3 rounded border border-danger bg-danger-subtle text-danger">
         <div class="d-flex align-items-center justify-content-between mb-2">
           <strong class="fs-6"><i class="fa-solid fa-triangle-exclamation me-2"></i>CẢNH BÁO SỰ CỐ ĐANG KÍCH HOẠT</strong>
-          <span class="badge bg-danger text-white">Investigating</span>
+          <span class="badge bg-danger text-white">Đang điều tra</span>
         </div>
         <div class="fw-700 mb-1 text-dark">${escHtml(activeInc[0].title)}</div>
         <div class="small text-muted">Dịch vụ ảnh hưởng: <strong>${escHtml(activeInc[0].affected_services)}</strong> &bull; Ghi nhận lúc: ${activeInc[0].started_at}</div>
@@ -1476,7 +1477,7 @@ async function openServiceDetailModal(serviceId) {
     bodyEl.innerHTML = `
       <div class="text-center py-5">
         <div class="spinner-border text-teal mb-3" role="status" style="width: 2.5rem; height: 2.5rem;"></div>
-        <div class="text-muted small fw-500">Đang đồng bộ dữ liệu SLA & Lịch sử Uptime 90 ngày...</div>
+        <div class="text-muted small fw-500">Đang đồng bộ dữ liệu độ ổn định 90 ngày...</div>
       </div>`;
   }
   if (footerEl) footerEl.innerHTML = '';
@@ -1536,7 +1537,7 @@ async function openServiceDetailModal(serviceId) {
         <div class="col-12 col-md-4">
           <div class="stats-card-minimal h-100">
             <div class="d-flex align-items-center justify-content-between mb-2">
-              <span class="stats-card-label">Uptime TB (90 ngày)</span>
+              <span class="stats-card-label">Độ ổn định TB (90 ngày)</span>
               <div class="stats-card-icon-box text-teal bg-teal-subtle-box">
                 <i class="fa-solid fa-chart-line"></i>
               </div>
@@ -1544,8 +1545,8 @@ async function openServiceDetailModal(serviceId) {
             <div class="stats-card-value text-teal">${avgUptime}%</div>
             <div class="stats-card-meta">
               ${avgUptime >= 99.5 
-                ? '<i class="fa-solid fa-circle-check text-success me-1"></i>Đạt chuẩn cam kết SLA (≥ 99.5%)' 
-                : '<i class="fa-solid fa-circle-exclamation text-warning me-1"></i>Dưới ngưỡng chuẩn SLA'}
+                ? '<i class="fa-solid fa-circle-check text-success me-1"></i>Đạt chuẩn ổn định (≥ 99.5%)' 
+                : '<i class="fa-solid fa-circle-exclamation text-warning me-1"></i>Dưới ngưỡng ổn định'}
             </div>
           </div>
         </div>
@@ -1577,7 +1578,7 @@ async function openServiceDetailModal(serviceId) {
             </div>
             <div class="stats-card-value ${totalDowntime > 0 ? 'text-warning' : 'text-dark'}">${formatDowntime(totalDowntime)}</div>
             <div class="stats-card-meta">
-              Tổng thời gian downtime
+              Tổng thời gian tạm ngưng
             </div>
           </div>
         </div>
@@ -1623,7 +1624,7 @@ async function openServiceDetailModal(serviceId) {
         <div class="d-flex align-items-center justify-content-between mb-2">
           <h6 class="fw-700 text-dark small text-uppercase mb-0 d-flex align-items-center gap-2">
             <i class="fa-solid fa-chart-simple text-teal"></i>
-            <span>Biểu đồ Uptime 90 ngày liên tiếp</span>
+            <span>Biểu đồ độ ổn định 90 ngày liên tiếp</span>
           </h6>
           <span class="small text-muted">90 ngày qua</span>
         </div>
@@ -1634,7 +1635,7 @@ async function openServiceDetailModal(serviceId) {
 
         <div class="d-flex align-items-center justify-content-between text-muted small mt-2 px-1 fw-500" style="font-size:0.78rem;">
           <span><i class="fa-regular fa-calendar me-1"></i>90 ngày trước</span>
-          <span class="text-secondary d-none d-sm-inline">Cam kết SLA: <strong class="text-teal">${avgUptime}%</strong></span>
+          <span class="text-secondary d-none d-sm-inline">Độ ổn định: <strong class="text-teal">${avgUptime}%</strong></span>
           <span>Hôm nay (${todayPct}%) <i class="fa-solid fa-circle-check text-success ms-1"></i></span>
         </div>
       </div>
@@ -1726,7 +1727,7 @@ async function openServiceDetailModal(serviceId) {
         footerEl.innerHTML = `
           <div class="d-flex align-items-center gap-2">
             <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">
-              <i class="fa-solid fa-user-shield me-1"></i>Admin Quick Actions
+              <i class="fa-solid fa-user-shield me-1"></i>Thao tác nhanh quản trị
             </span>
             <span class="small text-muted d-none d-md-inline">Phân quyền Quản trị / Biên tập</span>
           </div>
@@ -1884,7 +1885,7 @@ function renderMaintenanceFilterTabs() {
 
   const tabs = [
     { key: 'all', label: `Tất cả (${totalAll})` },
-    { key: 'upcoming', label: `Sắp tới & Live (${totalUpcoming})` },
+    { key: 'upcoming', label: `Sắp tới & Đang diễn ra (${totalUpcoming})` },
     { key: 'past', label: `Đã xong (${totalPast})` }
   ];
 
@@ -2709,3 +2710,90 @@ window.loadItChannelAnnouncements = loadItChannelAnnouncements;
     document.getElementById('uthPwaInstallBar')?.classList.add('d-none');
   });
 })();
+
+// ══════════════════════════════════════════════════════════════
+//  ĐỔI MẬT KHẨU CÁ NHÂN (SINH VIÊN / NGƯỜI DÙNG)
+// ══════════════════════════════════════════════════════════════
+window.openChangePasswordModal = function () {
+  const form = document.getElementById('formChangePassword');
+  const fb = document.getElementById('cpFeedback');
+  if (form) form.reset();
+  if (fb) fb.innerHTML = '';
+  ['cpCurrentPassword', 'cpNewPassword', 'cpConfirmPassword'].forEach((id) => {
+    const inp = document.getElementById(id);
+    if (inp) inp.type = 'password';
+  });
+  const modalEl = document.getElementById('modalChangePassword');
+  if (modalEl && typeof bootstrap !== 'undefined') {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+};
+
+window.toggleCpVisibility = function (inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const isPwd = inp.type === 'password';
+  inp.type = isPwd ? 'text' : 'password';
+  const icon = btn?.querySelector('i');
+  if (icon) {
+    icon.className = isPwd ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('formChangePassword');
+  if (!form) return;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fb = document.getElementById('cpFeedback');
+    const btn = document.getElementById('btnSubmitChangePassword');
+    const currentPassword = document.getElementById('cpCurrentPassword')?.value || '';
+    const newPassword = document.getElementById('cpNewPassword')?.value || '';
+    const confirmPassword = document.getElementById('cpConfirmPassword')?.value || '';
+
+    if (newPassword.length < 6) {
+      if (fb) fb.innerHTML = '<div class="alert alert-warning py-2 small mb-0">Mật khẩu mới phải có ít nhất 6 ký tự.</div>';
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      if (fb) fb.innerHTML = '<div class="alert alert-warning py-2 small mb-0">Xác nhận mật khẩu mới không khớp.</div>';
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang lưu...';
+    }
+    if (fb) fb.innerHTML = '';
+
+    try {
+      const resp = await fetch('api/change_password.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+          confirm_password: confirmPassword
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.success) {
+        if (fb) fb.innerHTML = '<div class="alert alert-success py-2 small mb-0">' + escHtml(data.message || 'Đổi mật khẩu thành công!') + '</div>';
+        form.reset();
+      } else {
+        if (fb) fb.innerHTML = '<div class="alert alert-danger py-2 small mb-0">' + escHtml(data.error || 'Không thể đổi mật khẩu. Vui lòng thử lại.') + '</div>';
+      }
+    } catch (err) {
+      if (fb) fb.innerHTML = '<div class="alert alert-danger py-2 small mb-0">Mất kết nối máy chủ. Vui lòng thử lại sau.</div>';
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Lưu mật khẩu mới';
+      }
+    }
+  });
+});

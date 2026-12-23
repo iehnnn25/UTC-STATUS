@@ -1904,7 +1904,7 @@ $aiSettings = loadAiSettings();
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Admin Dashboard – UTH STATUS Management</title>
+  <title>Quản trị hệ thống – UTH STATUS</title>
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#0F6E66" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -1986,7 +1986,7 @@ $aiSettings = loadAiSettings();
             <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fifo-incidents" type="button" title="Báo cáo lỗi do sinh viên/giảng viên gửi lên chờ IT duyệt">
               <span class="d-flex align-items-center gap-2">
                 <i class="fa-solid fa-list-ol"></i>
-                <span class="admin-nav-label">Báo cáo SV (FIFO)</span>
+                <span class="admin-nav-label">Báo cáo Sinh viên</span>
               </span>
               <?php if ($pendingFifoCount > 0): ?>
                 <span class="admin-nav-count is-alert" title="Có <?= $pendingFifoCount ?> sự cố đang chờ xử lý"><?= $pendingFifoCount ?></span>
@@ -2018,7 +2018,7 @@ $aiSettings = loadAiSettings();
             <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button">
               <span class="d-flex align-items-center gap-2">
                 <i class="fa-solid fa-chart-column"></i>
-                <span class="admin-nav-label">Báo cáo &amp; Uptime</span>
+                <span class="admin-nav-label">Báo cáo &amp; Độ ổn định</span>
               </span>
             </button>
           </li>
@@ -2036,7 +2036,7 @@ $aiSettings = loadAiSettings();
             <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-audit" type="button">
               <span class="d-flex align-items-center gap-2">
                 <i class="fa-solid fa-clock-rotate-left"></i>
-                <span class="admin-nav-label">Nhật ký Hoạt động (Audit Log)</span>
+                <span class="admin-nav-label">Nhật ký Hoạt động</span>
               </span>
             </button>
           </li>
@@ -2062,7 +2062,7 @@ $aiSettings = loadAiSettings();
           <input type="hidden" name="action" value="run_health_check" />
           <button type="submit" class="admin-sidebar-link w-100 border-0 bg-transparent text-start">
             <i class="fa-solid fa-heart-pulse text-success"></i>
-            <span>Chạy Health Check</span>
+            <span>Chạy kiểm tra nhanh</span>
           </button>
         </form>
         <button type="button" class="admin-sidebar-link w-100 border-0 bg-transparent text-start d-sm-none"
@@ -2112,7 +2112,7 @@ $aiSettings = loadAiSettings();
             <input type="hidden" name="action" value="run_health_check" />
             <button type="submit" class="btn-admin-ghost d-none d-sm-inline-flex" title="Kiểm tra kết nối và độ trễ các dịch vụ">
               <i class="fa-solid fa-heart-pulse text-success"></i>
-              <span>Health Check</span>
+              <span>Kiểm tra nhanh</span>
             </button>
           </form>
 
@@ -2123,7 +2123,7 @@ $aiSettings = loadAiSettings();
           <div class="admin-user-chip d-none d-md-flex">
             <span class="admin-user-name"><?= htmlspecialchars($adminName) ?></span>
             <?php if ($adminRole === 'admin'): ?>
-              <span class="badge-role-admin">ADMIN</span>
+              <span class="badge-role-admin">QUẢN TRỊ VIÊN</span>
             <?php else: ?>
               <span class="admin-group-tag">SINH VIÊN</span>
             <?php endif; ?>
@@ -2179,8 +2179,8 @@ $aiSettings = loadAiSettings();
             <div class="admin-metric-value <?= $pendingFifoCount > 0 ? 'text-warning' : '' ?>"><?= $pendingFifoCount ?></div>
             <div class="admin-metric-sub">Báo cáo chờ duyệt</div>
           </div>
-          <div class="admin-metric-cell" role="button" onclick="switchAdminTab('#tab-reports')" title="Xem báo cáo Uptime & SLA 90 ngày">
-            <div class="admin-metric-label">Uptime SLA 90 ngày</div>
+          <div class="admin-metric-cell" role="button" onclick="switchAdminTab('#tab-reports')" title="Xem báo cáo độ ổn định 90 ngày">
+            <div class="admin-metric-label">Độ ổn định 90 ngày</div>
             <div class="admin-metric-value" style="color:var(--adm-accent)"><?= $systemAvgUptime ?>%</div>
             <div class="admin-metric-sub">Trung bình hệ thống</div>
           </div>
@@ -2254,7 +2254,7 @@ $aiSettings = loadAiSettings();
                       <th>Phân Nhóm</th>
                       <th>Trạng Thái</th>
                       <th>Đổi Nhanh Trạng Thái</th>
-                      <th>Health Check URL</th>
+                      <th>Liên kết kiểm tra tự động</th>
                       <th class="text-end">Thao Tác</th>
                     </tr>
                   </thead>
@@ -2382,7 +2382,7 @@ $aiSettings = loadAiSettings();
                         </div>
                       </div>
                       <div class="mb-3">
-                        <label class="form-label small fw-600">URL Kiểm Tra Tự Động (Health Check)</label>
+                        <label class="form-label small fw-600">Liên kết kiểm tra tự động</label>
                         <input type="url" name="check_url" class="form-control" value="<?= htmlspecialchars($s['check_url'] ?? '') ?>" placeholder="https://sv.uth.edu.vn" />
                       </div>
                       <div class="mb-3">
@@ -2445,18 +2445,18 @@ $aiSettings = loadAiSettings();
             <div class="col-md-3">
               <select id="incSeverityFilter" class="form-select form-select-sm" onchange="filterIncidentsTable()">
                 <option value="all">-- Tất cả mức độ --</option>
-                <option value="critical">Critical (Nghiêm trọng)</option>
-                <option value="major">Major (Lớn)</option>
-                <option value="minor">Minor (Nhỏ)</option>
+                <option value="critical">Nghiêm trọng</option>
+                <option value="major">Lớn</option>
+                <option value="minor">Nhỏ</option>
               </select>
             </div>
             <div class="col-md-2">
               <select id="incStatusFilter" class="form-select form-select-sm" onchange="filterIncidentsTable()">
                 <option value="all">-- Tất cả tiến trình --</option>
-                <option value="investigating">Investigating</option>
-                <option value="identified">Identified</option>
-                <option value="monitoring">Monitoring</option>
-                <option value="resolved">Resolved</option>
+                <option value="investigating">Đang điều tra</option>
+                <option value="identified">Đã xác định</option>
+                <option value="monitoring">Đang theo dõi</option>
+                <option value="resolved">Đã giải quyết</option>
               </select>
             </div>
             <div class="col-md-2 d-flex align-items-center gap-2">
@@ -2582,10 +2582,10 @@ $aiSettings = loadAiSettings();
                       <div class="mb-3">
                         <label class="form-label small fw-600">Chuyển sang trạng thái</label>
                         <select name="status" class="form-select">
-                          <option value="investigating" <?= $inc['status']==='investigating'?'selected':''?>>Investigating (Đang điều tra)</option>
-                          <option value="identified" <?= $inc['status']==='identified'?'selected':''?>>Identified (Đã xác định nguyên nhân)</option>
-                          <option value="monitoring" <?= $inc['status']==='monitoring'?'selected':''?>>Monitoring (Đang theo dõi)</option>
-                          <option value="resolved" <?= $inc['status']==='resolved'?'selected':''?>>Resolved (Đã giải quyết - Tự động đưa dịch vụ về Operational)</option>
+                          <option value="investigating" <?= $inc['status']==='investigating'?'selected':''?>>Đang điều tra</option>
+                          <option value="identified" <?= $inc['status']==='identified'?'selected':''?>>Đã xác định nguyên nhân</option>
+                          <option value="monitoring" <?= $inc['status']==='monitoring'?'selected':''?>>Đang theo dõi</option>
+                          <option value="resolved" <?= $inc['status']==='resolved'?'selected':''?>>Đã giải quyết (tự động đưa dịch vụ về Hoạt động tốt)</option>
                         </select>
                       </div>
                       <div class="mb-3">
@@ -2635,9 +2635,9 @@ $aiSettings = loadAiSettings();
                       <div class="mb-3">
                         <label class="form-label small fw-600">Mức độ ảnh hưởng <span class="text-danger">*</span></label>
                         <select name="severity" class="form-select">
-                          <option value="minor" <?= $inc['severity']==='minor'?'selected':''?>>Minor (Nhỏ - Gián đoạn nhẹ)</option>
-                          <option value="major" <?= $inc['severity']==='major'?'selected':''?>>Major (Lớn - Gián đoạn một phần)</option>
-                          <option value="critical" <?= $inc['severity']==='critical'?'selected':''?>>Critical (Nghiêm trọng - Mất kết nối toàn hệ thống)</option>
+                          <option value="minor" <?= $inc['severity']==='minor'?'selected':''?>>Nhỏ (Gián đoạn nhẹ)</option>
+                          <option value="major" <?= $inc['severity']==='major'?'selected':''?>>Lớn (Gián đoạn một phần)</option>
+                          <option value="critical" <?= $inc['severity']==='critical'?'selected':''?>>Nghiêm trọng (Mất kết nối toàn hệ thống)</option>
                         </select>
                       </div>
                       <div class="mb-3">
@@ -3051,7 +3051,7 @@ $aiSettings = loadAiSettings();
             <div>
               <div class="d-flex align-items-center gap-2 mb-1">
                 <span class="badge fw-700 px-2 py-1 rounded" style="background:rgba(0,122,120,0.12); color:var(--teal-primary);">
-                  <i class="fa-solid fa-chart-line me-1"></i>SLA ANALYTICS &amp; COMPLIANCE
+                  <i class="fa-solid fa-chart-line me-1"></i>PHÂN TÍCH ĐỘ ỔN ĐỊNH HỆ THỐNG
                 </span>
                 <span class="badge bg-light text-muted border">Chu kỳ 90 ngày</span>
               </div>
@@ -3082,7 +3082,7 @@ $aiSettings = loadAiSettings();
           <div class="col-sm-6 col-xl-3">
             <div class="sla-metric-card">
               <div class="d-flex justify-content-between align-items-start mb-2">
-                <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">Uptime SLA Hệ Thống</span>
+                <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">Độ Ổn Định Hệ Thống</span>
               </div>
               <div class="d-flex align-items-baseline gap-2 mb-1">
                 <span class="fs-2 fw-800" style="color:var(--teal-primary)"><?= number_format($systemAvgUptime, 2) ?>%</span>
@@ -3124,7 +3124,7 @@ $aiSettings = loadAiSettings();
           <div class="col-sm-6 col-xl-3">
             <div class="sla-metric-card">
               <div class="d-flex justify-content-between align-items-start mb-2">
-                <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">MTTR (Khắc Phục TB)</span>
+                <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">Thời Gian Khắc Phục TB</span>
               </div>
               <div class="d-flex align-items-baseline gap-2 mb-1">
                 <span class="fs-2 fw-800 text-primary"><?= $mttrAvgMinutes ?><span class="fs-5 fw-600 text-muted"> phút</span></span>
@@ -3148,7 +3148,7 @@ $aiSettings = loadAiSettings();
                 <span class="fs-3 fw-800" style="color:var(--teal-primary)"><?= $totalMaintenances90d ?></span>
                 <span class="text-muted small fw-600">bảo trì</span>
               </div>
-              <div class="text-muted small"><strong class="text-success"><?= $perfectServiceCount ?>/<?= count($analyticsData) ?></strong> dịch vụ đạt Uptime 100%</div>
+              <div class="text-muted small"><strong class="text-success"><?= $perfectServiceCount ?>/<?= count($analyticsData) ?></strong> dịch vụ đạt ổn định 100%</div>
             </div>
           </div>
         </div>
@@ -3161,9 +3161,9 @@ $aiSettings = loadAiSettings();
               <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom">
                 <div>
                   <h6 class="fw-800 mb-1" style="color:var(--teal-primary)">
-                    <i class="fa-solid fa-chart-column me-2"></i>Độ Sẵn Sàng (Uptime %) Theo Dịch Vụ Trong 90 Ngày
+                    <i class="fa-solid fa-chart-column me-2"></i>Độ Ổn Định (%) Theo Dịch Vụ Trong 90 Ngày
                   </h6>
-                  <span class="text-muted small">Trực quan hóa tỷ lệ Uptime thực tế so với chuẩn cam kết SLA chất lượng cao</span>
+                  <span class="text-muted small">Trực quan hóa tỷ lệ ổn định thực tế so với ngưỡng mục tiêu chất lượng cao</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 mt-2 mt-sm-0">
                   <span class="badge border bg-light text-dark fw-600" style="font-size:0.75rem">
@@ -3202,19 +3202,19 @@ $aiSettings = loadAiSettings();
               <!-- Danh sách phân loại chi tiết -->
               <div class="border-top pt-3 mt-2">
                 <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
-                  <span><i class="fa-solid fa-circle me-2" style="color:#007a78; font-size:0.65rem;"></i>Uptime Hoàn Hảo (100%)</span>
+                  <span><i class="fa-solid fa-circle me-2" style="color:#007a78; font-size:0.65rem;"></i>Ổn Định Tuyệt Đối (100%)</span>
                   <strong class="text-teal"><?= $perfectServiceCount ?> dịch vụ</strong>
                 </div>
                 <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
-                  <span><i class="fa-solid fa-circle me-2" style="color:#38bdf8; font-size:0.65rem;"></i>Sự Cố Nhẹ (Minor)</span>
+                  <span><i class="fa-solid fa-circle me-2" style="color:#38bdf8; font-size:0.65rem;"></i>Sự Cố Nhẹ</span>
                   <strong><?= $sevMinorCount ?> sự cố</strong>
                 </div>
                 <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
-                  <span><i class="fa-solid fa-circle me-2" style="color:#f59e0b; font-size:0.65rem;"></i>Sự Cố Đáng Kể (Major)</span>
+                  <span><i class="fa-solid fa-circle me-2" style="color:#f59e0b; font-size:0.65rem;"></i>Sự Cố Đáng Kể</span>
                   <strong><?= $sevMajorCount ?> sự cố</strong>
                 </div>
                 <div class="d-flex justify-content-between align-items-center small py-1">
-                  <span><i class="fa-solid fa-circle me-2" style="color:#ef4444; font-size:0.65rem;"></i>Sự Cố Nghiêm Trọng (Critical)</span>
+                  <span><i class="fa-solid fa-circle me-2" style="color:#ef4444; font-size:0.65rem;"></i>Sự Cố Nghiêm Trọng</span>
                   <strong class="<?= $sevCritCount > 0 ? 'text-danger' : 'text-muted' ?>"><?= $sevCritCount ?> sự cố</strong>
                 </div>
               </div>
@@ -3265,10 +3265,10 @@ $aiSettings = loadAiSettings();
                   <th>Dịch Vụ CNTT</th>
                   <th>Phân Nhóm</th>
                   <th>Trạng Thái</th>
-                  <th style="min-width: 180px;">Tỷ Lệ Uptime (90D)</th>
+                  <th style="min-width: 180px;">Độ Ổn Định (90 ngày)</th>
                   <th class="text-center">Số Sự Cố</th>
                   <th>Tổng Gián Đoạn</th>
-                  <th>MTTR (TB)</th>
+                  <th>Khắc Phục TB</th>
                   <th>Cam Kết SLA</th>
                   <th class="text-end no-print">Thao Tác</th>
                 </tr>
@@ -3594,8 +3594,8 @@ $aiSettings = loadAiSettings();
                 <div class="col-md-4">
                   <select id="userRoleFilter" class="form-select form-select-sm" onchange="filterUsersTable()">
                     <option value="all">-- Tất cả vai trò --</option>
-                    <option value="admin">Admin</option>
-                    <option value="student">Sinh viên (Student)</option>
+                    <option value="admin">Quản trị viên</option>
+                    <option value="student">Sinh viên</option>
                   </select>
                 </div>
                 <div class="col-md-2">
@@ -3642,7 +3642,7 @@ $aiSettings = loadAiSettings();
                           <?php elseif ($u['role'] === 'it_staff'): ?>
                             <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="fa-solid fa-headset me-1"></i>Phòng IT</span>
                           <?php else: ?>
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa-solid fa-shield-halved me-1"></i>Admin</span>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa-solid fa-shield-halved me-1"></i>Quản trị viên</span>
                           <?php endif; ?>
                         </td>
                         <td>
@@ -4161,7 +4161,7 @@ $aiSettings = loadAiSettings();
             <h5 class="fw-800 mb-1" style="color:var(--teal-primary)">
               <i class="fa-solid fa-robot me-2 text-warning"></i>Trung Tâm Điều Khiển &amp; Cấu Hình Trợ Lý Ảo UTH STATUS
             </h5>
-            <span class="text-muted small">Quản lý mô hình trí tuệ nhân tạo, thiết lập Google Gemini API, tùy chỉnh chế độ Smart Offline Engine và thử nghiệm prompt</span>
+            <span class="text-muted small">Quản lý mô hình trí tuệ nhân tạo, thiết lập Google Gemini API, tùy chỉnh bộ xử lý nội bộ thông minh và thử nghiệm câu hỏi</span>
           </div>
           <div class="d-flex align-items-center gap-2">
             <button type="button" class="btn btn-sm btn-outline-success" onclick="window.utcAiToggle(true)">
@@ -4181,7 +4181,7 @@ $aiSettings = loadAiSettings();
                     <?php if (!empty($aiSettings['gemini_api_key']) && empty($aiSettings['prefer_smart_offline'])): ?>
                       <span class="badge bg-success"><i class="fa-solid fa-cloud me-1"></i>Google Gemini AI Cloud</span>
                     <?php else: ?>
-                      <span class="badge bg-info text-dark"><i class="fa-solid fa-bolt me-1"></i>UTH AI Agent v3.0</span>
+                      <span class="badge bg-info text-dark"><i class="fa-solid fa-bolt me-1"></i>Trợ lý AI UTH v3.0</span>
                     <?php endif; ?>
                   </div>
                   <div class="text-muted small" style="font-size:11.5px">
@@ -4268,7 +4268,7 @@ $aiSettings = loadAiSettings();
                   <input class="form-check-input" type="checkbox" role="switch" id="prefOfflineSwitch" name="prefer_smart_offline" value="1"
                          <?= !empty($aiSettings['prefer_smart_offline']) ? 'checked' : '' ?> />
                   <label class="form-check-label small fw-600" for="prefOfflineSwitch">
-                    Ưu tiên chạy UTH AI Agent nội bộ (không phụ thuộc API key bên ngoài)
+                    Ưu tiên chạy Trợ lý AI UTH nội bộ (không phụ thuộc khóa API bên ngoài)
                   </label>
                   <div class="text-muted small" style="font-size:11.5px">
                     Khi bật, hệ thống xử lý nội bộ tức thì mà không cần gọi API ra ngoài internet.
@@ -4297,7 +4297,7 @@ $aiSettings = loadAiSettings();
           <div class="col-lg-6">
             <div class="card p-4 border-0 shadow-sm h-100" style="border-radius:14px;background:var(--card-bg, #fff)">
               <h6 class="fw-700 mb-3" style="color:var(--teal-primary)">
-                <i class="fa-solid fa-terminal me-2"></i>Thử Nghiệm Phản Hồi Trợ Lý Ảo (Live AI Sandbox)
+                <i class="fa-solid fa-terminal me-2"></i>Thử Nghiệm Trợ Lý AI Trực Tiếp
               </h6>
               <div class="mb-3">
                 <label class="form-label small fw-600">Chọn câu hỏi mẫu hoặc nhập prompt:</label>
@@ -4306,7 +4306,7 @@ $aiSettings = loadAiSettings();
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Cách kết nối wifi eduroam?')">📶 Wi-Fi Eduroam</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Cổng đăng ký tín chỉ có bị lỗi không?')">🎓 ĐK Tín chỉ</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Hôm nay có dịch vụ nào gặp sự cố không?')">Sự cố</button>
-                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Độ khả dụng SLA và Uptime 90 ngày của trường?')">SLA Uptime</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Độ khả dụng SLA và Uptime 90 ngày của trường?')">Độ ổn định 90 ngày</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Số điện thoại hotline hỗ trợ kỹ thuật UTH?')">📞 Hotline IT</button>
                 </div>
                 <div class="input-group">
@@ -4802,7 +4802,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               </div>
             </div>
             <div class="mb-3">
-              <label class="form-label small fw-600">URL Kiểm tra Tự động (Health Check)</label>
+              <label class="form-label small fw-600">Liên kết kiểm tra tự động</label>
               <input type="url" name="check_url" class="form-control" placeholder="https://sv.uth.edu.vn" />
             </div>
             <div class="mb-3">
@@ -4883,17 +4883,17 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               <div class="col-sm-6">
                 <label class="form-label small fw-600">Mức độ nghiêm trọng</label>
                 <select name="severity" class="form-select">
-                  <option value="minor">Minor (Nhẹ - Tự đặt thành Hiệu năng giảm)</option>
-                  <option value="major">Major (Nghiêm trọng - Tự đặt thành Gián đoạn 1 phần)</option>
-                  <option value="critical" selected>Critical (Khẩn cấp - Tự đặt thành Sự cố nghiêm trọng)</option>
+                  <option value="minor">Nhẹ (tự đặt thành Hiệu năng giảm)</option>
+                  <option value="major">Lớn (tự đặt thành Gián đoạn một phần)</option>
+                  <option value="critical" selected>Nghiêm trọng (tự đặt thành Sự cố nghiêm trọng)</option>
                 </select>
               </div>
               <div class="col-sm-6">
                 <label class="form-label small fw-600">Tiến trình ban đầu</label>
                 <select name="status" class="form-select">
-                  <option value="investigating" selected>Investigating (Đang điều tra)</option>
-                  <option value="identified">Identified (Đã xác định)</option>
-                  <option value="monitoring">Monitoring (Đang theo dõi)</option>
+                  <option value="investigating" selected>Đang điều tra</option>
+                  <option value="identified">Đã xác định</option>
+                  <option value="monitoring">Đang theo dõi</option>
                 </select>
               </div>
             </div>
@@ -5026,9 +5026,9 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div class="mb-3">
               <label class="form-label small fw-600">Phân quyền vai trò <span class="text-danger">*</span></label>
               <select name="role" class="form-select" required>
-                <option value="student" selected>Sinh viên (student) - Chỉ xem lịch dịch vụ</option>
-                <option value="it_staff">Phòng ban IT (it_staff) - Cổng gửi tin &amp; cập nhật sự cố IT</option>
-                <option value="admin">Quản trị viên (admin) - Toàn quyền hệ thống</option>
+                <option value="student" selected>Sinh viên - Chỉ xem lịch dịch vụ</option>
+                <option value="it_staff">Phòng ban IT - Cổng gửi tin &amp; cập nhật sự cố IT</option>
+                <option value="admin">Quản trị viên - Toàn quyền hệ thống</option>
               </select>
               <div class="form-text small">Tài khoản Sinh viên có thời hạn sử dụng tự động là 6 năm kể từ ngày tạo.</div>
             </div>
@@ -5105,9 +5105,9 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div class="mb-3">
               <label class="form-label small fw-600">Chọn vai trò mới</label>
               <select id="changeRoleSelect" name="role" class="form-select">
-                <option value="student">Sinh viên (student) - Chỉ xem lịch dịch vụ ngoài trang chủ</option>
-                <option value="it_staff">Phòng ban IT (it_staff) - Cổng gửi tin &amp; cập nhật sự cố IT</option>
-                <option value="admin">Quản trị viên (admin) - Toàn quyền quản trị hệ thống</option>
+                <option value="student">Sinh viên - Chỉ xem lịch dịch vụ ngoài trang chủ</option>
+                <option value="it_staff">Phòng ban IT - Cổng gửi tin &amp; cập nhật sự cố IT</option>
+                <option value="admin">Quản trị viên - Toàn quyền quản trị hệ thống</option>
               </select>
             </div>
           </div>
@@ -5250,10 +5250,10 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div class="mb-3">
               <label class="form-label small fw-600">Trạng thái xử lý <span class="text-danger">*</span></label>
               <select id="fifoModalStatus" name="status" class="form-select" required>
-                <option value="pending">Chờ xử lý (Pending in FIFO queue)</option>
-                <option value="in_progress">Đang xử lý (In Progress)</option>
-                <option value="resolved">Đã hoàn thành (Resolved)</option>
-                <option value="rejected">Từ chối / Không hợp lệ (Rejected)</option>
+                <option value="pending">Chờ xử lý</option>
+                <option value="in_progress">Đang xử lý</option>
+                <option value="resolved">Đã hoàn thành</option>
+                <option value="rejected">Từ chối / Không hợp lệ</option>
               </select>
             </div>
             <div class="mb-3">
@@ -6002,6 +6002,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   }
   </script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="../assets/js/ai_chat.js?v=3.0"></script>
+  <script src="../assets/js/ai_chat.js?v=3.1"></script>
 </body>
 </html>

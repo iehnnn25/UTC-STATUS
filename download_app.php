@@ -187,7 +187,7 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
           <span class="badge bg-success-subtle text-success border border-success-subtle mb-2">Hỗ trợ Android &amp; iOS</span>
           <h1 class="h4 fw-bold mb-1">Tải &amp; Cài Đặt Ứng Dụng UTH STATUS Trên Điện Thoại</h1>
           <p class="text-muted small mb-0">
-            Theo dõi trạng thái dịch vụ CNTT 24/7, nhận thông báo từ Bộ phận CNTT, gửi báo cáo sự cố kèm ảnh chụp và hỏi đáp với Trợ lý AI Agent ngay trên màn hình chính điện thoại.
+            Theo dõi trạng thái dịch vụ CNTT 24/7, nhận thông báo từ Bộ phận CNTT, gửi báo cáo sự cố kèm ảnh chụp và hỏi đáp với Trợ lý AI ngay trên màn hình chính điện thoại.
           </p>
         </div>
         <div id="osDetectedPill" class="badge text-bg-light border px-3 py-2 align-self-center">
@@ -204,7 +204,7 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
             <div class="d-flex align-items-center justify-content-between mb-3">
               <div class="d-flex align-items-center gap-2">
                 <div>
-                  <h2 class="h5 fw-bold mb-0">Android (APK Native)</h2>
+                  <h2 class="h5 fw-bold mb-0">Android (Tệp cài đặt APK)</h2>
                   <div class="small text-muted">Phiên bản 3.2 • Android 7.0+</div>
                 </div>
               </div>
@@ -212,24 +212,24 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
             </div>
 
             <p class="small text-muted mb-3">
-              Ứng dụng Android gốc (Jetpack Compose) tích hợp lưu tài khoản &amp; mật khẩu tự động điền, xem báo cáo sự cố đã gửi, nhận tin Bộ phận CNTT và AI Agent.
+              Ứng dụng Android gốc (Jetpack Compose) tích hợp lưu tài khoản &amp; mật khẩu tự động điền, xem báo cáo sự cố đã gửi, nhận tin Bộ phận CNTT và Trợ lý AI.
             </p>
 
             <div class="d-grid gap-2 mb-3">
               <?php if ($hasApk): ?>
                 <a href="download_app.php?download=android" class="btn btn-uth py-2 rounded-3">
-                  <i class="fa-solid fa-download me-2"></i>Tải APK Android Native (<?= htmlspecialchars((string) $apkSizeMb) ?> MB)
+                  <i class="fa-solid fa-download me-2"></i>Tải tệp cài đặt Android (APK - <?= htmlspecialchars((string) $apkSizeMb) ?> MB)
                 </a>
               <?php else: ?>
                 <button type="button" class="btn btn-secondary py-2 rounded-3" disabled>APK đang cập nhật</button>
               <?php endif; ?>
               <button type="button" id="btnPagePwaInstall" class="btn btn-outline-success py-2 rounded-3 fw-semibold d-none">
-                <i class="fa-solid fa-bolt me-1"></i>Cài nhanh Web App từ Chrome
+                <i class="fa-solid fa-bolt me-1"></i>Cài nhanh ứng dụng web từ Chrome
               </button>
             </div>
 
             <ol class="small text-muted ps-3 mb-0">
-              <li>Bấm <strong>Tải APK Android Native</strong> để tải file <code>UTH-STATUS-v3.2.apk</code>.</li>
+              <li>Bấm <strong>Tải tệp cài đặt Android</strong> để tải file <code>UTH-STATUS-v3.2.apk</code>.</li>
               <li>Mở file vừa tải trong thông báo hoặc trình quản lý tệp.</li>
               <li>Chọn <strong>Cài đặt</strong> (bật cho phép nguồn tin cậy nếu máy hỏi).</li>
             </ol>
@@ -245,7 +245,7 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
               <div class="d-flex align-items-center gap-2">
                 <div>
                   <h2 class="h5 fw-bold mb-0">iPhone / iPad (iOS)</h2>
-                  <div class="small text-muted">WebClip App toàn màn hình • iOS 14+</div>
+                  <div class="small text-muted">Ứng dụng toàn màn hình • iOS 14+</div>
                 </div>
               </div>
               <span id="badgeIosRec" class="badge bg-primary d-none">Khuyên dùng cho máy bạn</span>
@@ -257,7 +257,7 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
 
             <div class="d-grid gap-2 mb-3">
               <a href="download_app.php?download=ios_profile" class="btn btn-dark py-2 rounded-3 fw-bold">
-                <i class="fa-brands fa-apple me-2"></i>Tải Hồ Sơ Cài App iOS (.mobileconfig)
+                <i class="fa-brands fa-apple me-2"></i>Tải hồ sơ cài đặt iOS (.mobileconfig)
               </a>
             </div>
 
@@ -266,7 +266,7 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
               <ol class="ps-3 mb-0 text-muted">
                 <li>Mở trang <strong>UTH STATUS</strong> bằng trình duyệt <strong>Safari</strong>.</li>
                 <li>Nhấn biểu tượng <strong>Chia sẻ</strong> <i class="fa-solid fa-arrow-up-from-bracket"></i> ở thanh dưới cùng.</li>
-                <li>Chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> &rarr; nhấn <strong>Thêm</strong>.</li>
+                <li>Chọn <strong>Thêm vào Màn hình chính</strong> &rarr; nhấn <strong>Thêm</strong>.</li>
               </ol>
             </div>
             <div class="text-muted" style="font-size:0.78rem;">

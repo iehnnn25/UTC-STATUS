@@ -215,7 +215,7 @@
   function buildWelcomePayload(role) {
     if (role === 'admin') {
       return {
-        text: "🤖 **Xin chào Quản trị viên!**\n\nMình là **UTH AI Agent** — có thể trực tiếp truy vấn và điều phối hệ thống giúp bạn:\n• 📥 Xem **hàng đợi FIFO** & **báo cáo tổng quan** tức thì.\n• ⚙️ **Đổi trạng thái dịch vụ**, **xử lý báo cáo FIFO**, **tạo lịch bảo trì** hoặc **bật/tắt khóa tổng 503** (luôn có bước bấm Xác nhận an toàn).\n\nBạn muốn Agent thực hiện tác vụ nào?",
+        text: "**Xin chào Quản trị viên!**\n\nMình là **Trợ lý AI UTH** — có thể trực tiếp truy vấn và điều phối hệ thống giúp bạn:\n• Xem **danh sách báo cáo chờ xử lý** & **báo cáo tổng quan** tức thì.\n• **Đổi trạng thái dịch vụ**, **xử lý báo cáo sự cố**, **tạo lịch bảo trì** hoặc **bật/tắt khóa tổng 503** (luôn có bước bấm Xác nhận an toàn).\n\nBạn muốn trợ lý thực hiện tác vụ nào?",
         suggestions: [
           "Xem hàng đợi FIFO chờ xử lý",
           "Báo cáo tổng quan hệ thống hôm nay",
@@ -223,30 +223,30 @@
           "Bật khóa bảo trì tổng"
         ],
         actions: [
-          { label: "📥 Mở Hàng Đợi FIFO", action: "openIncidentModal" },
-          { label: "🛠️ Quản Lý Bảo Trì", action: "openMaintenanceModal" }
+          { label: "Mở danh sách báo cáo chờ xử lý", action: "openIncidentModal" },
+          { label: "Quản lý bảo trì", action: "openMaintenanceModal" }
         ]
       };
     }
 
     if (role === 'student') {
       return {
-        text: "🤖 **Xin chào!**\n\nMình là **UTH AI Agent** — trợ lý tự hành có thể trực tiếp thao tác giúp bạn:\n• ⚠️ **Tạo báo cáo sự cố FIFO** bằng câu nói tự nhiên (ví dụ: *\"Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204\"*).\n• 📋 **Kiểm tra tiến độ báo cáo** bạn đã gửi & **đăng ký nhận thông báo** email.\n• 🟢 Tra cứu trạng thái **LMS, Eduroam, Cổng tín chỉ** & lịch bảo trì trực tiếp.\n\nHãy ra lệnh hoặc chọn tác vụ bên dưới nhé!",
+        text: "**Xin chào!**\n\nMình là **Trợ lý AI UTH** — có thể trực tiếp hỗ trợ bạn:\n• **Tạo báo cáo sự cố** bằng câu nói tự nhiên (ví dụ: *\"Báo lỗi Wi-Fi eduroam mất mạng ở Phòng A7.204\"*).\n• **Kiểm tra tiến độ báo cáo** bạn đã gửi & **đăng ký nhận thông báo** qua email.\n• Tra cứu trạng thái **LMS, Eduroam, Cổng tín chỉ** & lịch bảo trì trực tiếp.\n\nHãy nhập yêu cầu hoặc chọn tác vụ bên dưới nhé!",
         suggestions: [
           "Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204",
           "Kiểm tra báo cáo của tôi",
           "Đăng ký nhận thông báo qua email cho tôi",
-          "🎓 Cổng đăng ký tín chỉ có ổn định không?"
+          "Cổng đăng ký tín chỉ có ổn định không?"
         ],
         actions: [
-          { label: "⚠️ Mở Form Báo Sự Cố", action: "openIncidentModal" },
-          { label: "🛠️ Lịch Bảo Trì", action: "openMaintenanceModal" }
+          { label: "Mở biểu mẫu báo sự cố", action: "openIncidentModal" },
+          { label: "Lịch bảo trì", action: "openMaintenanceModal" }
         ]
       };
     }
 
     return {
-      text: "🤖 **Xin chào!**\n\nMình là **UTH AI Agent**. Hãy hỏi mình về tình trạng **LMS Moodle, Wifi eduroam, Cổng tín chỉ**, lịch bảo trì hoặc hướng dẫn liên hệ CNTT (đăng nhập để Agent tạo báo cáo & kiểm tra tiến độ trực tiếp!).",
+      text: "**Xin chào!**\n\nMình là **Trợ lý AI UTH**. Hãy hỏi mình về tình trạng **LMS Moodle, Wi-Fi eduroam, Cổng tín chỉ**, lịch bảo trì hoặc hướng dẫn liên hệ CNTT (đăng nhập để trợ lý tạo báo cáo & kiểm tra tiến độ trực tiếp!).",
       suggestions: [
         "🎓 Cổng đăng ký tín chỉ có ổn định không?",
         "⚠️ Có dịch vụ nào đang gặp sự cố không?",
@@ -261,8 +261,8 @@
     const statusEl = document.getElementById('utcAiStatusSubtitle');
     if (!statusEl) return;
     const roleText = role === 'admin'
-      ? 'Agent Quản trị • Điều phối trực tiếp'
-      : (role === 'student' ? 'Agent Sinh viên • Tác vụ tự động' : 'Trực tuyến • Hỗ trợ 24/7');
+      ? 'Trợ lý Quản trị • Điều phối trực tiếp'
+      : (role === 'student' ? 'Trợ lý Sinh viên • Hỗ trợ tự động' : 'Trực tuyến • Hỗ trợ 24/7');
     statusEl.innerHTML = `<span class="badge bg-success p-1 rounded-circle" style="width:7px;height:7px;"></span> ${roleText}`;
   }
 
@@ -274,9 +274,9 @@
     launcher.className = 'utc-ai-launcher';
     launcher.innerHTML = `
       <div class="utc-ai-pill-label" id="utcAiPill" onclick="window.utcAiToggle(true)">
-        <span>UTH AI Agent ✨</span>
+        <span>Trợ lý AI UTH</span>
       </div>
-      <button class="utc-ai-btn" id="utcAiBtn" title="UTH AI Agent (Tự động tra cứu & thực thi tác vụ)" onclick="window.utcAiToggle()">
+      <button class="utc-ai-btn" id="utcAiBtn" title="Trợ lý AI UTH (Tự động tra cứu & hỗ trợ)" onclick="window.utcAiToggle()">
         <i class="fa-solid fa-robot"></i>
         <span class="utc-ai-online-dot"></span>
       </button>
@@ -294,10 +294,10 @@
             <i class="fa-solid fa-robot"></i>
           </div>
           <div class="utc-ai-title-group">
-            <h6>UTH AI Agent</h6>
+            <h6>Trợ lý AI UTH</h6>
             <div class="utc-ai-status-text" id="utcAiStatusSubtitle">
               <span class="badge bg-success p-1 rounded-circle" style="width:7px;height:7px;"></span>
-              Agent tự động thực thi • 24/7
+              Trợ lý tự động • Hỗ trợ 24/7
             </div>
           </div>
         </div>
@@ -308,7 +308,7 @@
           <button class="utc-ai-tool-btn" id="utcAiMaxBtn" onclick="window.utcAiToggleMaximize()" title="Phóng to / Thu nhỏ">
             <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
           </button>
-          <button class="utc-ai-tool-btn" onclick="window.utcAiClearChat()" title="Làm mới phiên Agent">
+          <button class="utc-ai-tool-btn" onclick="window.utcAiClearChat()" title="Làm mới cuộc trò chuyện">
             <i class="fa-solid fa-trash-can"></i>
           </button>
           <button class="utc-ai-tool-btn" onclick="window.utcAiToggle(false)" title="Đóng cửa sổ">
@@ -324,7 +324,7 @@
           type="text" 
           id="utcAiInput" 
           class="utc-ai-input" 
-          placeholder="Ra lệnh hoặc hỏi AI Agent (vd: Báo lỗi Wifi...)" 
+          placeholder="Nhập yêu cầu hoặc hỏi Trợ lý AI (vd: Báo lỗi Wi-Fi...)" 
           maxlength="500" 
           autocomplete="off"
         />
@@ -484,7 +484,7 @@
       tracesHtml = `<div class="utc-ai-traces">`;
       toolTraces.forEach((tr) => {
         const st = escapeHtml(tr.status || 'ok');
-        const lbl = escapeHtml(tr.label || tr.tool || 'Agent Tool');
+        const lbl = escapeHtml(tr.label || tr.tool || 'Tác vụ hệ thống');
         const sum = tr.summary ? `: ${escapeHtml(tr.summary)}` : '';
         tracesHtml += `<span class="utc-ai-trace-pill status-${st}">⚡ ${lbl}${sum}</span>`;
       });
@@ -537,7 +537,7 @@
         ${chipsHtml}
       </div>
       <div class="utc-ai-time-row">
-        <span class="utc-ai-time">${timeStr} • UTH AI Agent</span>
+        <span class="utc-ai-time">${timeStr} • Trợ lý AI UTH</span>
         <button type="button" class="utc-ai-copy-btn" title="Sao chép tin nhắn">
           <i class="fa-regular fa-copy"></i> Chép
         </button>
@@ -626,10 +626,10 @@
     if (!win) return;
     const isOpen = win.classList.contains('open');
     const shouldOpen = typeof forceState === 'boolean' ? forceState : !isOpen;
+    const pill = document.getElementById('utcAiPill');
 
     if (shouldOpen) {
       win.classList.add('open');
-      const pill = document.getElementById('utcAiPill');
       if (pill) pill.style.display = 'none';
       setTimeout(() => {
         document.getElementById('utcAiInput')?.focus();
@@ -637,6 +637,7 @@
       }, 150);
     } else {
       win.classList.remove('open');
+      if (pill) pill.style.display = '';
     }
   };
 
@@ -668,7 +669,7 @@
   };
 
   window.utcAiClearChat = function () {
-    if (confirm('Bạn có muốn xóa toàn bộ lịch sử trò chuyện với Agent không?')) {
+    if (confirm('Bạn có muốn xóa toàn bộ lịch sử trò chuyện với Trợ lý AI không?')) {
       sessionStorage.removeItem(STORAGE_KEY);
       renderInitialMessages();
     }

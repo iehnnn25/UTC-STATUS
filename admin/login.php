@@ -2202,7 +2202,7 @@ $incStatusLabels = [
           <!-- Role Notification Note -->
           <div class="p-2 mb-3 bg-light rounded border border-light-subtle small text-muted d-flex align-items-center gap-2">
             <i class="fa-solid fa-graduation-cap text-teal-primary fs-5"></i>
-            <span>Tài khoản đăng ký mới sẽ mặc định mang vai trò <strong>Sinh viên (Student)</strong> để xem lịch dịch vụ.</span>
+            <span>Tài khoản đăng ký mới sẽ mặc định mang vai trò <strong>Sinh viên</strong> để xem lịch dịch vụ.</span>
           </div>
 
           <!-- Submit Button -->
