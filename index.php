@@ -268,11 +268,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     <aside id="uthSidebar" class="uth-sidebar" aria-label="Điều hướng chính">
       <div class="uth-sidebar-header">
         <a href="index.php" class="uth-sidebar-brand">
-          <div class="uth-brand-pulse-orb uth-brand-logo-tile" aria-hidden="true">
-            <img src="assets/img/uth-mark.png" alt="Logo UTH" />
-          </div>
-          <div>
-            <div class="uth-sidebar-brand-title">UTH <span>STATUS</span></div>
+          <div class="uth-brand-wordmark-wrap">
+            <img src="assets/img/uth-status-logo.svg" alt="UTH STATUS" class="uth-logo-light" />
+            <img src="assets/img/uth-status-logo-dark.svg" alt="UTH STATUS" class="uth-logo-dark" />
+            <span class="visually-hidden">UTH STATUS</span>
             <div class="uth-sidebar-brand-sub">Đại học GTVT (UTH)</div>
           </div>
         </a>

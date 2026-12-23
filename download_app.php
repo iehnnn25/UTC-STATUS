@@ -171,11 +171,10 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
   <div class="dl-shell">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
       <div class="d-flex align-items-center gap-2">
-        <img src="assets/img/icons/icon-192.png" alt="UTH STATUS" width="38" height="38" class="rounded-3 border" />
-        <div>
-          <div class="fw-bold" style="color:var(--uth-teal);letter-spacing:0.3px;">UTH STATUS MOBILE</div>
-          <div class="small text-muted">Đại học Giao thông Vận tải TP.HCM</div>
-        </div>
+        <a href="download_app.php" class="text-decoration-none d-inline-flex flex-column">
+          <img src="assets/img/uth-status-logo.svg" alt="UTH STATUS" style="height:30px;width:auto;display:block;" />
+          <span class="small text-muted" style="font-size:0.75rem;">Đại học Giao thông Vận tải TP.HCM</span>
+        </a>
       </div>
       <a href="<?= htmlspecialchars($backUrl) ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
         <i class="fa-solid fa-arrow-left me-1"></i><?= htmlspecialchars($backLabel) ?>
@@ -204,9 +203,6 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
           <div>
             <div class="d-flex align-items-center justify-content-between mb-3">
               <div class="d-flex align-items-center gap-2">
-                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-success-subtle text-success" style="width:42px;height:42px;">
-                  <i class="fa-brands fa-android fs-4"></i>
-                </span>
                 <div>
                   <h2 class="h5 fw-bold mb-0">Android (APK Native)</h2>
                   <div class="small text-muted">Phiên bản 3.2 • Android 7.0+</div>
@@ -247,9 +243,6 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
           <div>
             <div class="d-flex align-items-center justify-content-between mb-3">
               <div class="d-flex align-items-center gap-2">
-                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-dark-subtle text-dark" style="width:42px;height:42px;">
-                  <i class="fa-brands fa-apple fs-4"></i>
-                </span>
                 <div>
                   <h2 class="h5 fw-bold mb-0">iPhone / iPad (iOS)</h2>
                   <div class="small text-muted">WebClip App toàn màn hình • iOS 14+</div>
@@ -269,7 +262,7 @@ $backLabel = isset($_SESSION['admin_id']) ? 'Quay lại Bảng trạng thái' : 
             </div>
 
             <div class="p-3 rounded-3 bg-light border small mb-2">
-              <div class="fw-bold mb-1"><i class="fa-solid fa-wand-magic-sparkles me-1 text-primary"></i>Cách cài trực tiếp trên Safari (nhanh 10 giây):</div>
+              <div class="fw-bold mb-1">Cách cài trực tiếp trên Safari (nhanh 10 giây):</div>
               <ol class="ps-3 mb-0 text-muted">
                 <li>Mở trang <strong>UTH STATUS</strong> bằng trình duyệt <strong>Safari</strong>.</li>
                 <li>Nhấn biểu tượng <strong>Chia sẻ</strong> <i class="fa-solid fa-arrow-up-from-bracket"></i> ở thanh dưới cùng.</li>

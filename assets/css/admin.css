@@ -783,3 +783,54 @@ body.admin-dashboard #fifoTable tr.table-warning > td {
     border: 1px solid #cbd5e1 !important;
   }
 }
+
+/* Brand wordmark (UTH STATUS) & minimalist monochrome icons in Admin */
+.admin-sidebar-brand .uth-brand-wordmark-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-sidebar-brand .uth-logo-light,
+.admin-sidebar-brand .uth-logo-dark {
+  height: 24px;
+  width: auto;
+  max-width: 164px;
+  display: block;
+}
+
+.admin-sidebar-brand .uth-logo-dark {
+  display: none;
+}
+
+[data-theme="dark"] .admin-sidebar-brand .uth-logo-light {
+  display: none;
+}
+
+[data-theme="dark"] .admin-sidebar-brand .uth-logo-dark {
+  display: block;
+}
+
+.admin-dashboard .kpi-icon-box,
+.admin-dashboard .card .rounded-circle.fs-4 {
+  display: none !important;
+}
+
+.admin-dashboard .admin-sidebar-nav i,
+.admin-dashboard .admin-topbar i,
+.admin-dashboard .utc-card h5 i,
+.admin-dashboard .utc-card h6 i,
+.admin-dashboard .card h5 i,
+.admin-dashboard .card h6 i,
+.admin-dashboard .modal-title i,
+.admin-dashboard .nav-pills i,
+.admin-dashboard .btn-admin-ghost i {
+  color: currentColor !important;
+}
+
+.admin-dashboard .sla-metric-card i.text-teal,
+.admin-dashboard .sla-metric-card i.text-warning,
+.admin-dashboard .sla-metric-card i.text-primary,
+.admin-dashboard .sla-metric-card i.text-success {
+  color: currentColor !important;
+}

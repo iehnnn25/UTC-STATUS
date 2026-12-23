@@ -226,18 +226,10 @@ if ($isAuthorizedDept) {
     <!-- Topbar -->
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
       <div class="d-flex align-items-center gap-2">
-        <img src="assets/img/icons/icon-192.png" alt="UTH" width="40" height="40" class="rounded-3 border bg-white p-1" />
-        <div>
-          <div class="fw-bold d-flex align-items-center gap-2" style="color:var(--uth-teal)">
-            <span>CỔNG BÁO TIN PHÒNG BAN IT</span>
-            <?php if ($isItStaffSession): ?>
-              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:0.7rem">PHÒNG IT</span>
-            <?php elseif ($isAdminSession): ?>
-              <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.7rem">ADMIN</span>
-            <?php endif; ?>
-          </div>
-          <div class="small text-muted">Gửi thông báo Sự cố / Bảo trì / Hoàn thành về Admin UTH STATUS &amp; theo dõi xử lý</div>
-        </div>
+        <a href="it_notify.php" class="text-decoration-none d-inline-flex flex-column">
+          <img src="assets/img/uth-status-logo.svg" alt="UTH STATUS" style="height:30px;width:auto;display:block;" />
+          <span class="small text-muted" style="font-size:0.75rem;">Cổng Báo Tin Phòng Ban IT</span>
+        </a>
       </div>
 
       <div class="d-flex align-items-center flex-wrap gap-2">
@@ -315,10 +307,10 @@ if ($isAuthorizedDept) {
           <div class="col-md-4">
             <label for="itCategory" class="form-label small fw-bold">Loại thông báo <span class="text-danger">*</span></label>
             <select id="itCategory" name="category" class="form-select" onchange="syncItCategoryFields()">
-              <option value="outage" <?= $formState['category'] === 'outage' ? 'selected' : '' ?>>🔴 Báo Sự cố dịch vụ</option>
-              <option value="maintenance" <?= $formState['category'] === 'maintenance' ? 'selected' : '' ?>>🛠️ Báo Kế hoạch Bảo trì</option>
-              <option value="recovery" <?= $formState['category'] === 'recovery' ? 'selected' : '' ?>>🟢 Báo Đã Hoàn thành / Khôi phục</option>
-              <option value="warning" <?= $formState['category'] === 'warning' ? 'selected' : '' ?>>🟠 Cảnh báo sớm</option>
+              <option value="outage" <?= $formState['category'] === 'outage' ? 'selected' : '' ?>>Báo Sự cố dịch vụ</option>
+              <option value="maintenance" <?= $formState['category'] === 'maintenance' ? 'selected' : '' ?>>Báo Kế hoạch Bảo trì</option>
+              <option value="recovery" <?= $formState['category'] === 'recovery' ? 'selected' : '' ?>>Báo Đã Hoàn thành / Khôi phục</option>
+              <option value="warning" <?= $formState['category'] === 'warning' ? 'selected' : '' ?>>Cảnh báo sớm</option>
             </select>
           </div>
           <div class="col-md-4">
@@ -569,12 +561,12 @@ if ($isAuthorizedDept) {
             <div class="mb-3">
               <label for="itProgStatus" class="form-label small fw-bold">Trạng thái mới <span class="text-danger">*</span></label>
               <select id="itProgStatus" name="progress_status" class="form-select" required>
-                <option value="investigating">🔍 Đang kiểm tra / điều tra</option>
-                <option value="identified">🧭 Đã xác định nguyên nhân</option>
-                <option value="monitoring">📈 Đang theo dõi ổn định</option>
-                <option value="in_progress">⚙️ Đang thực hiện bảo trì</option>
-                <option value="resolved">✅ Đã khắc phục hoàn toàn (Tự khôi phục bên Admin)</option>
-                <option value="completed">✅ Đã hoàn tất bảo trì (Tự khôi phục bên Admin)</option>
+                <option value="investigating">Đang kiểm tra / điều tra</option>
+                <option value="identified">Đã xác định nguyên nhân</option>
+                <option value="monitoring">Đang theo dõi ổn định</option>
+                <option value="in_progress">Đang thực hiện bảo trì</option>
+                <option value="resolved">Đã khắc phục hoàn toàn (Tự khôi phục bên Admin)</option>
+                <option value="completed">Đã hoàn tất bảo trì (Tự khôi phục bên Admin)</option>
               </select>
             </div>
             <div class="mb-2">

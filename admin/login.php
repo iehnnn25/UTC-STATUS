@@ -1042,8 +1042,6 @@ try {
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <link rel="stylesheet" href="../assets/css/style.css?v=2.3" />
-  <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/ai_chat.css?v=3.0" />
   
   <style>
     :root {
@@ -1333,21 +1331,14 @@ try {
 
     /* Brand Header */
     .brand-badge {
-      width: auto;
-      height: 44px;
-      padding: 8px 16px;
-      background-color: #ffffff;
-      border: 1px solid #d5e5e2;
-      border-radius: 10px;
-      box-shadow: 0 2px 6px rgba(15, 110, 102, 0.08);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin: 0 auto 0.45rem auto;
+      margin: 0 auto 0.35rem auto;
     }
 
     .brand-badge img {
-      height: 24px;
+      height: 36px;
       width: auto;
       display: block;
       object-fit: contain;
@@ -1897,24 +1888,21 @@ $incStatusLabels = [
       <!-- Brand Header -->
       <div class="text-center auth-brand-header">
         <div class="brand-badge">
-          <img src="../assets/img/uth-mark.png" alt="Logo UTH" />
+          <img src="../assets/img/uth-status-logo.svg" alt="UTH STATUS" />
         </div>
-        <h1 class="auth-title">UTH STATUS</h1>
-        <p class="auth-subtitle mb-0">Hệ Thống Theo Dõi Trạng Thái & Lịch Dịch Vụ</p>
+        <h1 class="visually-hidden">UTH STATUS</h1>
+        <p class="auth-subtitle mb-0">Hệ Thống Theo Dõi Trạng Thái &amp; Lịch Dịch Vụ</p>
       </div>
 
       <!-- Navigation Tabs -->
       <div class="auth-nav-pills" role="tablist">
         <button type="button" class="auth-nav-link <?= $activeTab === 'login' ? 'active' : '' ?>" id="tab-btn-login" onclick="switchAuthTab('login')">
-          <i class="fa-solid fa-right-to-bracket"></i>
           <span>Đăng nhập</span>
         </button>
         <button type="button" class="auth-nav-link <?= $activeTab === 'register' ? 'active' : '' ?>" id="tab-btn-register" onclick="switchAuthTab('register')">
-          <i class="fa-solid fa-user-plus"></i>
           <span>Đăng ký SV</span>
         </button>
         <button type="button" class="auth-nav-link <?= $activeTab === 'forgot' ? 'active' : '' ?>" id="tab-btn-forgot" onclick="switchAuthTab('forgot')">
-          <i class="fa-solid fa-key"></i>
           <span>Quên MK</span>
         </button>
       </div>
@@ -1959,7 +1947,7 @@ $incStatusLabels = [
           <div class="mb-2">
             <label for="login_account" class="form-label">Email sinh viên hoặc MSSV</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-regular fa-user"></i></span>
+              <span class="input-group-text d-none"></span>
               <input 
                 type="text" 
                 id="login_account" 
@@ -1979,7 +1967,7 @@ $incStatusLabels = [
               <label for="login_password" class="form-label mb-0">Mật khẩu</label>
             </div>
             <div class="input-group mt-1">
-              <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
+              <span class="input-group-text d-none"></span>
               <input 
                 type="password" 
                 id="login_password" 
@@ -2103,7 +2091,7 @@ $incStatusLabels = [
           <div class="mb-3">
             <label for="reg_fullname" class="form-label">Họ và tên</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-regular fa-id-card"></i></span>
+              <span class="input-group-text d-none"></span>
               <input 
                 type="text" 
                 id="reg_fullname" 
@@ -2120,7 +2108,7 @@ $incStatusLabels = [
           <div class="mb-3">
             <label for="reg_username" class="form-label">Mã số sinh viên / Tên đăng nhập</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-regular fa-user"></i></span>
+              <span class="input-group-text d-none"></span>
               <input 
                 type="text" 
                 id="reg_username" 
@@ -2138,7 +2126,7 @@ $incStatusLabels = [
           <div class="mb-3">
             <label for="reg_email" class="form-label">Email sinh viên UTH (nhận mã OTP)</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-regular fa-envelope"></i></span>
+              <span class="input-group-text d-none"></span>
               <input 
                 type="email" 
                 id="reg_email" 
@@ -2157,7 +2145,7 @@ $incStatusLabels = [
           <div class="mb-3">
             <label for="reg_password" class="form-label">Mật khẩu</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
+              <span class="input-group-text d-none"></span>
               <input 
                 type="password" 
                 id="reg_password" 
@@ -2192,7 +2180,7 @@ $incStatusLabels = [
           <div class="mb-3">
             <label for="reg_password_confirm" class="form-label">Nhập lại mật khẩu</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-solid fa-shield-check"></i></span>
+              <span class="input-group-text d-none"></span>
               <input 
                 type="password" 
                 id="reg_password_confirm" 
@@ -2317,7 +2305,7 @@ $incStatusLabels = [
             <div class="mb-3">
               <label for="forgot_new_password" class="form-label">Mật khẩu mới</label>
               <div class="input-group">
-                <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
+                <span class="input-group-text d-none"></span>
                 <input
                   type="password"
                   id="forgot_new_password"
@@ -2336,7 +2324,7 @@ $incStatusLabels = [
             <div class="mb-4">
               <label for="forgot_new_password_confirm" class="form-label">Nhập lại mật khẩu mới</label>
               <div class="input-group">
-                <span class="input-group-text"><i class="fa-solid fa-shield-check"></i></span>
+                <span class="input-group-text d-none"></span>
                 <input
                   type="password"
                   id="forgot_new_password_confirm"
@@ -2397,7 +2385,7 @@ $incStatusLabels = [
             <div class="mb-3">
               <label for="forgot_username" class="form-label">Tên đăng nhập / Mã SV <span class="text-danger">*</span></label>
               <div class="input-group">
-                <span class="input-group-text"><i class="fa-regular fa-user"></i></span>
+                <span class="input-group-text d-none"></span>
                 <input 
                   type="text" 
                   id="forgot_username" 
@@ -2414,7 +2402,7 @@ $incStatusLabels = [
             <div class="mb-4">
               <label for="forgot_email" class="form-label">Địa chỉ Email đã đăng ký <span class="text-danger">*</span></label>
               <div class="input-group">
-                <span class="input-group-text"><i class="fa-regular fa-envelope"></i></span>
+                <span class="input-group-text d-none"></span>
                 <input 
                   type="email" 
                   id="forgot_email" 
@@ -2786,8 +2774,6 @@ $incStatusLabels = [
       });
     });
   </script>
-  <!-- AI Assistant Chatbot JS -->
-  <script src="../assets/js/ai_chat.js?v=3.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

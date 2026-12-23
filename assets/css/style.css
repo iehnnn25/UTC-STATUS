@@ -1966,3 +1966,72 @@ html[data-theme="dark"] .utc-json-link {
   color: #34d399 !important;
 }
 
+/* ══════════════════════════════════════════════════════════════
+   BRAND WORDMARK LOGO (UTH STATUS) & MINIMALIST NEUTRAL ICONS
+══════════════════════════════════════════════════════════════ */
+.uth-brand-wordmark-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.uth-logo-light,
+.uth-logo-dark {
+  height: 26px;
+  width: auto;
+  max-width: 170px;
+  display: block;
+  object-fit: contain;
+}
+
+.uth-logo-dark {
+  display: none;
+}
+
+[data-theme="dark"] .uth-logo-light {
+  display: none;
+}
+
+[data-theme="dark"] .uth-logo-dark {
+  display: block;
+}
+
+/* Bỏ các hộp icon màu mè trang trí — giữ giao diện sạch, tối giản */
+.uth-service-mini-icon,
+.uth-svc-icon-box,
+.uth-service-icon-box,
+.service-icon-card .service-big-icon,
+.stats-card-icon-box,
+.realtime-header-icon-box,
+.realtime-svc-icon-box,
+.kpi-icon-box {
+  display: none !important;
+}
+
+.uth-sidebar .uth-nav-item svg,
+.uth-bottom-nav .uth-bottom-nav-item svg,
+.uth-card h1 i,
+.uth-card h2 i,
+.uth-card h3 i,
+.uth-card h4 i,
+.uth-card h5 i,
+.uth-card h6 i,
+.modal-title i,
+.form-label i,
+.btn-outline-teal i,
+.btn-outline-secondary i,
+.btn-outline-primary i {
+  color: currentColor !important;
+}
+
+.uth-kpi-card i,
+.uth-service-card i {
+  color: var(--text-muted, #64748b) !important;
+}
+
+.uth-service-card .uth-status-pill i,
+.uth-status-pill i {
+  color: currentColor !important;
+}
+

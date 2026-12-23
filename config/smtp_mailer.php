@@ -322,12 +322,14 @@ function sendEmailViaHttpRelay(
     string $htmlBody,
     string $textBody,
     string $webhookUrl,
-    string $secret = ''
+    string $secret = '',
+    string $replyTo = ''
 ): array {
     $toEmail    = sanitizeMailHeaderValue($toEmail);
     $toName     = sanitizeMailHeaderValue($toName);
     $subject    = sanitizeMailHeaderValue($subject);
     $webhookUrl = trim($webhookUrl);
+    $replyTo    = sanitizeMailHeaderValue($replyTo);
 
     if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Địa chỉ email người nhận không hợp lệ.'];
@@ -336,14 +338,19 @@ function sendEmailViaHttpRelay(
         return ['ok' => false, 'error' => 'URL webhook relay phải dùng giao thức HTTPS hợp lệ.'];
     }
 
-    $payload = json_encode([
+    $bodyData = [
         'to_email' => $toEmail,
         'to_name'  => $toName,
         'subject'  => $subject,
         'html'     => $htmlBody,
         'text'     => $textBody,
         'secret'   => $secret,
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    ];
+    if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+        $bodyData['reply_to'] = $replyTo;
+    }
+
+    $payload = json_encode($bodyData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     if ($payload === false) {
         return ['ok' => false, 'error' => 'Không thể mã hóa dữ liệu email JSON.'];
@@ -564,6 +571,7 @@ function sendAppEmail(
     }
 
     $disableSmtp = (getenv('UTH_MAIL_DISABLE_SMTP') === '1');
+    $smtpConfig  = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
     $webhookUrl  = trim((string) (getenv('UTH_MAIL_WEBHOOK_URL') ?: ''));
     if (!$disableSmtp && $webhookUrl !== '') {
         $relayResult = sendEmailViaHttpRelay(
@@ -573,7 +581,8 @@ function sendAppEmail(
             $htmlBody,
             $textBody,
             $webhookUrl,
-            (string) (getenv('UTH_MAIL_WEBHOOK_SECRET') ?: '')
+            (string) (getenv('UTH_MAIL_WEBHOOK_SECRET') ?: ''),
+            (string) ($smtpConfig['from_email'] ?? '')
         );
         return [
             'ok'        => $relayResult['ok'],
@@ -582,7 +591,6 @@ function sendAppEmail(
         ];
     }
 
-    $smtpConfig = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
     if (!$disableSmtp && isSmtpConfigured($smtpConfig)) {
         $smtpResult = sendEmailViaSmtp($toEmail, $displayName, $subject, $htmlBody, $textBody, $smtpConfig);
         return [

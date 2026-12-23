@@ -1937,11 +1937,10 @@ $aiSettings = loadAiSettings();
     <aside class="admin-sidebar" id="adminSidebar" aria-label="Điều hướng Quản trị">
       <div class="admin-sidebar-brand">
         <a href="index.php" class="admin-brand-link text-decoration-none">
-          <span class="admin-brand-logo-tile" aria-hidden="true">
-            <img src="../assets/img/uth-mark.png" alt="Logo UTH" />
-          </span>
-          <div>
-            <div class="admin-brand-title">UTH <span>STATUS</span></div>
+          <div class="uth-brand-wordmark-wrap">
+            <img src="../assets/img/uth-status-logo.svg" alt="UTH STATUS" class="uth-logo-light" />
+            <img src="../assets/img/uth-status-logo-dark.svg" alt="UTH STATUS" class="uth-logo-dark" />
+            <span class="visually-hidden">UTH STATUS</span>
             <div class="admin-brand-sub">Quản trị hệ thống CNTT</div>
           </div>
         </a>
@@ -2446,18 +2445,18 @@ $aiSettings = loadAiSettings();
             <div class="col-md-3">
               <select id="incSeverityFilter" class="form-select form-select-sm" onchange="filterIncidentsTable()">
                 <option value="all">-- Tất cả mức độ --</option>
-                <option value="critical">🔴 Critical (Nghiêm trọng)</option>
-                <option value="major">🟠 Major (Lớn)</option>
-                <option value="minor">⚪ Minor (Nhỏ)</option>
+                <option value="critical">Critical (Nghiêm trọng)</option>
+                <option value="major">Major (Lớn)</option>
+                <option value="minor">Minor (Nhỏ)</option>
               </select>
             </div>
             <div class="col-md-2">
               <select id="incStatusFilter" class="form-select form-select-sm" onchange="filterIncidentsTable()">
                 <option value="all">-- Tất cả tiến trình --</option>
-                <option value="investigating">🔍 Investigating</option>
-                <option value="identified">🎯 Identified</option>
-                <option value="monitoring">👀 Monitoring</option>
-                <option value="resolved">✅ Resolved</option>
+                <option value="investigating">Investigating</option>
+                <option value="identified">Identified</option>
+                <option value="monitoring">Monitoring</option>
+                <option value="resolved">Resolved</option>
               </select>
             </div>
             <div class="col-md-2 d-flex align-items-center gap-2">
@@ -2583,10 +2582,10 @@ $aiSettings = loadAiSettings();
                       <div class="mb-3">
                         <label class="form-label small fw-600">Chuyển sang trạng thái</label>
                         <select name="status" class="form-select">
-                          <option value="investigating" <?= $inc['status']==='investigating'?'selected':''?>>🔍 Investigating (Đang điều tra)</option>
-                          <option value="identified" <?= $inc['status']==='identified'?'selected':''?>>🎯 Identified (Đã xác định nguyên nhân)</option>
-                          <option value="monitoring" <?= $inc['status']==='monitoring'?'selected':''?>>👀 Monitoring (Đang theo dõi)</option>
-                          <option value="resolved" <?= $inc['status']==='resolved'?'selected':''?>>✅ Resolved (Đã giải quyết - Tự động đưa dịch vụ về Operational)</option>
+                          <option value="investigating" <?= $inc['status']==='investigating'?'selected':''?>>Investigating (Đang điều tra)</option>
+                          <option value="identified" <?= $inc['status']==='identified'?'selected':''?>>Identified (Đã xác định nguyên nhân)</option>
+                          <option value="monitoring" <?= $inc['status']==='monitoring'?'selected':''?>>Monitoring (Đang theo dõi)</option>
+                          <option value="resolved" <?= $inc['status']==='resolved'?'selected':''?>>Resolved (Đã giải quyết - Tự động đưa dịch vụ về Operational)</option>
                         </select>
                       </div>
                       <div class="mb-3">
@@ -2636,9 +2635,9 @@ $aiSettings = loadAiSettings();
                       <div class="mb-3">
                         <label class="form-label small fw-600">Mức độ ảnh hưởng <span class="text-danger">*</span></label>
                         <select name="severity" class="form-select">
-                          <option value="minor" <?= $inc['severity']==='minor'?'selected':''?>>⚪ Minor (Nhỏ - Gián đoạn nhẹ)</option>
-                          <option value="major" <?= $inc['severity']==='major'?'selected':''?>>🟠 Major (Lớn - Gián đoạn một phần)</option>
-                          <option value="critical" <?= $inc['severity']==='critical'?'selected':''?>>🔴 Critical (Nghiêm trọng - Mất kết nối toàn hệ thống)</option>
+                          <option value="minor" <?= $inc['severity']==='minor'?'selected':''?>>Minor (Nhỏ - Gián đoạn nhẹ)</option>
+                          <option value="major" <?= $inc['severity']==='major'?'selected':''?>>Major (Lớn - Gián đoạn một phần)</option>
+                          <option value="critical" <?= $inc['severity']==='critical'?'selected':''?>>Critical (Nghiêm trọng - Mất kết nối toàn hệ thống)</option>
                         </select>
                       </div>
                       <div class="mb-3">
@@ -2772,10 +2771,10 @@ $aiSettings = loadAiSettings();
             <div class="col-md-4">
               <select id="maintStatusFilter" class="form-select form-select-sm" onchange="filterMaintenancesTable()">
                 <option value="all">-- Tất cả trạng thái --</option>
-                <option value="scheduled">📅 Đã lên lịch</option>
-                <option value="in_progress">⚙️ Đang bảo trì</option>
-                <option value="completed">✅ Hoàn thành</option>
-                <option value="cancelled">❌ Hủy bỏ</option>
+                <option value="scheduled">Đã lên lịch</option>
+                <option value="in_progress">Đang bảo trì</option>
+                <option value="completed">Hoàn thành</option>
+                <option value="cancelled">Hủy bỏ</option>
               </select>
             </div>
             <div class="col-md-2 d-flex align-items-center gap-2">
@@ -2814,10 +2813,10 @@ $aiSettings = loadAiSettings();
                         <input type="hidden" name="maintenance_id" value="<?= $m['id'] ?>" />
                         <input type="hidden" name="send_notifications" value="0" />
                         <select name="status" class="form-select form-select-sm" style="width:auto;font-size:0.82rem" onchange="this.form.submit()" aria-label="Đổi nhanh trạng thái bảo trì">
-                          <option value="scheduled" <?= $m['status']==='scheduled'?'selected':''?>>📅 Đã lên lịch</option>
-                          <option value="in_progress" <?= $m['status']==='in_progress'?'selected':''?>>⚙️ Đang bảo trì</option>
-                          <option value="completed" <?= $m['status']==='completed'?'selected':''?>>✅ Hoàn thành</option>
-                          <option value="cancelled" <?= $m['status']==='cancelled'?'selected':''?>>❌ Hủy bỏ</option>
+                          <option value="scheduled" <?= $m['status']==='scheduled'?'selected':''?>>Đã lên lịch</option>
+                          <option value="in_progress" <?= $m['status']==='in_progress'?'selected':''?>>Đang bảo trì</option>
+                          <option value="completed" <?= $m['status']==='completed'?'selected':''?>>Hoàn thành</option>
+                          <option value="cancelled" <?= $m['status']==='cancelled'?'selected':''?>>Hủy bỏ</option>
                         </select>
                       </form>
                     </td>
@@ -2898,10 +2897,10 @@ $aiSettings = loadAiSettings();
                         <div class="col-sm-4">
                           <label class="form-label small fw-600">Trạng thái</label>
                           <select name="status" class="form-select">
-                            <option value="scheduled" <?= $m['status']==='scheduled'?'selected':''?>>📅 Đã lên lịch</option>
-                            <option value="in_progress" <?= $m['status']==='in_progress'?'selected':''?>>⚙️ Đang bảo trì</option>
-                            <option value="completed" <?= $m['status']==='completed'?'selected':''?>>✅ Hoàn thành</option>
-                            <option value="cancelled" <?= $m['status']==='cancelled'?'selected':''?>>❌ Hủy bỏ</option>
+                            <option value="scheduled" <?= $m['status']==='scheduled'?'selected':''?>>Đã lên lịch</option>
+                            <option value="in_progress" <?= $m['status']==='in_progress'?'selected':''?>>Đang bảo trì</option>
+                            <option value="completed" <?= $m['status']==='completed'?'selected':''?>>Hoàn thành</option>
+                            <option value="cancelled" <?= $m['status']==='cancelled'?'selected':''?>>Hủy bỏ</option>
                           </select>
                         </div>
                       </div>
@@ -3084,9 +3083,6 @@ $aiSettings = loadAiSettings();
             <div class="sla-metric-card">
               <div class="d-flex justify-content-between align-items-start mb-2">
                 <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">Uptime SLA Hệ Thống</span>
-                <div class="kpi-icon-box" style="background:rgba(0,122,120,0.12); color:var(--teal-primary);">
-                  <i class="fa-solid fa-shield-halved"></i>
-                </div>
               </div>
               <div class="d-flex align-items-baseline gap-2 mb-1">
                 <span class="fs-2 fw-800" style="color:var(--teal-primary)"><?= number_format($systemAvgUptime, 2) ?>%</span>
@@ -3113,9 +3109,6 @@ $aiSettings = loadAiSettings();
             <div class="sla-metric-card">
               <div class="d-flex justify-content-between align-items-start mb-2">
                 <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">Tổng Gián Đoạn (90D)</span>
-                <div class="kpi-icon-box" style="background:rgba(245,158,11,0.12); color:#d97706;">
-                  <i class="fa-solid fa-clock-rotate-left"></i>
-                </div>
               </div>
               <div class="d-flex align-items-baseline gap-2 mb-1">
                 <span class="fs-2 fw-800 text-dark"><?= $totalSystemDowntimeHours ?><span class="fs-5 fw-600 text-muted"> giờ</span></span>
@@ -3132,9 +3125,6 @@ $aiSettings = loadAiSettings();
             <div class="sla-metric-card">
               <div class="d-flex justify-content-between align-items-start mb-2">
                 <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">MTTR (Khắc Phục TB)</span>
-                <div class="kpi-icon-box" style="background:rgba(2,132,199,0.12); color:#0284c7;">
-                  <i class="fa-solid fa-bolt-lightning"></i>
-                </div>
               </div>
               <div class="d-flex align-items-baseline gap-2 mb-1">
                 <span class="fs-2 fw-800 text-primary"><?= $mttrAvgMinutes ?><span class="fs-5 fw-600 text-muted"> phút</span></span>
@@ -3151,9 +3141,6 @@ $aiSettings = loadAiSettings();
             <div class="sla-metric-card">
               <div class="d-flex justify-content-between align-items-start mb-2">
                 <span class="text-muted small fw-700 text-uppercase" style="letter-spacing:0.04em">Sự Cố &amp; Bảo Trì</span>
-                <div class="kpi-icon-box" style="background:rgba(139,92,246,0.12); color:#7c3aed;">
-                  <i class="fa-solid fa-screwdriver-wrench"></i>
-                </div>
               </div>
               <div class="d-flex align-items-baseline gap-2 mb-1">
                 <span class="fs-2 fw-800 text-dark"><?= $totalIncidents90d ?></span>
@@ -3824,15 +3811,15 @@ $aiSettings = loadAiSettings();
                 <div class="col-md-2">
                   <select id="subTypeFilter" class="form-select form-select-sm" onchange="filterSubscribersTable()">
                     <option value="all">-- Tất cả kênh --</option>
-                    <option value="email">📧 Email</option>
-                    <option value="slack">💬 Slack</option>
+                    <option value="email">Email</option>
+                    <option value="slack">Slack</option>
                   </select>
                 </div>
                 <div class="col-md-2">
                   <select id="subStatusFilter" class="form-select form-select-sm" onchange="filterSubscribersTable()">
                     <option value="all">-- Tất cả trạng thái --</option>
-                    <option value="verified">✅ Đã xác thực</option>
-                    <option value="pending">⏳ Chờ xác thực</option>
+                    <option value="verified">Đã xác thực</option>
+                    <option value="pending">Chờ xác thực</option>
                   </select>
                 </div>
                 <div class="col-md-5 d-flex align-items-center justify-content-end flex-wrap gap-2">
@@ -3973,10 +3960,10 @@ $aiSettings = loadAiSettings();
                 <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-solid fa-filter me-1 text-primary"></i>Trạng thái xử lý:</label>
                 <select id="fifoStatusFilter" class="form-select form-select-sm" onchange="filterFifoTable()">
                   <option value="all">-- Tất cả trạng thái --</option>
-                  <option value="pending">🟡 Chờ xử lý</option>
-                  <option value="in_progress">🔵 Đang xử lý</option>
-                  <option value="resolved">🟢 Đã hoàn thành</option>
-                  <option value="rejected">⚪ Đã từ chối</option>
+                  <option value="pending">Chờ xử lý</option>
+                  <option value="in_progress">Đang xử lý</option>
+                  <option value="resolved">Đã hoàn thành</option>
+                  <option value="rejected">Đã từ chối</option>
                 </select>
               </div>
               <div class="col-md-4">
@@ -4188,9 +4175,6 @@ $aiSettings = loadAiSettings();
           <div class="col-md-4">
             <div class="card p-3 border-0 shadow-sm h-100" style="border-radius:14px;background:var(--card-bg, #fff)">
               <div class="d-flex align-items-center gap-3">
-                <div class="p-3 rounded-circle bg-success-subtle text-success fs-4">
-                  <i class="fa-solid fa-microchip"></i>
-                </div>
                 <div>
                   <div class="text-muted small fw-600">Động Cơ Xử Lý Hiện Tại</div>
                   <div class="fw-800 fs-6 text-dark mt-0.5">
@@ -4210,9 +4194,6 @@ $aiSettings = loadAiSettings();
           <div class="col-md-4">
             <div class="card p-3 border-0 shadow-sm h-100" style="border-radius:14px;background:var(--card-bg, #fff)">
               <div class="d-flex align-items-center gap-3">
-                <div class="p-3 rounded-circle bg-warning-subtle text-warning fs-4">
-                  <i class="fa-solid fa-brain"></i>
-                </div>
                 <div>
                   <div class="text-muted small fw-600">Model AI Cấu Hình</div>
                   <div class="fw-800 fs-6 text-dark mt-0.5">
@@ -4226,9 +4207,6 @@ $aiSettings = loadAiSettings();
           <div class="col-md-4">
             <div class="card p-3 border-0 shadow-sm h-100" style="border-radius:14px;background:var(--card-bg, #fff)">
               <div class="d-flex align-items-center gap-3">
-                <div class="p-3 rounded-circle bg-info-subtle text-info fs-4">
-                  <i class="fa-solid fa-gauge-high"></i>
-                </div>
                 <div>
                   <div class="text-muted small fw-600">Thời Gian Phản Hồi Trung Bình</div>
                   <div class="fw-800 fs-6 text-dark mt-0.5">
@@ -4327,8 +4305,8 @@ $aiSettings = loadAiSettings();
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Hướng dẫn sử dụng LMS Moodle?')">📚 LMS Moodle</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Cách kết nối wifi eduroam?')">📶 Wi-Fi Eduroam</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Cổng đăng ký tín chỉ có bị lỗi không?')">🎓 ĐK Tín chỉ</button>
-                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Hôm nay có dịch vụ nào gặp sự cố không?')">⚠️ Sự cố</button>
-                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Độ khả dụng SLA và Uptime 90 ngày của trường?')">📈 SLA Uptime</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Hôm nay có dịch vụ nào gặp sự cố không?')">Sự cố</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Độ khả dụng SLA và Uptime 90 ngày của trường?')">SLA Uptime</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11px" onclick="setAdminAiTest('Số điện thoại hotline hỗ trợ kỹ thuật UTH?')">📞 Hotline IT</button>
                 </div>
                 <div class="input-group">
@@ -4641,8 +4619,8 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                     <div class="col-md-6">
                       <label class="form-label small fw-600">Trạng thái lịch bảo trì</label>
                       <select name="maintenance_status" class="form-select">
-                        <option value="in_progress">⚙️ Đang bảo trì ngay</option>
-                        <option value="scheduled">📅 Đã lên lịch (sắp tới)</option>
+                        <option value="in_progress">Đang bảo trì ngay</option>
+                        <option value="scheduled">Đã lên lịch (sắp tới)</option>
                       </select>
                     </div>
                   </div>
@@ -4714,10 +4692,10 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                     <div class="col-md-6">
                       <label class="form-label small fw-600">Phân loại thông báo</label>
                       <select name="category" class="form-select">
-                        <option value="outage">🔴 Báo Sự cố dịch vụ (chờ Admin công bố)</option>
-                        <option value="maintenance">🛠️ Báo Kế hoạch bảo trì (chờ Admin lên lịch)</option>
-                        <option value="recovery">🟢 Báo Hoàn thành / Khôi phục bình thường</option>
-                        <option value="warning">🟠 Cảnh báo sớm</option>
+                        <option value="outage">Báo Sự cố dịch vụ (chờ Admin công bố)</option>
+                        <option value="maintenance">Báo Kế hoạch bảo trì (chờ Admin lên lịch)</option>
+                        <option value="recovery">Báo Hoàn thành / Khôi phục bình thường</option>
+                        <option value="warning">Cảnh báo sớm</option>
                         <option value="notice">ℹ️ Thông báo chung từ CNTT</option>
                       </select>
                     </div>
@@ -4834,11 +4812,11 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div class="mb-3">
               <label class="form-label small fw-600">Trạng thái ban đầu</label>
               <select name="status" class="form-select">
-                <option value="operational">🟢 Hoạt động tốt</option>
-                <option value="degraded">🟡 Hiệu năng giảm</option>
-                <option value="partial_outage">🟠 Gián đoạn một phần</option>
-                <option value="major_outage">🔴 Sự cố nghiêm trọng</option>
-                <option value="maintenance">🔵 Đang bảo trì</option>
+                <option value="operational">Hoạt động tốt</option>
+                <option value="degraded">Hiệu năng giảm</option>
+                <option value="partial_outage">Gián đoạn một phần</option>
+                <option value="major_outage">Sự cố nghiêm trọng</option>
+                <option value="maintenance">Đang bảo trì</option>
               </select>
             </div>
           </div>
@@ -4905,17 +4883,17 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               <div class="col-sm-6">
                 <label class="form-label small fw-600">Mức độ nghiêm trọng</label>
                 <select name="severity" class="form-select">
-                  <option value="minor">🟡 Minor (Nhẹ - Tự đặt thành Hiệu năng giảm)</option>
-                  <option value="major">🟠 Major (Nghiêm trọng - Tự đặt thành Gián đoạn 1 phần)</option>
-                  <option value="critical" selected>🔴 Critical (Khẩn cấp - Tự đặt thành Sự cố nghiêm trọng)</option>
+                  <option value="minor">Minor (Nhẹ - Tự đặt thành Hiệu năng giảm)</option>
+                  <option value="major">Major (Nghiêm trọng - Tự đặt thành Gián đoạn 1 phần)</option>
+                  <option value="critical" selected>Critical (Khẩn cấp - Tự đặt thành Sự cố nghiêm trọng)</option>
                 </select>
               </div>
               <div class="col-sm-6">
                 <label class="form-label small fw-600">Tiến trình ban đầu</label>
                 <select name="status" class="form-select">
-                  <option value="investigating" selected>🔍 Investigating (Đang điều tra)</option>
-                  <option value="identified">🎯 Identified (Đã xác định)</option>
-                  <option value="monitoring">👀 Monitoring (Đang theo dõi)</option>
+                  <option value="investigating" selected>Investigating (Đang điều tra)</option>
+                  <option value="identified">Identified (Đã xác định)</option>
+                  <option value="monitoring">Monitoring (Đang theo dõi)</option>
                 </select>
               </div>
             </div>
@@ -5272,10 +5250,10 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div class="mb-3">
               <label class="form-label small fw-600">Trạng thái xử lý <span class="text-danger">*</span></label>
               <select id="fifoModalStatus" name="status" class="form-select" required>
-                <option value="pending">🟡 Chờ xử lý (Pending in FIFO queue)</option>
-                <option value="in_progress">🔵 Đang xử lý (In Progress)</option>
-                <option value="resolved">🟢 Đã hoàn thành (Resolved)</option>
-                <option value="rejected">⚪ Từ chối / Không hợp lệ (Rejected)</option>
+                <option value="pending">Chờ xử lý (Pending in FIFO queue)</option>
+                <option value="in_progress">Đang xử lý (In Progress)</option>
+                <option value="resolved">Đã hoàn thành (Resolved)</option>
+                <option value="rejected">Từ chối / Không hợp lệ (Rejected)</option>
               </select>
             </div>
             <div class="mb-3">

@@ -1,6 +1,7 @@
 /**
  * Google Apps Script HTTPS Mail Relay cho UTH STATUS.
- * Deploy dạng Web App (Execute as: Me, Who has access: Anyone) và gắn URL vào UTH_MAIL_WEBHOOK_URL.
+ * Deploy bằng tài khoản Google/Email sinh viên gửi OTP (hiennm1311@ut.edu.vn)
+ * dạng Web App (Execute as: Me, Who has access: Anyone) và gắn URL vào UTH_MAIL_WEBHOOK_URL.
  */
 const RELAY_SECRET = 'REPLACE_WITH_STRONG_RANDOM_SECRET';
 
@@ -28,13 +29,18 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: 'Missing required email fields.' });
     }
 
-    MailApp.sendEmail({
+    const mailOpts = {
       to: toEmail,
       subject: subject,
       body: textBody || 'UTH STATUS OTP',
       htmlBody: htmlBody || undefined,
       name: 'UTH STATUS'
-    });
+    };
+    const replyTo = String(data.reply_to || '').trim();
+    if (replyTo) {
+      mailOpts.replyTo = replyTo;
+    }
+    MailApp.sendEmail(mailOpts);
 
     return jsonResponse({ ok: true });
   } catch (err) {

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 56" width="280" height="56" role="img" aria-label="UTH STATUS">
+  <title>UTH STATUS</title>
+  <rect x="0" y="10" width="4" height="36" rx="2" fill="#0F6E65"/>
+  <text x="16" y="40" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" letter-spacing="1.5" fill="#0F6E65">UTH</text>
+  <line x1="110" y1="13" x2="110" y2="43" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="126" y="39" font-family="'Segoe UI', Inter, system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" letter-spacing="2.2" fill="#0F172A">STATUS</text>
+</svg>

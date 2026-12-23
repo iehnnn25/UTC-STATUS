@@ -305,7 +305,7 @@ function renderMaintenanceLockPage(
     $endIso        = $endRaw !== '' && strtotime($endRaw) !== false ? date('c', strtotime($endRaw)) : '';
 
     $safeAdminUrl = htmlspecialchars($adminLoginUrl, ENT_QUOTES, 'UTF-8');
-    $logoUrl      = htmlspecialchars($assetPrefix . 'assets/img/uth-mark.png', ENT_QUOTES, 'UTF-8');
+    $logoUrl      = htmlspecialchars($assetPrefix . 'assets/img/uth-status-logo.svg', ENT_QUOTES, 'UTF-8');
     $faviconUrl   = htmlspecialchars($assetPrefix . 'favicon.ico', ENT_QUOTES, 'UTF-8');
 
     echo <<<HTML
@@ -479,9 +479,8 @@ function renderMaintenanceLockPage(
   <main class="maint-card">
     <div class="brand-row">
       <div class="brand-left">
-        <img src="{$logoUrl}" alt="UTH Logo" onerror="this.style.display='none'" />
-        <div>
-          <div class="brand-name">UTH STATUS</div>
+        <div style="display:flex;flex-direction:column;gap:2px;">
+          <img src="{$logoUrl}" alt="UTH STATUS" style="height:30px;width:auto;display:block;" onerror="this.style.display='none'" />
           <div class="brand-sub">Hệ thống Giám sát Dịch vụ CNTT</div>
         </div>
       </div>
