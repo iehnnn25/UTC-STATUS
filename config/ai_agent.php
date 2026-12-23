@@ -608,7 +608,7 @@ function executeAgentTool(
                     '[UTH STATUS] Xác nhận đăng ký tự động nhận thông báo',
                     "<p>Xin chào,</p><p>AI Agent vừa hỗ trợ đăng ký địa chỉ <strong>{$safeEp}</strong> nhận cảnh báo sự cố & bảo trì UTH STATUS.</p><p><a href=\"{$safeUrl}\">Nhấn vào đây để kích hoạt nhận thông báo</a></p>"
                 );
-                $emailSent = !empty($mailRes['ok']) && in_array($mailRes['transport'], ['smtp', 'http_relay'], true);
+                $emailSent = !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'smtp', 'http_relay'], true);
             }
 
             return [

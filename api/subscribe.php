@@ -144,9 +144,9 @@ try {
             jsonOut(200, [
                 'success' => true,
                 'verified' => false,
-                'email_sent' => $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['http_relay', 'smtp'], true),
+                'email_sent' => $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'http_relay', 'smtp'], true),
                 'transport' => (string) ($mailRes['transport'] ?? 'none'),
-                'message' => ($type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['http_relay', 'smtp'], true))
+                'message' => ($type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'http_relay', 'smtp'], true))
                     ? "Đã gửi email xác nhận tới {$endpoint}. Vui lòng kiểm tra hộp thư (hoặc bấm nút kích hoạt bên dưới)."
                     : 'Đăng ký nhận thông báo thành công! Vui lòng truy cập liên kết kích hoạt bên dưới để hoàn tất xác minh email.',
                 'verification_url' => $verifyUrl,
@@ -187,7 +187,7 @@ try {
             ':ip' => $ip
         ]);
 
-        $emailDispatched = $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['http_relay', 'smtp'], true);
+        $emailDispatched = $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'http_relay', 'smtp'], true);
         jsonOut(200, [
             'success' => true,
             'verified' => false,

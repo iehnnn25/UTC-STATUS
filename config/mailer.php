@@ -120,7 +120,7 @@ function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?s
 HTML;
 
     $sendRes = sendAppEmail($recipientEmail, 'Thành viên UTH', $subject, $htmlBody);
-    $mailSent = !empty($sendRes['ok']) && in_array($sendRes['transport'], ['http_relay', 'smtp'], true);
+    $mailSent = !empty($sendRes['ok']) && in_array($sendRes['transport'], ['resend', 'http_relay', 'smtp'], true);
 
     // Luôn ghi log chi tiết nội dung email đã phát đi vào storage/mail_notifications.log
     $logDir = dirname(__DIR__) . '/storage';

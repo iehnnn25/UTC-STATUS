@@ -319,7 +319,7 @@ try {
 
         $masked = maskEmailAddress($normalizedEmail);
         $transport = (string) ($mailRes['transport'] ?? 'log');
-        $msg = in_array($transport, ['smtp', 'http_relay'], true)
+        $msg = in_array($transport, ['resend', 'smtp', 'http_relay'], true)
             ? "Mã OTP 6 số đã được gửi tới {$masked}. Vui lòng kiểm tra hộp thư (kể cả Spam) trong vòng 5 phút."
             : "Đã tạo mã OTP 6 số cho {$masked} (chế độ log cục bộ do chưa cấu hình SMTP).";
 
@@ -447,7 +447,7 @@ try {
 
         $masked = maskEmailAddress($userEmail);
         $transport = (string) ($mailRes['transport'] ?? 'log');
-        $msg = in_array($transport, ['smtp', 'http_relay'], true)
+        $msg = in_array($transport, ['resend', 'smtp', 'http_relay'], true)
             ? "Mã OTP đặt lại mật khẩu đã được gửi tới {$masked}. Vui lòng kiểm tra hộp thư trong vòng 5 phút."
             : "Đã tạo mã OTP đặt lại mật khẩu cho {$masked} (chế độ log cục bộ).";
 

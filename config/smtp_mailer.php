@@ -21,14 +21,15 @@ declare(strict_types=1);
 function loadSmtpMailConfig(?array $override = null): array
 {
     $config = [
-        'host'       => 'smtp.gmail.com',
-        'port'       => 587,
-        'encryption' => 'tls',
-        'username'   => '',
-        'password'   => '',
-        'from_email' => '',
-        'from_name'  => 'UTH STATUS',
-        'timeout'    => 15,
+        'host'           => 'smtp.gmail.com',
+        'port'           => 587,
+        'encryption'     => 'tls',
+        'username'       => '',
+        'password'       => '',
+        'from_email'     => '',
+        'from_name'      => 'UTH STATUS',
+        'timeout'        => 15,
+        'resend_api_key' => '',
     ];
 
     $localFile = __DIR__ . '/mail_config.local.php';
@@ -48,6 +49,8 @@ function loadSmtpMailConfig(?array $override = null): array
         'UTH_SMTP_FROM_EMAIL' => 'from_email',
         'UTH_SMTP_FROM_NAME'  => 'from_name',
         'UTH_SMTP_TIMEOUT'    => 'timeout',
+        'UTH_RESEND_API_KEY'  => 'resend_api_key',
+        'RESEND_API_KEY'      => 'resend_api_key',
     ];
 
     foreach ($envMap as $envKey => $cfgKey) {
@@ -72,6 +75,7 @@ function loadSmtpMailConfig(?array $override = null): array
     }
     $config['from_name'] = trim((string) ($config['from_name'] ?? 'UTH STATUS')) ?: 'UTH STATUS';
     $config['timeout']   = max(5, (int) ($config['timeout'] ?? 15));
+    $config['resend_api_key'] = trim((string) ($config['resend_api_key'] ?? ''));
 
     return $config;
 }
@@ -542,7 +546,122 @@ function detectAppBaseUrl(?string $override = null): string
 }
 
 /**
- * Gửi email chung của hệ thống UTH STATUS qua HTTPS Relay -> Gmail SMTP -> Log cục bộ.
+ * Kiểm tra phản hồi JSON trả về từ Resend HTTPS API (`POST https://api.resend.com/emails`).
+ *
+ * @return array{ok:bool, id?:string, error:?string}
+ */
+function parseResendResponseBody(int $httpCode, string $body): array {
+    $trimmed = trim($body);
+    $decoded = $trimmed !== '' ? json_decode($trimmed, true) : null;
+    if ($httpCode >= 200 && $httpCode < 300 && is_array($decoded) && !empty($decoded['id'])) {
+        return ['ok' => true, 'id' => (string) $decoded['id'], 'error' => null];
+    }
+    if (is_array($decoded)) {
+        $msg = (string) ($decoded['message'] ?? $decoded['error'] ?? '');
+        if ($msg !== '') {
+            return ['ok' => false, 'error' => $msg];
+        }
+    }
+    return ['ok' => false, 'error' => "Resend API lỗi mã HTTP {$httpCode}"];
+}
+
+/**
+ * Gửi email trực tiếp qua Resend HTTPS API (hỗ trợ tên miền riêng như `@uthstatus.id.vn`, không bị chặn cổng SMTP).
+ *
+ * @return array{ok:bool, id?:string, error:?string}
+ */
+function sendEmailViaResendApi(
+    string $toEmail,
+    string $toName,
+    string $subject,
+    string $htmlBody,
+    string $textBody,
+    string $apiKey,
+    string $fromEmail,
+    string $fromName = 'UTH STATUS',
+    string $replyTo = ''
+): array {
+    $toEmail   = sanitizeMailHeaderValue($toEmail);
+    $toName    = sanitizeMailHeaderValue($toName);
+    $subject   = sanitizeMailHeaderValue($subject);
+    $apiKey    = trim($apiKey);
+    $fromEmail = sanitizeMailHeaderValue($fromEmail);
+    $fromName  = sanitizeMailHeaderValue($fromName) ?: 'UTH STATUS';
+    $replyTo   = sanitizeMailHeaderValue($replyTo);
+
+    if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Địa chỉ email người nhận không hợp lệ.'];
+    }
+    if ($apiKey === '') {
+        return ['ok' => false, 'error' => 'Chưa cấu hình Resend API Key.'];
+    }
+    if (!filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
+        $fromEmail = 'thongbao@uthstatus.id.vn';
+    }
+
+    $bodyData = [
+        'from'    => "{$fromName} <{$fromEmail}>",
+        'to'      => [$toEmail],
+        'subject' => $subject,
+        'html'    => $htmlBody,
+        'text'    => $textBody,
+    ];
+    if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+        $bodyData['reply_to'] = $replyTo;
+    }
+
+    $payload = json_encode($bodyData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($payload === false) {
+        return ['ok' => false, 'error' => 'Không thể mã hóa dữ liệu email JSON.'];
+    }
+
+    $apiUrl = 'https://api.resend.com/emails';
+    if (function_exists('curl_init')) {
+        $ch = curl_init($apiUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $apiKey,
+                'Content-Type: application/json; charset=UTF-8',
+            ],
+        ]);
+        $respBody = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr  = curl_error($ch);
+        curl_close($ch);
+
+        if ($respBody === false) {
+            return ['ok' => false, 'error' => $curlErr !== '' ? $curlErr : 'Không thể kết nối Resend API.'];
+        }
+        return parseResendResponseBody($httpCode, (string) $respBody);
+    }
+
+    $ctx = stream_context_create([
+        'http' => [
+            'method'        => 'POST',
+            'header'        => "Authorization: Bearer {$apiKey}\r\nContent-Type: application/json; charset=UTF-8\r\n",
+            'content'       => $payload,
+            'timeout'       => 15,
+            'ignore_errors' => true,
+        ],
+    ]);
+    $raw = @file_get_contents($apiUrl, false, $ctx);
+    if ($raw === false) {
+        return ['ok' => false, 'error' => 'Không thể gửi yêu cầu tới Resend API.'];
+    }
+    $httpCode = 0;
+    if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $m)) {
+        $httpCode = (int) $m[1];
+    }
+    return parseResendResponseBody($httpCode, (string) $raw);
+}
+
+/**
+ * Gửi email chung của hệ thống UTH STATUS qua Resend API -> HTTPS Relay -> SMTP -> Log cục bộ.
  *
  * @param array<string, mixed> $options Hỗ trợ: 'dry_run', 'smtp_config', 'log_path', 'log_line'
  * @return array{ok:bool, transport:string, error:?string}
@@ -570,8 +689,31 @@ function sendAppEmail(
         return ['ok' => true, 'transport' => 'dry_run', 'error' => null];
     }
 
-    $disableSmtp = (getenv('UTH_MAIL_DISABLE_SMTP') === '1');
-    $smtpConfig  = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
+    $disableSmtp  = (getenv('UTH_MAIL_DISABLE_SMTP') === '1');
+    $smtpConfig   = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
+    $resendApiKey = trim((string) ($smtpConfig['resend_api_key'] ?? ''));
+    if (!$disableSmtp && $resendApiKey !== '') {
+        $resendFrom = trim((string) ($smtpConfig['from_email'] ?? ''));
+        if (!filter_var($resendFrom, FILTER_VALIDATE_EMAIL)) {
+            $resendFrom = 'thongbao@uthstatus.id.vn';
+        }
+        $resendResult = sendEmailViaResendApi(
+            $toEmail,
+            $displayName,
+            $subject,
+            $htmlBody,
+            $textBody,
+            $resendApiKey,
+            $resendFrom,
+            (string) ($smtpConfig['from_name'] ?? 'UTH STATUS')
+        );
+        return [
+            'ok'        => $resendResult['ok'],
+            'transport' => 'resend',
+            'error'     => $resendResult['error'],
+        ];
+    }
+
     $webhookUrl  = trim((string) (getenv('UTH_MAIL_WEBHOOK_URL') ?: ''));
     if (!$disableSmtp && $webhookUrl !== '') {
         $relayResult = sendEmailViaHttpRelay(

@@ -199,4 +199,19 @@ class AuthOtpTest extends TestCase {
         $this->assertFalse($htmlRes['ok']);
         $this->assertStringContainsString('HTML', (string) $htmlRes['error']);
     }
+
+    public function testParseResendResponseBodyHandlesSuccessAndErrors(): void {
+        $okRes = parseResendResponseBody(200, '{"id":"re_123456789"}');
+        $this->assertTrue($okRes['ok']);
+        $this->assertSame('re_123456789', $okRes['id'] ?? null);
+        $this->assertNull($okRes['error']);
+
+        $errRes = parseResendResponseBody(403, '{"statusCode":403,"message":"Domain uthstatus.id.vn is not verified"}');
+        $this->assertFalse($errRes['ok']);
+        $this->assertStringContainsString('not verified', (string) $errRes['error']);
+
+        $badRes = parseResendResponseBody(502, 'Bad Gateway');
+        $this->assertFalse($badRes['ok']);
+        $this->assertStringContainsString('502', (string) $badRes['error']);
+    }
 }

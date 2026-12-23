@@ -126,7 +126,7 @@ function completeAuthenticatedSessionLogin(
  * Tạo thông báo thân thiện khi đã phát hành OTP xác thực cho Sinh viên.
  */
 function buildOtpSentFlashMessage(string $transport, string $maskedEmail, string $actionLabel): string {
-    if (in_array($transport, ['smtp', 'http_relay'], true)) {
+    if (in_array($transport, ['resend', 'smtp', 'http_relay'], true)) {
         return "Mã OTP gồm 6 chữ số để {$actionLabel} đã được gửi tới email {$maskedEmail}. Vui lòng kiểm tra hộp thư (kể cả Spam) và nhập mã trong vòng 5 phút.";
     }
     return "Hệ thống đã tạo mã OTP gồm 6 chữ số để {$actionLabel} cho email {$maskedEmail} (chế độ log cục bộ tại storage/otp_mail.log do chưa cấu hình SMTP Gmail).";

@@ -196,7 +196,7 @@ HTML;
     $sendRes = sendAppEmail($recipientEmail, 'Người đăng ký UTH STATUS', $subject, $htmlBody, '', [
         'dry_run' => $dryRun,
     ]);
-    $mailSent  = !$dryRun && !empty($sendRes['ok']) && in_array($sendRes['transport'], ['http_relay', 'smtp'], true);
+    $mailSent  = !$dryRun && !empty($sendRes['ok']) && in_array($sendRes['transport'], ['resend', 'http_relay', 'smtp'], true);
     $statusTag = $dryRun ? 'DRY_RUN' : ($mailSent ? strtoupper((string) $sendRes['transport']) : 'LOGGED_LOCAL_SIMULATION');
 
     $logged = appendNotificationLog(
