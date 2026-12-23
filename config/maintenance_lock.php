@@ -305,7 +305,7 @@ function renderMaintenanceLockPage(
     $endIso        = $endRaw !== '' && strtotime($endRaw) !== false ? date('c', strtotime($endRaw)) : '';
 
     $safeAdminUrl = htmlspecialchars($adminLoginUrl, ENT_QUOTES, 'UTF-8');
-    $logoUrl      = htmlspecialchars($assetPrefix . 'assets/img/uth-status-logo.svg', ENT_QUOTES, 'UTF-8');
+    $logoUrl      = htmlspecialchars($assetPrefix . 'assets/img/uth-status-logo.svg?v=2', ENT_QUOTES, 'UTF-8');
     $faviconUrl   = htmlspecialchars($assetPrefix . 'favicon.ico', ENT_QUOTES, 'UTF-8');
 
     echo <<<HTML

@@ -1920,11 +1920,11 @@ $aiSettings = loadAiSettings();
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Custom Admin Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/style.css?v=4.1" />
+  <link rel="stylesheet" href="../assets/css/style.css?v=4.2" />
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="../assets/css/ai_chat.css?v=3.0" />
   <!-- Admin Dashboard Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/admin.css?v=3.3" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=3.4" />
 </head>
 <body class="admin-dashboard">
 
@@ -1938,8 +1938,8 @@ $aiSettings = loadAiSettings();
       <div class="admin-sidebar-brand">
         <a href="index.php" class="admin-brand-link text-decoration-none">
           <div class="uth-brand-wordmark-wrap">
-            <img src="../assets/img/uth-status-logo.svg" alt="UTH STATUS" class="uth-logo-light" />
-            <img src="../assets/img/uth-status-logo-dark.svg" alt="UTH STATUS" class="uth-logo-dark" />
+            <img src="../assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" class="uth-logo-light" />
+            <img src="../assets/img/uth-status-logo-dark.svg?v=2" alt="UTH STATUS" class="uth-logo-dark" />
             <span class="visually-hidden">UTH STATUS</span>
             <div class="admin-brand-sub">Quản trị hệ thống CNTT</div>
           </div>

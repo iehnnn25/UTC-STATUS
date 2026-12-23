@@ -146,7 +146,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Font Awesome 6 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <!-- Base & Modal Stylesheet -->
-  <link rel="stylesheet" href="assets/css/style.css?v=4.1" />
+  <link rel="stylesheet" href="assets/css/style.css?v=4.2" />
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="assets/css/ai_chat.css?v=3.0" />
   <!-- Modern Dashboard Stylesheet -->
@@ -269,8 +269,8 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
       <div class="uth-sidebar-header">
         <a href="index.php" class="uth-sidebar-brand">
           <div class="uth-brand-wordmark-wrap">
-            <img src="assets/img/uth-status-logo.svg" alt="UTH STATUS" class="uth-logo-light" />
-            <img src="assets/img/uth-status-logo-dark.svg" alt="UTH STATUS" class="uth-logo-dark" />
+            <img src="assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" class="uth-logo-light" />
+            <img src="assets/img/uth-status-logo-dark.svg?v=2" alt="UTH STATUS" class="uth-logo-dark" />
             <span class="visually-hidden">UTH STATUS</span>
             <div class="uth-sidebar-brand-sub">Đại học GTVT (UTH)</div>
           </div>

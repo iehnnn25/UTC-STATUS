@@ -1041,7 +1041,7 @@ try {
   <!-- CSS Frameworks & Typography -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="../assets/css/style.css?v=2.3" />
+  <link rel="stylesheet" href="../assets/css/style.css?v=4.2" />
   
   <style>
     :root {
@@ -1340,6 +1340,7 @@ try {
     .brand-badge img {
       height: 36px;
       width: auto;
+      max-width: 100%;
       display: block;
       object-fit: contain;
     }
@@ -1888,7 +1889,7 @@ $incStatusLabels = [
       <!-- Brand Header -->
       <div class="text-center auth-brand-header">
         <div class="brand-badge">
-          <img src="../assets/img/uth-status-logo.svg" alt="UTH STATUS" />
+          <img src="../assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" />
         </div>
         <h1 class="visually-hidden">UTH STATUS</h1>
         <p class="auth-subtitle mb-0">Hệ Thống Theo Dõi Trạng Thái &amp; Lịch Dịch Vụ</p>

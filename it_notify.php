@@ -227,7 +227,7 @@ if ($isAuthorizedDept) {
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
       <div class="d-flex align-items-center gap-2">
         <a href="it_notify.php" class="text-decoration-none d-inline-flex flex-column">
-          <img src="assets/img/uth-status-logo.svg" alt="UTH STATUS" style="height:30px;width:auto;display:block;" />
+          <img src="assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" style="height:28px;width:auto;max-width:210px;display:block;object-fit:contain;" />
           <span class="small text-muted" style="font-size:0.75rem;">Cổng Báo Tin Phòng Ban IT</span>
         </a>
       </div>

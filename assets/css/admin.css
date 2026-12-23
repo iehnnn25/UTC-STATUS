@@ -795,8 +795,9 @@ body.admin-dashboard #fifoTable tr.table-warning > td {
 .admin-sidebar-brand .uth-logo-dark {
   height: 24px;
   width: auto;
-  max-width: 164px;
+  max-width: 190px;
   display: block;
+  object-fit: contain;
 }
 
 .admin-sidebar-brand .uth-logo-dark {
