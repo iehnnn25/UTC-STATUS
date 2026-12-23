@@ -13,6 +13,25 @@
 'use strict';
 
 const API_BASE = 'api';
+
+function formatIncidentStatusVi(st) {
+  switch (String(st || '').toLowerCase()) {
+    case 'investigating': return 'Đang điều tra';
+    case 'identified':    return 'Đã xác định';
+    case 'monitoring':    return 'Đang theo dõi';
+    case 'resolved':      return 'Đã giải quyết';
+    default:              return 'Đang xử lý';
+  }
+}
+
+function formatIncidentSeverityVi(sev) {
+  switch (String(sev || '').toLowerCase()) {
+    case 'critical': return 'Nghiêm trọng';
+    case 'major':    return 'Lớn';
+    case 'minor':    return 'Nhẹ';
+    default:         return 'Nhẹ';
+  }
+}
 const POLL_INTERVAL = 30000; // 30s
 let pollTimer = null;
 let countdownTimer = null;
@@ -1124,7 +1143,7 @@ function renderUptimeIncidentTimeline(severityKey) {
 
     // Dòng thời gian chi tiết các bước cập nhật
     const updatesHtml = (inc.updates && inc.updates.length > 0) ? inc.updates.map((u, idx) => {
-      const stBadge = statusProgressBadge[u.status] || `<span class="badge bg-secondary-subtle text-dark text-capitalize">${u.status}</span>`;
+      const stBadge = statusProgressBadge[u.status] || `<span class="badge bg-secondary-subtle text-dark">${formatIncidentStatusVi(u.status)}</span>`;
       return `
         <div class="ps-3 border-start border-2 border-teal py-1 mb-2 position-relative">
           <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 small">
@@ -1680,7 +1699,7 @@ async function openServiceDetailModal(serviceId) {
           <div class="incident-item-card p-3 rounded-3 border bg-white shadow-2xs mb-2">
             <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap mb-2">
               <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge ${sevClass} small text-uppercase px-2">${inc.severity}</span>
+                <span class="badge ${sevClass} small px-2">${formatIncidentSeverityVi(inc.severity)}</span>
                 <strong class="text-dark fs-6">${escHtml(inc.title)}</strong>
               </div>
               <span class="badge ${isResolved ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle'} px-2 py-1 small">
@@ -1789,13 +1808,13 @@ async function openIncidentsModal() {
     listEl.innerHTML = incidents.map(inc => {
       const isResolved = inc.status === 'resolved';
       const statusBadge = isResolved ? 'badge-operational' : 'badge-major_outage';
-      const statusLabel = isResolved ? 'Đã giải quyết' : (inc.status === 'investigating' ? 'Đang điều tra' : 'Đang xử lý');
+      const statusLabel = formatIncidentStatusVi(inc.status);
 
       const updatesHtml = (inc.updates || []).map(u => `
         <div class="timeline-item">
           <span class="timeline-dot ${u.status === 'resolved' ? 'resolved' : 'active'}"></span>
           <div class="d-flex justify-content-between small text-muted">
-            <span class="fw-700 text-uppercase text-secondary">${u.status}</span>
+            <span class="fw-700 text-secondary">${formatIncidentStatusVi(u.status)}</span>
             <span>${u.created_at}</span>
           </div>
           <div class="mt-1 text-dark small">${escHtml(u.message)}</div>

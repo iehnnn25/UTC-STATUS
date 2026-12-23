@@ -2499,11 +2499,24 @@ $aiSettings = loadAiSettings();
                           'major'    => 'badge bg-warning text-dark',
                           default    => 'badge bg-secondary',
                         };
+                        $sevLabel = match($inc['severity']) {
+                          'critical' => 'Nghiêm trọng',
+                          'major'    => 'Lớn',
+                          'minor'    => 'Nhẹ',
+                          default    => 'Nhẹ',
+                        };
+                        $incStLabel = match($inc['status']) {
+                          'investigating' => 'Đang điều tra',
+                          'identified'    => 'Đã xác định',
+                          'monitoring'    => 'Đang theo dõi',
+                          'resolved'      => 'Đã giải quyết',
+                          default         => 'Đang xử lý',
+                        };
                       ?>
-                      <span class="<?= $sevBadge ?>"><?= strtoupper($inc['severity']) ?></span>
+                      <span class="<?= $sevBadge ?>"><?= $sevLabel ?></span>
                     </td>
                     <td>
-                      <span class="badge bg-<?= $inc['status']==='resolved'?'success':'warning text-dark'?>"><?= $inc['status'] ?></span>
+                      <span class="badge bg-<?= $inc['status']==='resolved'?'success':'warning text-dark'?>"><?= $incStLabel ?></span>
                     </td>
                     <td><?= date('d/m/Y H:i', strtotime($inc['started_at'])) ?></td>
                     <td class="text-end text-nowrap">
@@ -2570,8 +2583,17 @@ $aiSettings = loadAiSettings();
                             <div class="timeline-item pb-2">
                               <span class="timeline-dot <?= $u['status'] === 'resolved' ? 'resolved' : 'active' ?>"></span>
                               <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 small">
-                                <span class="badge bg-secondary-subtle text-secondary text-uppercase"><?= htmlspecialchars($u['status']) ?></span>
-                                <span class="text-muted"><?= date('d/m/Y H:i', strtotime($u['created_at'])) ?> &bull; <?= htmlspecialchars($u['author'] ?? 'System') ?></span>
+                                <?php
+                                  $uStLabel = match($u['status'] ?? '') {
+                                    'investigating' => 'Đang điều tra',
+                                    'identified'    => 'Đã xác định',
+                                    'monitoring'    => 'Đang theo dõi',
+                                    'resolved'      => 'Đã giải quyết',
+                                    default         => 'Cập nhật',
+                                  };
+                                ?>
+                                <span class="badge bg-secondary-subtle text-secondary"><?= htmlspecialchars($uStLabel) ?></span>
+                                <span class="text-muted"><?= date('d/m/Y H:i', strtotime($u['created_at'])) ?> &bull; <?= htmlspecialchars($u['author'] ?? 'Hệ thống') ?></span>
                               </div>
                               <div class="small text-dark mt-1"><?= nl2br(htmlspecialchars($u['message'])) ?></div>
                             </div>
@@ -4252,14 +4274,17 @@ $aiSettings = loadAiSettings();
                 <div class="mb-3">
                   <label class="form-label small fw-600">Chọn Mô Hình AI (Model Architecture)</label>
                   <select name="gemini_model" class="form-select">
-                    <option value="gemini-1.5-flash" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-1.5-flash' ? 'selected' : '' ?>>
-                      gemini-1.5-flash (Khuyên dùng – Phản hồi cực nhanh, miễn phí)
+                    <option value="gemini-2.5-pro" <?= ($aiSettings['gemini_model'] ?? 'gemini-2.5-pro') === 'gemini-2.5-pro' ? 'selected' : '' ?>>
+                      Gemini 2.5 Pro – Cao cấp nhất, suy luận sâu &amp; chính xác nhất
                     </option>
-                    <option value="gemini-2.0-flash-exp" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-2.0-flash-exp' ? 'selected' : '' ?>>
-                      gemini-2.0-flash-exp (Thế hệ mới – Tốc độ &amp; độ thông minh vượt trội)
+                    <option value="gemini-2.5-flash" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-2.5-flash' ? 'selected' : '' ?>>
+                      Gemini 2.5 Flash – Thế hệ mới, thông minh &amp; tốc độ cao
+                    </option>
+                    <option value="gemini-2.0-flash" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-2.0-flash' ? 'selected' : '' ?>>
+                      Gemini 2.0 Flash – Ổn định, phản hồi nhanh
                     </option>
                     <option value="gemini-1.5-pro" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-1.5-pro' ? 'selected' : '' ?>>
-                      gemini-1.5-pro (Mô hình suy luận sâu – Thích hợp tác vụ phức tạp)
+                      Gemini 1.5 Pro – Dự phòng
                     </option>
                   </select>
                 </div>
@@ -4352,7 +4377,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             </div>
           </div>
 
-          <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
+          <div class="p-3 rounded-3 border bg-body-tertiary mb-3 d-none" id="itWebhookConfigBox" aria-hidden="true">
             <div class="row g-3 align-items-center">
               <div class="col-lg-7">
                 <div class="small fw-700 mb-1"><i class="fa-solid fa-plug-circle-check text-success me-1"></i>Endpoint Webhook Inbound (HTTP POST JSON)</div>
@@ -5793,15 +5818,17 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
         .filter(r => r.style.display !== 'none')
         .map(r => parseInt(r.getAttribute('data-incident-id') || '0', 10))
     );
+    const sevViMap = { critical: 'Nghiêm trọng', major: 'Lớn', minor: 'Nhẹ' };
+    const stViMap = { investigating: 'Đang điều tra', identified: 'Đã xác định', monitoring: 'Đang theo dõi', resolved: 'Đã giải quyết' };
     const rowsToExport = incidentsData
       .filter(item => visibleIds.has(parseInt(item.id || '0', 10)))
       .map(item => [
         item.id || '',
         item.title || '',
         item.affected_services || 'N/A',
-        (item.severity || '').toUpperCase(),
-        item.status || '',
-        item.creator_name || 'Admin',
+        sevViMap[item.severity] || (item.severity || ''),
+        stViMap[item.status] || (item.status || ''),
+        item.creator_name || 'Quản trị viên',
         item.started_at || '',
         item.resolved_at || ''
       ]);

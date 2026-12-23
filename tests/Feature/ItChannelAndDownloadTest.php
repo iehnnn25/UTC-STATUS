@@ -412,4 +412,81 @@ class ItChannelAndDownloadTest extends TestCase
                 ->execute([':sid' => $serviceId]);
         }
     }
+
+    public function testItDepartmentCanDirectlyResolveAdminApprovedIncident(): void
+    {
+        require_once __DIR__ . '/../../config/it_channel.php';
+        require_once __DIR__ . '/../../config/service_status.php';
+
+        $svcRow = $this->pdo->query(
+            "SELECT s.id FROM services s
+             WHERE s.status = 'operational'
+               AND NOT EXISTS (
+                 SELECT 1 FROM incident_services isv
+                 INNER JOIN incidents i ON i.id = isv.incident_id
+                 WHERE isv.service_id = s.id AND i.status != 'resolved'
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM maintenance_services msv
+                 INNER JOIN maintenances m ON m.id = msv.maintenance_id
+                 WHERE msv.service_id = s.id AND m.status = 'in_progress'
+               )
+             ORDER BY s.id ASC LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertTrue(is_array($svcRow) && (int) ($svcRow['id'] ?? 0) > 0);
+        $serviceId = (int) $svcRow['id'];
+
+        $incId = 0;
+        try {
+            $this->pdo->prepare(
+                "INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
+                 VALUES ('QA Approved Incident for IT', 'major', 'investigating', NOW(), 1, NOW(), NOW())"
+            )->execute();
+            $incId = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:iid, :sid)')
+                ->execute([':iid' => $incId, ':sid' => $serviceId]);
+            $this->pdo->prepare("UPDATE services SET status = 'partial_outage', updated_at = NOW() WHERE id = :sid")
+                ->execute([':sid' => $serviceId]);
+
+            $list = fetchPublishedIncidentsForItDepartment($this->pdo, 50);
+            $matched = array_values(array_filter($list, fn($r) => (int) ($r['id'] ?? 0) === $incId));
+            $this->assertSame(1, count($matched));
+
+            $res = updatePublishedIncidentFromItDepartment(
+                $this->pdo,
+                $incId,
+                'resolved',
+                'Đã xử lý xong từ danh sách sự cố đã duyệt.',
+                1,
+                'Phòng ban IT QA'
+            );
+            $this->assertTrue(!empty($res['ok']));
+            $this->assertSame('resolved', $res['incident_status'] ?? '');
+
+            $incSt = $this->pdo->query("SELECT status FROM incidents WHERE id = {$incId}")->fetchColumn();
+            $svcSt = $this->pdo->query("SELECT status FROM services WHERE id = {$serviceId}")->fetchColumn();
+            $this->assertSame('resolved', $incSt);
+            $this->assertSame('operational', $svcSt);
+
+            $itHtml = $this->callEndpoint('it_notify.php', [], [], [
+                'admin_id'       => 1,
+                'admin_name'     => 'Phòng ban IT',
+                'admin_username' => 'phongit',
+                'admin_role'     => 'it_staff',
+            ], 'GET')['stdout'];
+            $this->assertStringContainsString('Sự Cố Đã Được Admin Duyệt', $itHtml);
+            $this->assertStringContainsString('modalItResolveIncident', $itHtml);
+        } finally {
+            if ($incId > 0) {
+                $this->pdo->prepare('DELETE FROM incident_updates WHERE incident_id = :id')->execute([':id' => $incId]);
+                $this->pdo->prepare('DELETE FROM incident_services WHERE incident_id = :id')->execute([':id' => $incId]);
+                $this->pdo->prepare('DELETE FROM incidents WHERE id = :id')->execute([':id' => $incId]);
+                $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "incident" AND target_id = :id')->execute([':id' => $incId]);
+            }
+            $this->pdo->prepare('DELETE FROM service_status_history WHERE service_id = :sid AND reason LIKE :p')
+                ->execute([':sid' => $serviceId, ':p' => '%Phòng ban IT giải quyết sự cố%']);
+            $this->pdo->prepare("UPDATE services SET status = 'operational', updated_at = NOW() WHERE id = :sid")
+                ->execute([':sid' => $serviceId]);
+        }
+    }
 }

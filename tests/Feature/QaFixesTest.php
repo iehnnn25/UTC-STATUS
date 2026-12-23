@@ -520,4 +520,35 @@ class QaFixesTest extends TestCase
             $this->pdo->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $tmpId]);
         }
     }
+
+    public function testWebhookBoxHiddenBadgesVietnameseAndGeminiModelsUpgraded(): void
+    {
+        require_once __DIR__ . '/../../config/ai_config.php';
+
+        $root = dirname(__DIR__, 2);
+        $adminSrc = (string) file_get_contents($root . '/admin/index.php');
+        $this->assertStringContainsString('id="itWebhookConfigBox"', $adminSrc);
+        $this->assertStringContainsString('d-none" id="itWebhookConfigBox"', $adminSrc);
+        $this->assertFalse(str_contains($adminSrc, 'strtoupper($inc[\'severity\'])'), 'Không còn hiển thị nhãn mức độ tiếng Anh in hoa');
+        $this->assertFalse(str_contains($adminSrc, '<?= $inc[\'status\'] ?>'), 'Không còn hiển thị nhãn trạng thái sự cố tiếng Anh thô');
+        $this->assertFalse(str_contains($adminSrc, 'text-uppercase"><?= htmlspecialchars($u[\'status\']) ?>'), 'Không còn hiển thị nhãn timeline tiếng Anh thô');
+
+        $appJs = (string) file_get_contents($root . '/assets/js/app.js');
+        $this->assertStringContainsString('formatIncidentStatusVi', $appJs);
+        $this->assertStringContainsString('formatIncidentSeverityVi', $appJs);
+
+        $models = getAllowedGeminiModels();
+        $this->assertTrue(in_array('gemini-2.5-pro', $models, true));
+        $this->assertTrue(in_array('gemini-2.5-flash', $models, true));
+
+        $origEnv = getenv('GEMINI_API_KEY');
+        try {
+            putenv('GEMINI_API_KEY=test-env-key-123');
+            $settings = loadAiSettings();
+            $this->assertSame('test-env-key-123', $settings['gemini_api_key']);
+            $this->assertSame('gemini-2.5-pro', $settings['gemini_model']);
+        } finally {
+            putenv($origEnv === false ? 'GEMINI_API_KEY' : "GEMINI_API_KEY={$origEnv}");
+        }
+    }
 }

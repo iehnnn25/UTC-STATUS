@@ -1,8 +1,8 @@
 {
     "gemini_api_key": "",
-    "gemini_model": "gemini-1.5-flash",
-    "temperature": 0.4,
-    "prefer_smart_offline": true,
+    "gemini_model": "gemini-2.5-pro",
+    "temperature": 0.35,
+    "prefer_smart_offline": false,
     "sound_enabled": true,
-    "updated_at": "2026-11-21 00:16:47"
+    "updated_at": "2026-12-23 21:25:00"
 }

@@ -16,11 +16,12 @@ define('AI_SETTINGS_FILE', __DIR__ . '/ai_settings.json');
 
 function getAllowedGeminiModels(): array {
     return [
-        'gemini-1.5-flash',
+        'gemini-2.5-pro',
+        'gemini-2.5-flash',
         'gemini-2.0-flash',
         'gemini-2.0-flash-exp',
-        'gemini-2.5-flash',
         'gemini-1.5-pro',
+        'gemini-1.5-flash',
     ];
 }
 
@@ -32,10 +33,11 @@ function isAllowedGeminiModel(string $model): bool {
  * Tải cấu hình Trợ lý AI từ file json hoặc giá trị mặc định
  */
 function loadAiSettings(): array {
+    $envKey = trim((string) (getenv('GEMINI_API_KEY') ?: getenv('UTH_GEMINI_API_KEY') ?: ''));
     $defaults = [
-        'gemini_api_key'       => getenv('GEMINI_API_KEY') ?: '',
-        'gemini_model'         => 'gemini-1.5-flash',
-        'temperature'          => 0.4,
+        'gemini_api_key'       => $envKey,
+        'gemini_model'         => 'gemini-2.5-pro',
+        'temperature'          => 0.35,
         'prefer_smart_offline' => false,
         'sound_enabled'        => true,
         'updated_at'           => date('Y-m-d H:i:s')
@@ -46,7 +48,12 @@ function loadAiSettings(): array {
         if ($content) {
             $data = json_decode($content, true);
             if (is_array($data)) {
-                return array_merge($defaults, $data);
+                $merged = array_merge($defaults, $data);
+                // Không để giá trị rỗng trong file JSON ghi đè biến môi trường GEMINI_API_KEY
+                if (trim((string) ($merged['gemini_api_key'] ?? '')) === '' && $envKey !== '') {
+                    $merged['gemini_api_key'] = $envKey;
+                }
+                return $merged;
             }
         }
     }
@@ -203,20 +210,26 @@ function buildAiContextSummary(array $ctx): string {
     }
 
     $out .= "\n=== 2. SỰ CỐ ĐANG XỬ LÝ ===\n";
+    $sevMap = ['critical' => 'Nghiêm trọng', 'major' => 'Lớn', 'minor' => 'Nhẹ'];
+    $incStMap = ['investigating' => 'Đang điều tra', 'identified' => 'Đã xác định', 'monitoring' => 'Đang theo dõi', 'resolved' => 'Đã giải quyết'];
     if (empty($ctx['active_incidents'])) {
         $out .= "Hiện không có sự cố nào đang xử lý.\n";
     } else {
         foreach ($ctx['active_incidents'] as $inc) {
-            $out .= "- [#{$inc['id']}] {$inc['title']} (Mức độ: {$inc['severity']}, Trạng thái: {$inc['status']}, Báo lúc: {$inc['created_at']})\n";
+            $sevVi = $sevMap[$inc['severity'] ?? 'minor'] ?? 'Nhẹ';
+            $stVi  = $incStMap[$inc['status'] ?? 'investigating'] ?? 'Đang xử lý';
+            $out .= "- [#{$inc['id']}] {$inc['title']} (Mức độ: {$sevVi}, Trạng thái: {$stVi}, Báo lúc: {$inc['created_at']})\n";
         }
     }
 
     $out .= "\n=== 3. LỊCH TRÌNH BẢO TRÌ SẮP TỚI ===\n";
+    $mStMap = ['scheduled' => 'Đã lên lịch', 'in_progress' => 'Đang bảo trì', 'completed' => 'Đã hoàn tất', 'cancelled' => 'Đã hủy'];
     if (empty($ctx['upcoming_maintenances'])) {
         $out .= "Không có lịch bảo trì nào sắp tới trong tuần.\n";
     } else {
         foreach ($ctx['upcoming_maintenances'] as $m) {
-            $out .= "- {$m['title']}: Từ {$m['scheduled_at']} đến {$m['expected_end']} (Trạng thái: {$m['status']})\n";
+            $mVi = $mStMap[$m['status'] ?? 'scheduled'] ?? 'Đã lên lịch';
+            $out .= "- {$m['title']}: Từ {$m['scheduled_at']} đến {$m['expected_end']} (Trạng thái: {$mVi})\n";
         }
     }
 
@@ -793,7 +806,84 @@ function querySmartOfflineEngine(string $message, array $ctx, array $history = [
     }
 
     // ─────────────────────────────────────────────────────────────
-    // 14. NHẬN DIỆN CÂU HỎI TỔNG QUAN TÌNH TRẠNG HỆ THỐNG
+    // 14. NHẬN DIỆN THÔNG MINH: ĐỔI MK, OTP/QUÊN MK, TẢI ỨNG DỤNG, CỔNG PHÒNG IT & TRA CỨU TỪNG DỊCH VỤ
+    // ─────────────────────────────────────────────────────────────
+    if (str_contains($msgNormalized, 'doi mat khau') || str_contains($msgNormalized, 'thay mat khau')) {
+        return [
+            'success'     => true,
+            'message'     => "**Hướng dẫn đổi mật khẩu tài khoản UTH STATUS**\n\n"
+                . "1. Nhấn vào **ảnh đại diện chữ cái viết tắt** ở góc trên bên phải màn hình.\n"
+                . "2. Chọn mục **Đổi mật khẩu**.\n"
+                . "3. Nhập **Mật khẩu hiện tại**, **Mật khẩu mới** (tối thiểu 6 ký tự) và **Xác nhận mật khẩu mới** → nhấn **Lưu mật khẩu mới**.\n\n"
+                . "*Lưu ý: Nếu bạn quên mật khẩu cũ, hãy đăng xuất và dùng mục **Quên mật khẩu** ở trang đăng nhập để nhận mã OTP qua email trường `@ut.edu.vn`.*",
+            'provider'    => 'smart_offline',
+            'suggestions' => ['Không nhận được mã OTP phải làm sao?', 'Tải ứng dụng trên điện thoại', 'Trạng thái hệ thống hiện tại'],
+        ];
+    }
+
+    if (str_contains($msgNormalized, 'otp') || str_contains($msgNormalized, 'quen mat khau') || str_contains($msgNormalized, 'mat khau')) {
+        return [
+            'success'     => true,
+            'message'     => "**Hỗ trợ mã OTP & Quên mật khẩu**\n\n"
+                . "• Email gửi mã OTP chính thức: **`UTH STATUS <thongbao@uthstatus.id.vn>`**.\n"
+                . "• Mã OTP gồm **6 chữ số**, có hiệu lực trong **5 phút** và chỉ sử dụng 1 lần.\n"
+                . "• **Không thấy email?** Hãy kiểm tra thư mục *Thư rác / Quảng cáo*, chờ tối đa 60 giây rồi bấm gửi lại.\n"
+                . "• **Mất quyền truy cập email?** Ở tab *Quên mật khẩu*, chọn mục **Gửi yêu cầu cấp lại mật khẩu cho Quản trị viên** để được hỗ trợ trực tiếp.",
+            'provider'    => 'smart_offline',
+            'suggestions' => ['Hướng dẫn đổi mật khẩu', 'Liên hệ hỗ trợ CNTT', 'Trạng thái hệ thống hiện tại'],
+        ];
+    }
+
+    if (str_contains($msgNormalized, 'tai app') || str_contains($msgNormalized, 'tai ung dung') || str_contains($msgNormalized, 'android') || str_contains($msgNormalized, 'ios') || str_contains($msgNormalized, 'iphone') || str_contains($msgNormalized, 'apk')) {
+        return [
+            'success'     => true,
+            'message'     => "**Tải & Cài đặt ứng dụng UTH STATUS trên điện thoại**\n\n"
+                . "• **Android (Android 7.0+):** Tải tệp cài đặt `.apk` trực tiếp tại trang **Tải ứng dụng**, mở file và xác nhận cài đặt.\n"
+                . "• **iPhone / iPad (iOS 14+):** Mở `https://www.uthstatus.id.vn` bằng **Safari** → bấm **Chia sẻ** → **Thêm vào Màn hình chính** (hoặc tải hồ sơ `.mobileconfig`).",
+            'provider'    => 'smart_offline',
+            'suggestions' => ['Có dịch vụ nào đang lỗi không?', 'Lịch bảo trì sắp tới', 'Hướng dẫn báo cáo sự cố'],
+        ];
+    }
+
+    if (str_contains($msgNormalized, 'phong it') || str_contains($msgNormalized, 'it_notify') || str_contains($msgNormalized, 'cong it')) {
+        return [
+            'success'     => true,
+            'message'     => "**Cổng Báo Tin Phòng Ban IT (`/it_notify.php`)**\n\n"
+                . "• Cán bộ Phòng ban IT đăng nhập trực tiếp tại trang đăng nhập sẽ được đưa tới **Cổng Báo Tin Phòng Ban IT**.\n"
+                . "• Tại đây Phòng IT có thể **gửi thông báo sự cố/bảo trì về Admin**, xem **Danh sách sự cố đã được Admin duyệt** ngay bên cạnh để tự xử lý & đồng bộ trạng thái 2 chiều về trang Admin và Sinh viên.",
+            'provider'    => 'smart_offline',
+            'suggestions' => ['Trạng thái hệ thống hiện tại', 'Có sự cố nào đang mở không?'],
+        ];
+    }
+
+    // Tra cứu động theo tên từng dịch vụ thật trong cơ sở dữ liệu
+    $statusViMap = [
+        'operational'    => 'Hoạt động bình thường',
+        'degraded'       => 'Hiệu năng giảm',
+        'partial_outage' => 'Gián đoạn một phần',
+        'major_outage'   => 'Sự cố nghiêm trọng',
+        'maintenance'    => 'Đang bảo trì',
+    ];
+    foreach (($ctx['services']['list'] ?? []) as $svcItem) {
+        $svcNorm = removeVietnameseAccents((string) ($svcItem['name'] ?? ''));
+        if ($svcNorm !== '' && (str_contains($msgNormalized, $svcNorm) || (str_contains($svcNorm, 'teams') && str_contains($msgNormalized, 'teams')) || (str_contains($svcNorm, 'thu vien') && str_contains($msgNormalized, 'thu vien')) || (str_contains($svcNorm, 'hoc phi') && str_contains($msgNormalized, 'hoc phi')) || (str_contains($svcNorm, 'website') && str_contains($msgNormalized, 'website')))) {
+            $stLabel = $statusViMap[$svcItem['status'] ?? 'operational'] ?? 'Hoạt động bình thường';
+            return [
+                'success'     => true,
+                'message'     => "**Trạng thái dịch vụ: {$svcItem['name']}**\n\n"
+                    . "• Tình trạng hiện tại: **{$stLabel}**\n"
+                    . "• Nhóm hệ thống: " . ($svcItem['group_name'] ?? 'Chung') . "\n"
+                    . (!empty($svcItem['description']) ? "• Mô tả: {$svcItem['description']}\n\n" : "\n")
+                    . "Nếu bạn gặp lỗi khi truy cập dịch vụ này, bạn có thể nhắn: *\"Báo lỗi {$svcItem['name']} ...\"* hoặc bấm nút mở biểu mẫu báo sự cố bên dưới.",
+                'provider'    => 'smart_offline',
+                'actions'     => [['label' => 'Mở biểu mẫu báo sự cố', 'action' => 'openIncidentModal']],
+                'suggestions' => ['Trạng thái toàn bộ hệ thống', 'Có lịch bảo trì sắp tới không?', 'Liên hệ hỗ trợ CNTT'],
+            ];
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 15. NHẬN DIỆN CÂU HỎI TỔNG QUAN TÌNH TRẠNG HỆ THỐNG
     // ─────────────────────────────────────────────────────────────
     if (
         str_contains($msgNormalized, 'he thong') || 

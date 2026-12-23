@@ -71,6 +71,38 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
     if (!hash_equals($csrf, (string) ($_POST['csrf_token'] ?? ''))) {
         $feedback = ['type' => 'danger', 'message' => 'Phiên làm việc hết hạn. Vui lòng tải lại trang và thử lại.'];
+    } elseif ($postAction === 'update_published_incident') {
+        if (!$isAuthorizedDept) {
+            $feedback = ['type' => 'danger', 'message' => 'Vui lòng đăng nhập tài khoản Phòng ban IT hoặc Admin để xử lý sự cố.'];
+        } else {
+            $incId     = (int) ($_POST['incident_id'] ?? 0);
+            $newStatus = trim((string) ($_POST['incident_status'] ?? 'resolved'));
+            $note      = trim((string) ($_POST['incident_note'] ?? ''));
+
+            if ($incId <= 0) {
+                $feedback = ['type' => 'danger', 'message' => 'Mã sự cố không hợp lệ.'];
+            } else {
+                $incRes = updatePublishedIncidentFromItDepartment(
+                    $pdo,
+                    $incId,
+                    $newStatus,
+                    $note,
+                    $sessionUserId,
+                    $sessionFullName !== '' ? $sessionFullName : ($sessionUserName !== '' ? $sessionUserName : 'Phòng ban IT UTH')
+                );
+                if (!empty($incRes['ok'])) {
+                    $restoredMsg = !empty($incRes['restored_services'])
+                        ? ' Đã tự động đồng bộ lại trạng thái cho ' . (int) $incRes['restored_services'] . ' dịch vụ.'
+                        : '';
+                    $feedback = [
+                        'type'    => 'success',
+                        'message' => "Đã cập nhật sự cố #{$incId} sang \"" . mapItProgressStatusLabel($newStatus) . "\" và đồng bộ ngay sang trang Quản trị & Sinh viên!{$restoredMsg}",
+                    ];
+                } else {
+                    $feedback = ['type' => 'danger', 'message' => $incRes['error'] ?? 'Không thể cập nhật sự cố.'];
+                }
+            }
+        }
     } elseif ($postAction === 'update_it_progress') {
         if (!$isAuthorizedDept) {
             $feedback = ['type' => 'danger', 'message' => 'Vui lòng đăng nhập tài khoản Phòng ban IT hoặc Admin để cập nhật trạng thái thông báo.'];
@@ -154,12 +186,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 $sentList = [];
+$publishedIncidents = [];
+$approvedIncOpenCount = 0;
+$approvedIncResolvedCount = 0;
 $statsTotal = 0;
 $statsPending = 0;
 $statsActive = 0;
 $statsDone = 0;
 
 if ($isAuthorizedDept) {
+    $publishedIncidents = fetchPublishedIncidentsForItDepartment($pdo, 60);
+    foreach ($publishedIncidents as $pi) {
+        if (($pi['status'] ?? '') === 'resolved') {
+            $approvedIncResolvedCount++;
+        } else {
+            $approvedIncOpenCount++;
+        }
+    }
     $sentList = fetchItDepartmentAnnouncements($pdo, $isAdminSession ? null : $sessionUserId, 80);
     $statsTotal = count($sentList);
     foreach ($sentList as $row) {
@@ -197,7 +240,16 @@ if ($isAuthorizedDept) {
       background: linear-gradient(145deg, #f0f9f8 0%, #f8fafc 60%, #eef2ff 100%);
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     }
-    .it-shell { max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
+    .it-shell { max-width: 1320px; margin: 0 auto; padding: 24px 16px 56px; }
+    .approved-inc-scroll { max-height: 540px; overflow-y: auto; padding-right: 4px; }
+    .approved-inc-item {
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      border-radius: 14px;
+      padding: 12px 14px;
+      background: #f8fafc;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .approved-inc-item:hover { border-color: rgba(15, 110, 102, 0.35); background: #ffffff; }
     .it-card {
       background: #ffffff;
       border-radius: 20px;
@@ -260,8 +312,11 @@ if ($isAuthorizedDept) {
       </div>
     <?php endif; ?>
 
+    <!-- Hàng 1: 2 cột song song (Gửi Thông Báo | Checklist Sự Cố Admin Đã Duyệt) -->
+    <div class="row g-4 align-items-start mb-4">
+      <div class="col-lg-6">
     <!-- Khối 1: Form Gửi Thông Báo -->
-    <div class="it-card mb-4">
+    <div class="it-card h-100">
       <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
         <div>
           <h1 class="h5 fw-bold mb-1">Gửi Thông Báo Vận Hành Từ Phòng Ban IT Về Admin</h1>
@@ -358,6 +413,112 @@ if ($isAuthorizedDept) {
           <i class="fa-solid fa-paper-plane me-2"></i>Gửi Thông Báo Về Trang Admin UTH STATUS
         </button>
       </form>
+    </div>
+      </div>
+
+      <!-- Cột phải: Danh sách sự cố đã được Admin duyệt để Phòng IT kiểm tra & giải quyết -->
+      <div class="col-lg-6" id="approvedIncidentsSection">
+        <div class="it-card h-100">
+          <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+            <div>
+              <h2 class="h5 fw-bold mb-1" style="color:var(--uth-teal)">
+                <i class="fa-solid fa-clipboard-check me-2"></i>Sự Cố Đã Được Admin Duyệt
+              </h2>
+              <p class="small text-muted mb-0">
+                Kiểm tra danh sách sự cố đang công bố. Nếu thuộc phạm vi xử lý của Phòng ban IT, cập nhật tiến độ hoặc đánh dấu hoàn tất trực tiếp tại đây.
+              </p>
+            </div>
+            <?php if ($isAuthorizedDept): ?>
+              <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                <?= $approvedIncOpenCount ?> đang mở
+              </span>
+            <?php endif; ?>
+          </div>
+
+          <?php if (!$isAuthorizedDept): ?>
+            <div class="text-center py-5 px-3 rounded-3 bg-light border">
+              <div class="mb-2 text-muted"><i class="fa-solid fa-lock fa-2x" style="color:var(--uth-teal)"></i></div>
+              <div class="fw-bold mb-1">Cần đăng nhập tài khoản Phòng ban IT</div>
+              <p class="small text-muted mb-3">Đăng nhập để xem danh sách sự cố đã được Quản trị viên duyệt và trực tiếp giải quyết nếu nằm trong khả năng xử lý của phòng ban.</p>
+              <a href="admin/login.php" class="btn btn-sm btn-uth rounded-pill px-4">Đăng nhập Phòng IT</a>
+            </div>
+          <?php else:
+            $defaultIncTab = $approvedIncOpenCount > 0 ? 'open' : 'all';
+          ?>
+            <div class="d-flex flex-wrap gap-1 mb-3">
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill inc-filter-pill <?= $defaultIncTab === 'open' ? 'active' : '' ?>" onclick="filterApprovedIncidents('open', this)">
+                Đang mở (<?= $approvedIncOpenCount ?>)
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill inc-filter-pill" onclick="filterApprovedIncidents('resolved', this)">
+                Đã giải quyết (<?= $approvedIncResolvedCount ?>)
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill inc-filter-pill <?= $defaultIncTab === 'all' ? 'active' : '' ?>" onclick="filterApprovedIncidents('all', this)">
+                Tất cả (<?= count($publishedIncidents) ?>)
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-uth rounded-pill ms-auto" onclick="window.location.reload()" title="Làm mới danh sách sự cố">
+                <i class="fa-solid fa-rotate"></i>
+              </button>
+            </div>
+
+            <div class="approved-inc-scroll d-flex flex-column gap-2" id="approvedIncList">
+              <?php if (empty($publishedIncidents)): ?>
+                <div class="text-center py-4 text-muted small border rounded-3 bg-light">
+                  Hiện chưa có sự cố nào được Admin công bố.
+                </div>
+              <?php else: foreach ($publishedIncidents as $inc):
+                $iSt = (string) ($inc['status'] ?? 'investigating');
+                $iSev = (string) ($inc['severity'] ?? 'minor');
+                $iIsResolved = ($iSt === 'resolved');
+                $iSevBadge = match ($iSev) {
+                  'critical' => 'bg-danger',
+                  'major'    => 'bg-warning text-dark',
+                  default    => 'bg-secondary',
+                };
+                $iStBadge = $iIsResolved ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle';
+                $iGroup = $iIsResolved ? 'resolved' : 'open';
+                $iHideStyle = ($defaultIncTab !== 'all' && $iGroup !== $defaultIncTab) ? 'display:none;' : '';
+                $iModalPayload = htmlspecialchars(json_encode([
+                    'id'       => (int) $inc['id'],
+                    'title'    => (string) ($inc['title'] ?? ''),
+                    'services' => (string) ($inc['affected_services'] ?? 'Hệ thống chung'),
+                    'severity' => mapIncidentSeverityLabelVi($iSev),
+                    'status'   => $iSt,
+                ], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
+              ?>
+                <div class="approved-inc-item" data-inc-group="<?= $iGroup ?>" style="<?= $iHideStyle ?>">
+                  <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+                    <div class="fw-bold text-dark small">
+                      <span class="text-muted me-1">#<?= (int) $inc['id'] ?></span><?= htmlspecialchars((string) $inc['title']) ?>
+                    </div>
+                    <span class="badge <?= $iSevBadge ?> flex-shrink-0"><?= htmlspecialchars(mapIncidentSeverityLabelVi($iSev)) ?></span>
+                  </div>
+                  <div class="small text-muted mb-2">
+                    Dịch vụ: <strong class="text-dark"><?= htmlspecialchars((string) ($inc['affected_services'] ?: 'Toàn bộ hệ thống')) ?></strong>
+                    &bull; <?= date('H:i d/m/Y', strtotime((string) $inc['started_at'])) ?>
+                  </div>
+                  <?php if (!empty($inc['latest_update_msg'])): ?>
+                    <div class="small text-secondary bg-white border rounded p-2 mb-2" style="font-size:0.8rem">
+                      <?= nl2br(htmlspecialchars((string) $inc['latest_update_msg'])) ?>
+                    </div>
+                  <?php endif; ?>
+                  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <span class="badge <?= $iStBadge ?>"><?= htmlspecialchars(mapItProgressStatusLabel($iSt)) ?></span>
+                    <?php if (!$iIsResolved): ?>
+                      <button type="button" class="btn btn-sm btn-uth py-1 px-2" style="font-size:0.78rem"
+                              data-inc="<?= $iModalPayload ?>"
+                              onclick="openItResolveIncidentModal(this)">
+                        <i class="fa-solid fa-check me-1"></i>Tiếp nhận / Giải quyết
+                      </button>
+                    <?php else: ?>
+                      <span class="small text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Đã xử lý xong</span>
+                    <?php endif; ?>
+                  </div>
+                </div>
+              <?php endforeach; endif; ?>
+            </div>
+          <?php endif; ?>
+        </div>
+      </div>
     </div>
 
     <!-- Khối 2: Danh Sách Thông Báo Đã Gửi & Cập Nhật Trạng Thái Đồng Bộ Sang Admin -->
@@ -590,8 +751,81 @@ if ($isAuthorizedDept) {
   </div>
   <?php endif; ?>
 
+  <!-- Modal: Phòng ban IT xử lý trực tiếp sự cố đã được Admin duyệt -->
+  <?php if ($isAuthorizedDept): ?>
+  <div class="modal fade" id="modalItResolveIncident" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius:16px">
+        <form method="POST" action="it_notify.php">
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
+          <input type="hidden" name="action" value="update_published_incident" />
+          <input type="hidden" id="itResIncId" name="incident_id" value="0" />
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title h6 fw-bold mb-0" style="color:var(--uth-teal)">
+              <i class="fa-solid fa-screwdriver-wrench me-2"></i>Cập Nhật / Giải Quyết Sự Cố Đã Duyệt
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+          </div>
+          <div class="modal-body">
+            <div class="p-2 px-3 rounded-3 bg-light border small mb-3">
+              <div class="fw-bold text-dark" id="itResIncTitle"></div>
+              <div class="text-muted mt-1" id="itResIncMeta"></div>
+            </div>
+            <div class="mb-3">
+              <label for="itResIncStatus" class="form-label small fw-bold">Trạng thái xử lý <span class="text-danger">*</span></label>
+              <select id="itResIncStatus" name="incident_status" class="form-select" required>
+                <option value="investigating">Đang điều tra</option>
+                <option value="identified">Đã xác định nguyên nhân</option>
+                <option value="monitoring">Đang theo dõi ổn định</option>
+                <option value="resolved" selected>Đã khắc phục hoàn toàn (tự khôi phục dịch vụ)</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label for="itResIncNote" class="form-label small fw-bold">Ghi chú kết quả / Biện pháp xử lý</label>
+              <textarea id="itResIncNote" name="incident_note" class="form-control" rows="3" placeholder="VD: Phòng IT đã xử lý xong lỗi và kiểm tra dịch vụ hoạt động ổn định trở lại..."></textarea>
+            </div>
+            <div class="alert alert-info py-2 px-3 small mb-0">
+              <i class="fa-solid fa-circle-info me-1"></i>
+              Cập nhật sẽ <strong>đồng bộ tức thì</strong> lên bảng Sự cố bên Admin, Kênh Tin CNTT và Cổng Sinh viên.
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-uth px-4">
+              <i class="fa-solid fa-check me-1"></i>Lưu &amp; Đồng bộ ngay
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
+    function filterApprovedIncidents(group, btn) {
+      document.querySelectorAll('.inc-filter-pill').forEach(function (el) {
+        el.classList.remove('active', 'btn-uth');
+      });
+      if (btn) btn.classList.add('active');
+      document.querySelectorAll('#approvedIncList .approved-inc-item').forEach(function (card) {
+        var g = card.getAttribute('data-inc-group');
+        card.style.display = (group === 'all' || g === group) ? '' : 'none';
+      });
+    }
+    function openItResolveIncidentModal(btn) {
+      var raw = btn.getAttribute('data-inc');
+      if (!raw) return;
+      var item = JSON.parse(raw);
+      document.getElementById('itResIncId').value = item.id || 0;
+      document.getElementById('itResIncTitle').textContent = '#' + item.id + ' · ' + (item.title || '');
+      document.getElementById('itResIncMeta').textContent = 'Dịch vụ: ' + (item.services || 'Hệ thống chung') + ' • Mức độ: ' + (item.severity || 'Nhẹ');
+      var stEl = document.getElementById('itResIncStatus');
+      if (stEl) stEl.value = 'resolved';
+      var noteEl = document.getElementById('itResIncNote');
+      if (noteEl) noteEl.value = '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalItResolveIncident')).show();
+    }
     function toggleItKeyVis() {
       var inp = document.getElementById('itChannelKey');
       var ico = document.getElementById('itChannelKeyIcon');

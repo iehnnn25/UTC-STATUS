@@ -1122,3 +1122,183 @@ function updateItAnnouncementProgressFromDepartment(
         return ['ok' => false, 'error' => 'Không thể cập nhật tiến độ thông báo. Vui lòng thử lại.'];
     }
 }
+
+/**
+ * Lấy danh sách các sự cố chính thức đã được Admin duyệt / công bố
+ * để Phòng ban IT theo dõi và trực tiếp xử lý nếu thuộc phạm vi chuyên môn.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function fetchPublishedIncidentsForItDepartment(PDO $pdo, int $limit = 60): array
+{
+    $limit = max(1, min(150, $limit));
+    try {
+        $sql = "
+            SELECT i.id, i.title, i.severity, i.status, i.started_at, i.resolved_at, i.updated_at,
+                   COALESCE(u.full_name, u.username, 'Quản trị viên') AS creator_name,
+                   GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ', ') AS affected_services,
+                   (SELECT iu.message FROM incident_updates iu WHERE iu.incident_id = i.id ORDER BY iu.created_at DESC, iu.id DESC LIMIT 1) AS latest_update_msg,
+                   (SELECT iu.created_at FROM incident_updates iu WHERE iu.incident_id = i.id ORDER BY iu.created_at DESC, iu.id DESC LIMIT 1) AS latest_update_at
+            FROM incidents i
+            LEFT JOIN users u ON u.id = i.created_by
+            LEFT JOIN incident_services isv ON isv.incident_id = i.id
+            LEFT JOIN services s ON s.id = isv.service_id
+            GROUP BY i.id, i.title, i.severity, i.status, i.started_at, i.resolved_at, i.updated_at, u.full_name, u.username
+            ORDER BY CASE WHEN i.status = 'resolved' THEN 1 ELSE 0 END ASC, i.started_at DESC, i.id DESC
+            LIMIT {$limit}
+        ";
+        $stmt = $pdo->query($sql);
+        return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    } catch (Throwable $e) {
+        error_log('[IT Dept Fetch Published Incidents Error] ' . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Nhãn tiếng Việt cho mức độ sự cố.
+ */
+function mapIncidentSeverityLabelVi(string $severity): string
+{
+    return match (strtolower(trim($severity))) {
+        'critical' => 'Nghiêm trọng',
+        'major'    => 'Lớn',
+        default    => 'Nhẹ',
+    };
+}
+
+/**
+ * Phòng ban IT trực tiếp cập nhật / giải quyết một sự cố đã được Admin công bố.
+ * Tự động ghi lịch sử `incident_updates`, khôi phục trạng thái dịch vụ và đồng bộ tin Kênh IT liên kết.
+ *
+ * @return array{ok:bool, error?:string, incident_status?:string, restored_services?:int}
+ */
+function updatePublishedIncidentFromItDepartment(
+    PDO $pdo,
+    int $incidentId,
+    string $nextStatus,
+    string $note,
+    int $actorId,
+    string $actorName
+): array {
+    $nextStatus = strtolower(trim($nextStatus));
+    $valid = ['investigating', 'identified', 'monitoring', 'resolved'];
+    if (!in_array($nextStatus, $valid, true)) {
+        return ['ok' => false, 'error' => 'Trạng thái xử lý sự cố không hợp lệ.'];
+    }
+
+    $note = trim($note);
+    if ($note === '') {
+        $note = match ($nextStatus) {
+            'resolved'   => 'Phòng ban IT đã khắc phục hoàn toàn sự cố. Hệ thống hoạt động bình thường trở lại.',
+            'monitoring' => 'Phòng ban IT đã xử lý tạm thời và đang theo dõi độ ổn định của hệ thống.',
+            'identified' => 'Phòng ban IT đã xác định nguyên nhân gốc và đang tiến hành khắc phục.',
+            default      => 'Phòng ban IT đã tiếp nhận và đang kiểm tra, điều tra sự cố.',
+        };
+    }
+
+    $stmt = $pdo->prepare('SELECT id, title, status FROM incidents WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $incidentId]);
+    $incident = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$incident) {
+        return ['ok' => false, 'error' => "Không tìm thấy sự cố #{$incidentId}."];
+    }
+
+    $ownsTx = !$pdo->inTransaction();
+    if ($ownsTx) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        $prefixedNote = '[Phòng ban IT cập nhật] ' . $note;
+        if ($nextStatus === 'resolved') {
+            $pdo->prepare("UPDATE incidents SET status = 'resolved', resolved_at = NOW(), updated_at = NOW() WHERE id = :id")
+                ->execute([':id' => $incidentId]);
+        } else {
+            $pdo->prepare("UPDATE incidents SET status = :st, resolved_at = NULL, updated_at = NOW() WHERE id = :id")
+                ->execute([':st' => $nextStatus, ':id' => $incidentId]);
+        }
+
+        $pdo->prepare(
+            "INSERT INTO incident_updates (incident_id, status, message, created_by, created_at)
+             VALUES (:iid, :st, :msg, :cby, NOW())"
+        )->execute([
+            ':iid' => $incidentId,
+            ':st'  => $nextStatus,
+            ':msg' => $prefixedNote,
+            ':cby' => $actorId > 0 ? $actorId : null,
+        ]);
+
+        // Đồng bộ lại các dịch vụ bị ảnh hưởng
+        $svcStmt = $pdo->prepare('SELECT service_id FROM incident_services WHERE incident_id = :iid');
+        $svcStmt->execute([':iid' => $incidentId]);
+        $svcIds = array_values(array_unique(array_map('intval', $svcStmt->fetchAll(PDO::FETCH_COLUMN))));
+
+        $restoredServices = 0;
+        foreach ($svcIds as $sid) {
+            if ($sid > 0) {
+                $rec = reconcileServiceStatus(
+                    $pdo,
+                    $sid,
+                    $actorId > 0 ? $actorId : null,
+                    "Đồng bộ tự động từ Phòng ban IT giải quyết sự cố #{$incidentId} (" . mapItProgressStatusLabel($nextStatus) . ")"
+                );
+                if ($rec !== null) {
+                    $restoredServices++;
+                }
+            }
+        }
+
+        // Đồng bộ ngược lại các bản tin Kênh IT liên kết với sự cố này
+        if (ensureItChannelAnnouncementsTable($pdo)) {
+            if ($nextStatus === 'resolved') {
+                $pdo->prepare(
+                    "UPDATE it_channel_announcements
+                     SET status = 'archived', published_to_students = 0,
+                         action_taken = 'restored_operational',
+                         it_progress_status = 'resolved', it_progress_note = :note,
+                         updated_at = NOW()
+                     WHERE linked_incident_id = :iid"
+                )->execute([':note' => $note, ':iid' => $incidentId]);
+            } else {
+                $pdo->prepare(
+                    "UPDATE it_channel_announcements
+                     SET it_progress_status = :pst, it_progress_note = :note,
+                         updated_at = NOW()
+                     WHERE linked_incident_id = :iid"
+                )->execute([':pst' => $nextStatus, ':note' => $note, ':iid' => $incidentId]);
+            }
+        }
+
+        if ($ownsTx) {
+            $pdo->commit();
+        }
+
+        try {
+            $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+            $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                 VALUES (:uid, :uname, "it_staff_resolve_incident", "incident", :tid, :det, :ip, NOW())'
+            )->execute([
+                ':uid'   => $actorId > 0 ? $actorId : null,
+                ':uname' => substr($actorName, 0, 80),
+                ':tid'   => $incidentId,
+                ':det'   => "Phòng ban IT cập nhật sự cố #{$incidentId} sang [" . mapItProgressStatusLabel($nextStatus) . "]: {$note}",
+                ':ip'    => substr((string) $ip, 0, 45),
+            ]);
+        } catch (Throwable $ignore) {
+        }
+
+        return [
+            'ok'                => true,
+            'incident_status'   => $nextStatus,
+            'restored_services' => $restoredServices,
+        ];
+    } catch (Throwable $e) {
+        if ($ownsTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[IT Dept Resolve Incident Error] ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Không thể cập nhật sự cố. Vui lòng thử lại sau.'];
+    }
+}

@@ -1232,23 +1232,24 @@ function buildGeminiFunctionDeclarations(string $role): array
 function runGeminiAgentLoop(PDO $pdo, array $actor, string $userMessage, array $ctx, string $apiKey, array $history, string $model): ?array
 {
     $contextText = buildAiContextSummary($ctx);
-    $roleLabel   = $actor['role'] === 'admin' ? 'QUẢN TRỊ VIÊN (Admin)' : ($actor['role'] === 'student' ? "SINH VIÊN ({$actor['username']})" : 'KHÁCH');
+    $roleLabel   = $actor['role'] === 'admin' ? 'QUẢN TRỊ VIÊN' : ($actor['role'] === 'it_staff' ? 'PHÒNG BAN IT' : ($actor['role'] === 'student' ? "SINH VIÊN ({$actor['username']})" : 'KHÁCH'));
 
     $systemInstruction = <<<TEXT
-Bạn là "UTH AI Agent" – Trợ lý AI tự hành của hệ thống UTH STATUS (ĐH Giao thông Vận tải TP.HCM).
+Bạn là "Trợ lý AI UTH" – Trợ lý thông minh chính thức của Hệ thống UTH STATUS (Trường ĐH Giao thông Vận tải TP.HCM).
 Người đang trò chuyện: {$roleLabel}.
-Nguyên tắc:
-1. Luôn sử dụng các tool đã cấp khi người dùng yêu cầu kiểm tra dữ liệu thật, tạo báo cáo sự cố, đăng ký nhận thông báo hoặc điều phối hệ thống Admin.
-2. Không bịa đặt mã ID hay số liệu ngoài kết quả từ tool.
-3. Với các thao tác ghi của Admin (đổi trạng thái, xử lý FIFO, khóa tổng, tạo bảo trì), gọi tool tương ứng — backend sẽ tạo thẻ xác nhận cho Admin bấm.
-4. Trả lời bằng tiếng Việt rõ ràng, ngắn gọn, có định dạng Markdown.
+Nguyên tắc bắt buộc:
+1. Trả lời bằng tiếng Việt tự nhiên, thông minh, súc tích, có chiều sâu thực tế. KHÔNG dùng nhãn trạng thái tiếng Anh thô (dùng: "Đang điều tra", "Đã xác định", "Đang theo dõi", "Đã giải quyết", "Nhẹ", "Lớn", "Nghiêm trọng").
+2. Luôn sử dụng công cụ (tool) đã cấp khi người dùng yêu cầu kiểm tra dữ liệu thật, tạo báo cáo sự cố, đăng ký nhận thông báo hoặc điều phối hệ thống Admin.
+3. Không bịa đặt mã ID, số liệu hay sự cố ngoài kết quả từ dữ liệu hệ thống / tool.
+4. Với thao tác ghi của Admin (đổi trạng thái, xử lý báo cáo chờ, khóa tổng, tạo bảo trì), gọi tool tương ứng — backend sẽ tạo thẻ xác nhận an toàn cho Admin bấm.
+5. Nếu câu hỏi mang tính suy luận, hướng dẫn kỹ thuật CNTT hoặc hỏi nối tiếp ngữ cảnh hội thoại trước đó, hãy phân tích rõ ràng, từng bước dễ làm.
 
 BỐI CẢNH HIỆN TẠI:
 {$contextText}
 TEXT;
 
     $contents = [];
-    foreach (array_slice($history, -6) as $turn) {
+    foreach (array_slice($history, -8) as $turn) {
         $tRole = (($turn['role'] ?? '') === 'user') ? 'user' : 'model';
         $tText = trim((string) ($turn['text'] ?? ''));
         if ($tText !== '') {
@@ -1257,116 +1258,131 @@ TEXT;
     }
     $contents[] = ['role' => 'user', 'parts' => [['text' => $userMessage]]];
 
-    $url          = 'https://generativelanguage.googleapis.com/v1beta/models/' . urlencode($model ?: 'gemini-1.5-flash') . ':generateContent?key=' . urlencode($apiKey);
-    $declarations = buildGeminiFunctionDeclarations((string) $actor['role']);
-    $traces       = [];
-    $refreshUi    = false;
+    $preferredModel = trim($model) !== '' ? trim($model) : 'gemini-2.5-pro';
+    $modelChain     = array_values(array_unique([$preferredModel, 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash']));
+    $declarations   = buildGeminiFunctionDeclarations((string) $actor['role']);
+    $traces         = [];
+    $refreshUi      = false;
 
-    for ($step = 0; $step < 3; $step++) {
-        $payload = [
-            'contents'          => $contents,
-            'systemInstruction' => ['parts' => [['text' => $systemInstruction]]],
-            'tools'             => [['functionDeclarations' => $declarations]],
-            'generationConfig'  => ['temperature' => 0.3, 'maxOutputTokens' => 900],
-        ];
+    foreach ($modelChain as $activeModel) {
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . urlencode($activeModel) . ':generateContent?key=' . urlencode($apiKey);
+        $stepContents = $contents;
+        $stepTraces   = $traces;
+        $modelFailed  = false;
 
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST           => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=UTF-8'],
-            CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
-            CURLOPT_TIMEOUT        => 10,
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_SSL_VERIFYPEER => false,
-        ]);
-        $rawResp  = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($httpCode !== 200 || !is_string($rawResp)) {
-            return null;
-        }
-        $json = json_decode($rawResp, true);
-        $parts = $json['candidates'][0]['content']['parts'] ?? null;
-        if (!is_array($parts) || empty($parts)) {
-            return null;
-        }
-
-        $functionCalls = [];
-        $textBuffer    = [];
-        foreach ($parts as $p) {
-            if (!empty($p['functionCall']['name'])) {
-                $functionCalls[] = $p['functionCall'];
-            } elseif (!empty($p['text'])) {
-                $textBuffer[] = (string) $p['text'];
-            }
-        }
-
-        if (empty($functionCalls)) {
-            $finalText = trim(implode("\n", $textBuffer));
-            if ($finalText === '') {
-                return null;
-            }
-            if (empty($traces)) {
-                $traces[] = [
-                    'tool'    => 'read_live_system_context',
-                    'label'   => 'Đọc ngữ cảnh hệ thống trực tiếp',
-                    'status'  => 'ok',
-                    'summary' => "{$ctx['services']['operational']}/{$ctx['services']['total']} dịch vụ hoạt động",
-                ];
-            }
-            return [
-                'success'     => true,
-                'message'     => $finalText,
-                'provider'    => 'gemini_agent',
-                'model'       => $model,
-                'tool_traces' => $traces,
-                'refresh_ui'  => $refreshUi,
-                'suggestions' => defaultSuggestionsForRole((string) $actor['role']),
+        for ($step = 0; $step < 3; $step++) {
+            $payload = [
+                'contents'          => $stepContents,
+                'systemInstruction' => ['parts' => [['text' => $systemInstruction]]],
+                'tools'             => [['functionDeclarations' => $declarations]],
+                'generationConfig'  => ['temperature' => 0.35, 'maxOutputTokens' => 2048],
             ];
-        }
 
-        $contents[] = ['role' => 'model', 'parts' => $parts];
-        $responseParts = [];
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=UTF-8'],
+                CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+                CURLOPT_TIMEOUT        => 25,
+                CURLOPT_CONNECTTIMEOUT => 6,
+                CURLOPT_SSL_VERIFYPEER => false,
+            ]);
+            $rawResp  = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
 
-        foreach ($functionCalls as $fc) {
-            $fcName = (string) $fc['name'];
-            $fcArgs = is_array($fc['args'] ?? null) ? $fc['args'] : [];
-            $toolRes = executeAgentTool($pdo, $actor, $fcName, $fcArgs, false);
-
-            if (!empty($toolRes['trace'])) {
-                $traces[] = $toolRes['trace'];
+            if ($httpCode !== 200 || !is_string($rawResp)) {
+                $modelFailed = true;
+                break;
             }
-            if (!empty($toolRes['refresh_ui'])) {
-                $refreshUi = true;
+            $json = json_decode($rawResp, true);
+            $parts = $json['candidates'][0]['content']['parts'] ?? null;
+            if (!is_array($parts) || empty($parts)) {
+                $modelFailed = true;
+                break;
             }
-            if (!empty($toolRes['pending_confirmation']) || !empty($toolRes['needs_input'])) {
+
+            $functionCalls = [];
+            $textBuffer    = [];
+            foreach ($parts as $p) {
+                if (!empty($p['functionCall']['name'])) {
+                    $functionCalls[] = $p['functionCall'];
+                } elseif (!empty($p['text'])) {
+                    $textBuffer[] = (string) $p['text'];
+                }
+            }
+
+            if (empty($functionCalls)) {
+                $finalText = trim(implode("\n", $textBuffer));
+                if ($finalText === '') {
+                    $modelFailed = true;
+                    break;
+                }
+                if (empty($stepTraces)) {
+                    $stepTraces[] = [
+                        'tool'    => 'read_live_system_context',
+                        'label'   => 'Đọc ngữ cảnh hệ thống trực tiếp',
+                        'status'  => 'ok',
+                        'summary' => "{$ctx['services']['operational']}/{$ctx['services']['total']} dịch vụ hoạt động",
+                    ];
+                }
                 return [
-                    'success'              => true,
-                    'message'              => (string) ($toolRes['message'] ?? ''),
-                    'provider'             => 'gemini_agent',
-                    'model'                => $model,
-                    'tool_traces'          => $traces,
-                    'pending_confirmation' => $toolRes['pending_confirmation'] ?? null,
-                    'refresh_ui'           => false,
-                    'suggestions'          => $toolRes['suggestions'] ?? defaultSuggestionsForRole((string) $actor['role']),
+                    'success'     => true,
+                    'message'     => $finalText,
+                    'provider'    => 'gemini_agent',
+                    'model'       => $activeModel,
+                    'tool_traces' => $stepTraces,
+                    'refresh_ui'  => $refreshUi,
+                    'suggestions' => defaultSuggestionsForRole((string) $actor['role']),
                 ];
             }
 
-            $responseParts[] = [
-                'functionResponse' => [
-                    'name'     => $fcName,
-                    'response' => [
-                        'ok'      => !empty($toolRes['ok']),
-                        'message' => (string) ($toolRes['message'] ?? ''),
-                        'data'    => $toolRes['data'] ?? null,
+            $stepContents[] = ['role' => 'model', 'parts' => $parts];
+            $responseParts = [];
+
+            foreach ($functionCalls as $fc) {
+                $fcName = (string) $fc['name'];
+                $fcArgs = is_array($fc['args'] ?? null) ? $fc['args'] : [];
+                $toolRes = executeAgentTool($pdo, $actor, $fcName, $fcArgs, false);
+
+                if (!empty($toolRes['trace'])) {
+                    $stepTraces[] = $toolRes['trace'];
+                }
+                if (!empty($toolRes['refresh_ui'])) {
+                    $refreshUi = true;
+                }
+                if (!empty($toolRes['pending_confirmation']) || !empty($toolRes['needs_input'])) {
+                    return [
+                        'success'              => true,
+                        'message'              => (string) ($toolRes['message'] ?? ''),
+                        'provider'             => 'gemini_agent',
+                        'model'                => $activeModel,
+                        'tool_traces'          => $stepTraces,
+                        'pending_confirmation' => $toolRes['pending_confirmation'] ?? null,
+                        'refresh_ui'           => false,
+                        'suggestions'          => $toolRes['suggestions'] ?? defaultSuggestionsForRole((string) $actor['role']),
+                    ];
+                }
+
+                $responseParts[] = [
+                    'functionResponse' => [
+                        'name'     => $fcName,
+                        'response' => [
+                            'ok'      => !empty($toolRes['ok']),
+                            'message' => (string) ($toolRes['message'] ?? ''),
+                            'data'    => $toolRes['data'] ?? null,
+                        ],
                     ],
-                ],
-            ];
+                ];
+            }
+
+            $stepContents[] = ['role' => 'user', 'parts' => $responseParts];
         }
 
-        $contents[] = ['role' => 'user', 'parts' => $responseParts];
+        if (!$modelFailed) {
+            break;
+        }
     }
 
     return null;
@@ -1752,8 +1768,8 @@ function runUthAiAgent(
     }
 
     $ctx           = getLiveSystemContext($pdo);
-    $apiKey        = trim((string) ($settings['gemini_api_key'] ?? '')) ?: (string) (getenv('GEMINI_API_KEY') ?: '');
-    $modelName     = trim((string) ($settings['gemini_model'] ?? '')) ?: 'gemini-1.5-flash';
+    $apiKey        = trim((string) ($settings['gemini_api_key'] ?? '')) ?: trim((string) (getenv('GEMINI_API_KEY') ?: getenv('UTH_GEMINI_API_KEY') ?: ''));
+    $modelName     = trim((string) ($settings['gemini_model'] ?? '')) ?: 'gemini-2.5-pro';
     $preferOffline = !empty($settings['prefer_smart_offline']);
 
     // Path 1: Gemini Function Calling (khi có API key & không ép offline)
