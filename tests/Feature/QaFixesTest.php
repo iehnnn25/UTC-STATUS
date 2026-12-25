@@ -831,4 +831,26 @@ class QaFixesTest extends TestCase
             }
         }
     }
+
+    public function testManualResetWordingAutoScrollServiceSubtitleAndReportBanner(): void
+    {
+        $root = dirname(__DIR__, 2);
+
+        $loginSrc = (string) file_get_contents($root . '/admin/login.php');
+        $this->assertStringContainsString('Không vào được Email nhận OTP? Nhờ Quản trị viên cấp lại mật khẩu', $loginSrc);
+        $this->assertStringContainsString('Quản trị viên sẽ đối chiếu thông tin và cấp mật khẩu mới', $loginSrc);
+        $this->assertStringContainsString('Gửi Yêu Cầu Quản Trị Viên Cấp Lại Mật Khẩu', $loginSrc);
+        $this->assertFalse(str_contains($loginSrc, 'Nhờ CNTT cấp lại mật khẩu'), 'Đã đổi Nhờ CNTT sang Nhờ Quản trị viên');
+        $this->assertFalse(str_contains($loginSrc, 'Gửi Yêu Cầu CNTT Cấp Lại Mật Khẩu'), 'Đã đổi nút gửi yêu cầu sang Quản Trị Viên');
+        $this->assertStringContainsString('shown.bs.collapse', $loginSrc);
+        $this->assertStringContainsString('scrollToManualReset', $loginSrc);
+
+        $appJs = (string) file_get_contents($root . '/assets/js/app.js');
+        $this->assertStringContainsString('<div class="text-secondary mt-1 lh-sm">${escHtml(svc.description)}</div>', $appJs);
+        $this->assertFalse(str_contains($appJs, '<span class="mx-1 text-muted">&bull;</span><span class="text-secondary">${escHtml(svc.description)}</span>'), 'Mô tả dịch vụ đã được xuống dòng dưới nhãn nhóm');
+
+        $indexSrc = (string) file_get_contents($root . '/index.php');
+        $this->assertStringContainsString('Phía nhà trường sẽ', $indexSrc);
+        $this->assertFalse(str_contains($indexSrc, 'Đội ngũ IT Trung tâm CNTT'), 'Đã đổi Đội ngũ IT Trung tâm CNTT sang Phía nhà trường');
+    }
 }

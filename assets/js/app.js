@@ -1547,9 +1547,11 @@ async function openServiceDetailModal(serviceId) {
 
     if (groupSubEl) {
       groupSubEl.innerHTML = `
-        <span class="badge bg-light text-secondary border me-1">${escHtml(svc.group_name || 'Hệ thống')}</span>
-        <span>Mã dịch vụ: <code>#${svc.id}</code></span>
-        ${svc.description ? `<span class="mx-1 text-muted">&bull;</span><span class="text-secondary">${escHtml(svc.description)}</span>` : ''}
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <span class="badge bg-light text-secondary border">${escHtml(svc.group_name || 'Hệ thống')}</span>
+          <span>Mã dịch vụ: <code>#${svc.id}</code></span>
+        </div>
+        ${svc.description ? `<div class="text-secondary mt-1 lh-sm">${escHtml(svc.description)}</div>` : ''}
       `;
     }
 

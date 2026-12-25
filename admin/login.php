@@ -934,7 +934,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $reason = trim((string) ($_POST['reason'] ?? ''));
 
         if ($username === '' || $contactEmail === '' || !filter_var($contactEmail, FILTER_VALIDATE_EMAIL)) {
-            setFlash('danger', 'Vui lòng nhập đầy đủ Tên đăng nhập / MSSV và Email liên hệ hợp lệ để gửi yêu cầu CNTT.');
+            setFlash('danger', 'Vui lòng nhập đầy đủ Tên đăng nhập / MSSV và Email liên hệ hợp lệ để gửi yêu cầu tới Quản trị viên.');
             header('Location: login.php?tab=forgot');
             exit;
         }
@@ -977,8 +977,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':note'  => $note,
             ]);
 
-            logAuthAction($pdo, $uid, (string) $uRow['username'], 'manual_reset_requested', "Gửi yêu cầu CNTT cấp lại mật khẩu thủ công tới {$contactEmail}");
-            setFlash('success', 'Đã gửi yêu cầu cấp lại mật khẩu tới Quản trị viên CNTT. Sau khi xác minh, mật khẩu tạm sẽ được cấp và gửi qua email liên hệ mới của bạn.');
+            logAuthAction($pdo, $uid, (string) $uRow['username'], 'manual_reset_requested', "Gửi yêu cầu Quản trị viên cấp lại mật khẩu thủ công tới {$contactEmail}");
+            setFlash('success', 'Đã gửi yêu cầu cấp lại mật khẩu tới Quản trị viên. Sau khi xác minh, mật khẩu tạm sẽ được cấp và gửi qua email liên hệ mới của bạn.');
             header('Location: login.php?tab=login');
             exit;
         } catch (Throwable $e) {
@@ -2732,18 +2732,18 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
             </div>
           </form>
 
-          <!-- Fallback: Không nhận được OTP / Mất email -> Gửi yêu cầu Quản trị viên CNTT cấp lại mật khẩu -->
+          <!-- Fallback: Không nhận được OTP / Mất email -> Gửi yêu cầu Quản trị viên cấp lại mật khẩu -->
           <div class="mt-3 pt-3 border-top">
             <button type="button" class="btn btn-sm btn-outline-secondary w-100 fw-600"
                     data-bs-toggle="collapse" data-bs-target="#collapseManualResetRequest" aria-expanded="false">
-              <i class="fa-solid fa-headset me-1"></i>Không vào được Email nhận OTP? Nhờ CNTT cấp lại mật khẩu
+              <i class="fa-solid fa-headset me-1"></i>Không vào được Email nhận OTP? Nhờ Quản trị viên cấp lại mật khẩu
             </button>
             <div class="collapse mt-2" id="collapseManualResetRequest">
               <form method="POST" action="login.php?tab=forgot" class="p-3 rounded-3 border bg-light-subtle" novalidate>
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
                 <input type="hidden" name="action" value="manual_reset_request" />
                 <div class="small text-muted mb-2">
-                  Dành cho sinh viên mất quyền truy cập email cũ. Quản trị viên CNTT sẽ đối chiếu thông tin và cấp mật khẩu mới gửi vào email liên hệ bên dưới.
+                  Dành cho sinh viên mất quyền truy cập email cũ. Quản trị viên sẽ đối chiếu thông tin và cấp mật khẩu mới gửi vào email liên hệ bên dưới.
                 </div>
                 <div class="mb-2">
                   <label for="manual_reset_username" class="form-label small fw-600 mb-1">MSSV / Tên đăng nhập <span class="text-danger">*</span></label>
@@ -2758,7 +2758,7 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
                   <input type="text" id="manual_reset_reason" name="reason" class="form-control form-control-sm" placeholder="VD: Quên mật khẩu email trường, đổi máy..." />
                 </div>
                 <button type="submit" class="btn btn-sm btn-warning fw-700 w-100 text-dark">
-                  <i class="fa-solid fa-paper-plane me-1"></i>Gửi Yêu Cầu CNTT Cấp Lại Mật Khẩu
+                  <i class="fa-solid fa-paper-plane me-1"></i>Gửi Yêu Cầu Quản Trị Viên Cấp Lại Mật Khẩu
                 </button>
               </form>
             </div>
@@ -3243,6 +3243,29 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
           } catch (e) {}
         });
       }
+    });
+
+    // Tự động cuộn xuống khung yêu cầu Quản trị viên cấp lại mật khẩu khi mở rộng
+    window.addEventListener('DOMContentLoaded', () => {
+      const collapseEl = document.getElementById('collapseManualResetRequest');
+      if (!collapseEl) return;
+
+      const scrollToManualReset = () => {
+        const authCard = collapseEl.closest('.auth-card');
+        if (authCard && authCard.scrollHeight > authCard.clientHeight) {
+          authCard.scrollTo({ top: authCard.scrollHeight, behavior: 'smooth' });
+        }
+        collapseEl.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        const firstInput = document.getElementById('manual_reset_username');
+        if (firstInput && collapseEl.classList.contains('show')) {
+          firstInput.focus({ preventScroll: true });
+        }
+      };
+
+      collapseEl.addEventListener('show.bs.collapse', () => {
+        setTimeout(scrollToManualReset, 80);
+      });
+      collapseEl.addEventListener('shown.bs.collapse', scrollToManualReset);
     });
   </script>
   <script>

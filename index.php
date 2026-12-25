@@ -1143,7 +1143,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <div class="modal-body p-4" id="repFields">
             <div class="alert alert-info py-2 small mb-3">
               <i class="fa-solid fa-circle-info me-1"></i>
-              Nếu bạn phát hiện sự cố gián đoạn dịch vụ, hãy gửi thông tin mô tả bên dưới. Đội ngũ IT Trung tâm CNTT sẽ
+              Nếu bạn phát hiện sự cố gián đoạn dịch vụ, hãy gửi thông tin mô tả bên dưới. Phía nhà trường sẽ
               tiếp nhận và tiến hành quy trình phân loại xử lý ngay.
               <?php if ($isStudentReportLocked): ?>
                 <div class="mt-1 fw-600"><i class="fa-solid fa-lock me-1"></i>Họ tên, Email và Mã sinh viên đã được tự động điền và cố định theo tài khoản của bạn.</div>
@@ -1556,7 +1556,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.9"></script>
+  <script src="assets/js/app.js?v=5.0"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=3.3"></script>
   <script>
