@@ -1386,7 +1386,7 @@ html, body {
   color: var(--uth-emerald-dark);
 }
 
-/* ── Floating Assistant Button Override (Clean Neutral Enterprise Pill) ─ */
+/* ── Floating Assistant Button Override (Vivid Emerald Pill) ────────── */
 .utc-ai-launcher {
   bottom: 20px !important;
   right: 20px !important;
@@ -1394,27 +1394,52 @@ html, body {
 }
 
 .utc-ai-pill-label {
-  background: var(--uth-surface) !important;
-  color: var(--uth-text-primary) !important;
-  border: 1px solid var(--uth-border-strong) !important;
-  padding: 9px 15px !important;
-  border-radius: 8px !important;
-  font-size: 0.84rem !important;
-  font-weight: 600 !important;
+  background: #16a34a !important;
+  color: #ffffff !important;
+  border: 1px solid #15803d !important;
+  padding: 10px 18px !important;
+  border-radius: 999px !important;
+  font-size: 0.86rem !important;
+  font-weight: 700 !important;
   font-family: var(--uth-font) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
-  transition: background-color 0.15s ease, border-color 0.15s ease !important;
+  gap: 8px !important;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.34) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.utc-ai-pill-label::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #bbf7d0;
+  box-shadow: 0 0 0 3px rgba(187, 247, 208, 0.3);
+  flex-shrink: 0;
 }
 
 .utc-ai-pill-label:hover {
-  transform: none !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12) !important;
-  background: var(--uth-surface-hover) !important;
-  border-color: var(--uth-emerald) !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 22px rgba(21, 128, 61, 0.42) !important;
+  background: #15803d !important;
+  border-color: #166534 !important;
+  color: #ffffff !important;
 }
 
 .utc-ai-pill-label i {
-  color: var(--uth-emerald) !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .utc-ai-pill-label {
+  background: #16a34a !important;
+  color: #ffffff !important;
+  border-color: #22c55e !important;
+  box-shadow: 0 6px 20px rgba(22, 163, 74, 0.4) !important;
+}
+
+[data-theme="dark"] .utc-ai-pill-label:hover {
+  background: #15803d !important;
+  border-color: #4ade80 !important;
+  color: #ffffff !important;
 }
 
 .utc-ai-btn {

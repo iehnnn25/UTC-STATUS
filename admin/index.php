@@ -1974,9 +1974,9 @@ $aiSettings = loadAiSettings();
   <!-- Custom Admin Stylesheet -->
   <link rel="stylesheet" href="../assets/css/style.css?v=4.2" />
   <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/ai_chat.css?v=3.0" />
+  <link rel="stylesheet" href="../assets/css/ai_chat.css?v=3.1" />
   <!-- Admin Dashboard Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/admin.css?v=3.4" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=3.5" />
 </head>
 <body class="admin-dashboard">
 
@@ -2097,7 +2097,7 @@ $aiSettings = loadAiSettings();
               <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-subscribers" type="button">
                 <span class="d-flex align-items-center gap-2">
                   <i class="fa-solid fa-users-gear"></i>
-                  <span class="admin-nav-label">Tài Khoản &amp; Sinh Viên</span>
+                  <span class="admin-nav-label">Quản lý tài khoản</span>
                 </span>
                 <?php if ($pendingResetCount > 0): ?>
                   <span class="admin-nav-count is-alert" title="Có <?= $pendingResetCount ?> yêu cầu cấp lại mật khẩu"><?= $pendingResetCount ?></span>
@@ -2235,8 +2235,8 @@ $aiSettings = loadAiSettings();
             <div class="admin-metric-value" style="color:var(--adm-accent)"><?= $systemAvgUptime ?>%</div>
             <div class="admin-metric-sub">Trung bình hệ thống</div>
           </div>
-          <div class="admin-metric-cell" <?= $adminRole === 'admin' ? 'role="button" onclick="switchAdminTab(\'#tab-subscribers\')" title="Quản lý tài khoản & sinh viên"' : '' ?>>
-            <div class="admin-metric-label">Tài khoản &amp; SV</div>
+          <div class="admin-metric-cell" <?= $adminRole === 'admin' ? 'role="button" onclick="switchAdminTab(\'#tab-subscribers\')" title="Quản lý tài khoản"' : '' ?>>
+            <div class="admin-metric-label">Quản lý tài khoản</div>
             <div class="admin-metric-value"><?= $totalUsersCount ?></div>
             <div class="admin-metric-sub"><?= $totalSubscribers ?> kênh nhận tin</div>
           </div>
@@ -3607,9 +3607,9 @@ $aiSettings = loadAiSettings();
           <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
             <div>
               <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">
-                <i class="fa-solid fa-users-gear me-2"></i>Quản Lý Tài Khoản &amp; Sinh Viên
+                <i class="fa-solid fa-users-gear me-2"></i>Quản lý tài khoản
               </h5>
-              <p class="text-muted small mb-0">Quản trị danh sách tài khoản sinh viên/quản trị và xử lý các yêu cầu quên mật khẩu của sinh viên.</p>
+              <p class="text-muted small mb-0">Quản trị danh sách tài khoản, phân quyền vai trò và xử lý các yêu cầu cấp lại mật khẩu.</p>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
               <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-3 fw-600"
@@ -3626,7 +3626,7 @@ $aiSettings = loadAiSettings();
           <ul class="nav nav-pills mb-3 gap-2" id="accountSubTabs" role="tablist">
             <li class="nav-item">
               <button class="nav-link active btn-sm" data-bs-toggle="pill" data-bs-target="#subtab-users">
-                <i class="fa-solid fa-users me-1"></i>Tài Khoản Hệ Thống &amp; Sinh Viên
+                <i class="fa-solid fa-users me-1"></i>Danh sách tài khoản
                 <span class="badge bg-light text-dark border ms-1"><?= count($allUsers) ?></span>
               </button>
             </li>
@@ -3662,6 +3662,7 @@ $aiSettings = loadAiSettings();
                   <select id="userRoleFilter" class="form-select form-select-sm" onchange="filterUsersTable()">
                     <option value="all">-- Tất cả vai trò --</option>
                     <option value="admin">Quản trị viên</option>
+                    <option value="it_staff">Phòng IT</option>
                     <option value="student">Sinh viên</option>
                   </select>
                 </div>
@@ -3705,11 +3706,29 @@ $aiSettings = loadAiSettings();
                         <td><a href="mailto:<?= htmlspecialchars($u['email']) ?>" class="text-decoration-none"><?= htmlspecialchars($u['email']) ?></a></td>
                         <td>
                           <?php if ($u['role'] === 'student'): ?>
-                            <span class="badge bg-teal-soft text-teal border border-teal-subtle"><i class="fa-solid fa-user-graduate me-1"></i>Sinh viên</span>
+                            <button type="button"
+                                    class="badge admin-role-pill-btn bg-teal-soft text-teal border border-teal-subtle"
+                                    onclick="openChangeRoleModal(<?= (int)$u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= htmlspecialchars($u['role'], ENT_QUOTES) ?>')"
+                                    title="Nhấn để chỉnh sửa vai trò"
+                                    aria-label="Chỉnh sửa vai trò tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>">
+                              <i class="fa-solid fa-user-graduate me-1"></i>Sinh viên<i class="fa-solid fa-pen ms-1 admin-role-edit-cue"></i>
+                            </button>
                           <?php elseif ($u['role'] === 'it_staff'): ?>
-                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="fa-solid fa-headset me-1"></i>Phòng IT</span>
+                            <button type="button"
+                                    class="badge admin-role-pill-btn bg-info-subtle text-info-emphasis border border-info-subtle"
+                                    onclick="openChangeRoleModal(<?= (int)$u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= htmlspecialchars($u['role'], ENT_QUOTES) ?>')"
+                                    title="Nhấn để chỉnh sửa vai trò"
+                                    aria-label="Chỉnh sửa vai trò tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>">
+                              <i class="fa-solid fa-headset me-1"></i>Phòng IT<i class="fa-solid fa-pen ms-1 admin-role-edit-cue"></i>
+                            </button>
                           <?php else: ?>
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa-solid fa-shield-halved me-1"></i>Quản trị viên</span>
+                            <button type="button"
+                                    class="badge admin-role-pill-btn bg-danger-subtle text-danger border border-danger-subtle"
+                                    onclick="openChangeRoleModal(<?= (int)$u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= htmlspecialchars($u['role'], ENT_QUOTES) ?>')"
+                                    title="Nhấn để chỉnh sửa vai trò"
+                                    aria-label="Chỉnh sửa vai trò tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>">
+                              <i class="fa-solid fa-shield-halved me-1"></i>Quản trị viên<i class="fa-solid fa-pen ms-1 admin-role-edit-cue"></i>
+                            </button>
                           <?php endif; ?>
                         </td>
                         <td>
@@ -3727,41 +3746,53 @@ $aiSettings = loadAiSettings();
                           <div class="text-muted mt-1" style="font-size:0.71rem"><?= htmlspecialchars($expInfo['sublabel']) ?></div>
                         </td>
                         <td class="text-end">
-                          <!-- Cấp / Đổi Mật khẩu -->
-                          <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.75rem" 
-                                  onclick="openResetPasswordModal(<?= $u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= htmlspecialchars($u['full_name'] ?? '', ENT_QUOTES) ?>')"
-                                  title="Đổi hoặc cấp mật khẩu mới cho tài khoản này">
-                            <i class="fa-solid fa-key me-1"></i>Cấp MK
-                          </button>
-
-                          <!-- Đổi Vai Trò -->
-                          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1" style="font-size:0.75rem" 
-                                  onclick="openChangeRoleModal(<?= $u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= $u['role'] ?>')"
-                                  title="Phân quyền vai trò người dùng">
-                            <i class="fa-solid fa-user-gear me-1"></i>Vai trò
-                          </button>
-
-                          <!-- Khóa / Mở Khóa Tài Khoản -->
-                          <?php if ((int)$u['id'] !== $adminId): ?>
-                            <form method="POST" action="index.php" class="d-inline ms-1" onsubmit="return confirm('Bạn có chắc muốn <?= ($u['status'] ?? 'active') === 'locked' ? 'mở khóa' : 'tạm khóa' ?> tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>?');">
-                              <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                              <input type="hidden" name="action" value="toggle_user_status" />
-                              <input type="hidden" name="user_id" value="<?= $u['id'] ?>" />
-                              <button type="submit" class="btn btn-sm <?= ($u['status'] ?? 'active') === 'locked' ? 'btn-outline-success' : 'btn-outline-warning' ?> py-0 px-2" style="font-size:0.75rem" title="<?= ($u['status'] ?? 'active') === 'locked' ? 'Mở khóa tài khoản' : 'Khóa tài khoản' ?>">
-                                <i class="fa-solid <?= ($u['status'] ?? 'active') === 'locked' ? 'fa-lock-open' : 'fa-lock' ?>"></i>
-                              </button>
-                            </form>
-
-                            <!-- Xóa Tài Khoản -->
-                            <form method="POST" action="index.php" class="d-inline ms-1" onsubmit="return confirm('Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?> khỏi hệ thống?');">
-                              <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                              <input type="hidden" name="action" value="delete_user" />
-                              <input type="hidden" name="user_id" value="<?= $u['id'] ?>" />
-                              <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.75rem" title="Xóa tài khoản này">
-                                <i class="fa-regular fa-trash-can"></i>
-                              </button>
-                            </form>
-                          <?php endif; ?>
+                          <div class="dropdown d-inline-block admin-user-action-dropdown">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary admin-gear-btn"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-popper-config='{"strategy":"fixed"}'
+                                    aria-expanded="false"
+                                    title="Hành động quản lý"
+                                    aria-label="Hành động quản lý tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>">
+                              <i class="fa-solid fa-gear"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm admin-gear-menu">
+                              <li>
+                                <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+                                        onclick="openResetPasswordModal(<?= (int)$u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= htmlspecialchars($u['full_name'] ?? '', ENT_QUOTES) ?>')">
+                                  <i class="fa-solid fa-key text-primary fa-fw"></i>
+                                  <span>Cấp mật khẩu</span>
+                                </button>
+                              </li>
+                              <?php if ((int)$u['id'] !== $adminId): ?>
+                                <li>
+                                  <form method="POST" action="index.php" class="m-0"
+                                        onsubmit="return confirm('Bạn có chắc muốn <?= ($u['status'] ?? 'active') === 'locked' ? 'mở khóa' : 'tạm khóa' ?> tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>?');">
+                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                                    <input type="hidden" name="action" value="toggle_user_status" />
+                                    <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>" />
+                                    <button type="submit" class="dropdown-item d-flex align-items-center gap-2 <?= ($u['status'] ?? 'active') === 'locked' ? 'text-success' : 'text-warning-emphasis' ?>">
+                                      <i class="fa-solid <?= ($u['status'] ?? 'active') === 'locked' ? 'fa-lock-open text-success' : 'fa-lock text-warning' ?> fa-fw"></i>
+                                      <span><?= ($u['status'] ?? 'active') === 'locked' ? 'Mở khóa tài khoản' : 'Khóa tài khoản' ?></span>
+                                    </button>
+                                  </form>
+                                </li>
+                                <li><hr class="dropdown-divider my-1"></li>
+                                <li>
+                                  <form method="POST" action="index.php" class="m-0"
+                                        onsubmit="return confirm('Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản <?= htmlspecialchars($u['username'], ENT_QUOTES) ?> khỏi hệ thống?');">
+                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                                    <input type="hidden" name="action" value="delete_user" />
+                                    <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>" />
+                                    <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">
+                                      <i class="fa-regular fa-trash-can fa-fw"></i>
+                                      <span>Xóa tài khoản</span>
+                                    </button>
+                                  </form>
+                                </li>
+                              <?php endif; ?>
+                            </ul>
+                          </div>
                         </td>
                       </tr>
                     <?php endforeach; endif; ?>

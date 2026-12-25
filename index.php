@@ -148,9 +148,9 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Base & Modal Stylesheet -->
   <link rel="stylesheet" href="assets/css/style.css?v=4.2" />
   <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="assets/css/ai_chat.css?v=3.0" />
+  <link rel="stylesheet" href="assets/css/ai_chat.css?v=3.1" />
   <!-- Modern Dashboard Stylesheet -->
-  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.4" />
+  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.5" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');

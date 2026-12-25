@@ -835,3 +835,103 @@ body.admin-dashboard #fifoTable tr.table-warning > td {
 .admin-dashboard .sla-metric-card i.text-success {
   color: currentColor !important;
 }
+
+/* ── Account Management: Clickable Role Pill & Gear Action Dropdown ────── */
+.admin-role-pill-btn {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.admin-role-pill-btn:hover,
+.admin-role-pill-btn:focus-visible {
+  filter: brightness(0.96);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.2);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.admin-role-edit-cue {
+  font-size: 0.62rem;
+  opacity: 0.65;
+  transition: opacity 0.12s ease;
+}
+
+.admin-role-pill-btn:hover .admin-role-edit-cue,
+.admin-role-pill-btn:focus-visible .admin-role-edit-cue {
+  opacity: 1;
+}
+
+.admin-gear-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  color: var(--adm-text-secondary);
+  border-color: var(--adm-border);
+  background: var(--adm-surface);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-gear-btn:hover,
+.admin-gear-btn[aria-expanded="true"] {
+  background: var(--adm-surface-subtle);
+  border-color: var(--adm-accent);
+  color: var(--adm-accent);
+}
+
+.admin-gear-btn i {
+  transition: transform 0.2s ease;
+}
+
+.admin-gear-btn[aria-expanded="true"] i {
+  transform: rotate(45deg);
+}
+
+.admin-gear-menu {
+  min-width: 195px;
+  padding: 6px;
+  border-radius: 9px;
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  z-index: 1065;
+}
+
+.admin-gear-menu .dropdown-item {
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--adm-text);
+}
+
+.admin-gear-menu .dropdown-item:hover,
+.admin-gear-menu .dropdown-item:focus {
+  background: var(--adm-surface-subtle);
+}
+
+[data-theme="dark"] .admin-gear-menu {
+  background: #1a1d21;
+  border-color: #2e333b;
+}
+
+[data-theme="dark"] .admin-gear-menu .dropdown-item {
+  color: #eceff4;
+}
+
+[data-theme="dark"] .admin-gear-menu .dropdown-item:hover,
+[data-theme="dark"] .admin-gear-menu .dropdown-item:focus {
+  background: #282d34;
+}
+
+[data-theme="dark"] .admin-role-pill-btn:hover,
+[data-theme="dark"] .admin-role-pill-btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(56, 168, 157, 0.35);
+}

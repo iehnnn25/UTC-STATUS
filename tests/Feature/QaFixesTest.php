@@ -1073,4 +1073,50 @@ class QaFixesTest extends TestCase
             }
         }
     }
+
+    public function testGreenAiLauncherAndCompactAccountManagementUi(): void
+    {
+        $root = dirname(__DIR__, 2);
+
+        $modernCss = (string) file_get_contents($root . '/assets/css/uth-modern.css');
+        $aiChatCss = (string) file_get_contents($root . '/assets/css/ai_chat.css');
+        $adminCss  = (string) file_get_contents($root . '/assets/css/admin.css');
+        $indexSrc  = (string) file_get_contents($root . '/index.php');
+
+        // 1. Nút nổi Trợ lý UTH màu xanh lá nổi bật trên cả uth-modern.css và ai_chat.css
+        $this->assertStringContainsString('background: #16a34a !important;', $modernCss);
+        $this->assertStringContainsString('color: #ffffff !important;', $modernCss);
+        $this->assertStringContainsString('background: #16a34a;', $aiChatCss);
+        $this->assertStringContainsString('color: #ffffff;', $aiChatCss);
+        $this->assertStringContainsString('assets/css/ai_chat.css?v=3.1', $indexSrc);
+        $this->assertStringContainsString('assets/css/uth-modern.css?v=2.5', $indexSrc);
+
+        // 2. CSS cho badge vai trò bấm được & menu bánh răng
+        $this->assertStringContainsString('.admin-role-pill-btn', $adminCss);
+        $this->assertStringContainsString('.admin-gear-btn', $adminCss);
+        $this->assertStringContainsString('.admin-gear-menu', $adminCss);
+
+        // 3. Render Admin Dashboard và kiểm chứng UI Quản lý tài khoản
+        $adminRes = $this->callEndpoint('admin/index.php', [], [], [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin',
+        ]);
+        $html = $adminRes['stdout'];
+
+        $this->assertStringContainsString('Quản lý tài khoản', $html);
+        $this->assertFalse(str_contains($html, 'Tài Khoản &amp; Sinh Viên'), 'Đã đổi sang Quản lý tài khoản.');
+        $this->assertFalse(str_contains($html, 'Quản Lý Tài Khoản &amp; Sinh Viên'), 'Đã đổi tiêu đề sang Quản lý tài khoản.');
+        $this->assertStringContainsString('admin-role-pill-btn', $html);
+        $this->assertStringContainsString('onclick="openChangeRoleModal(', $html);
+        $this->assertFalse(str_contains($html, 'fa-user-gear me-1"></i>Vai trò'), 'Đã gộp nút xám Vai trò vào badge màu.');
+        $this->assertStringContainsString('admin-gear-btn', $html);
+        $this->assertStringContainsString('fa-gear', $html);
+        $this->assertStringContainsString('data-bs-popper-config=\'{"strategy":"fixed"}\'', $html);
+        $this->assertStringContainsString('Cấp mật khẩu', $html);
+        $this->assertStringContainsString('Khóa tài khoản', $html);
+        $this->assertStringContainsString('Xóa tài khoản', $html);
+        $this->assertStringContainsString('assets/css/ai_chat.css?v=3.1', $html);
+        $this->assertStringContainsString('assets/css/admin.css?v=3.5', $html);
+    }
 }
