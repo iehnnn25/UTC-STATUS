@@ -111,7 +111,7 @@ function switchAdminTab(targetSelector) {
       btn.classList.toggle('active', isMatch);
       btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
     });
-    document.querySelectorAll('.admin-content > .tab-content > .tab-pane, #adminTabContent > .tab-pane').forEach(pane => {
+    document.querySelectorAll('#adminTabsContent > .tab-pane, #adminTabContent > .tab-pane, .admin-content-body > .tab-content > .tab-pane').forEach(pane => {
       const isMatch = pane === targetPane;
       pane.classList.toggle('active', isMatch);
       pane.classList.toggle('show', isMatch);
@@ -148,6 +148,12 @@ function initAdminTabHashNavigation() {
     const activeBtn = document.querySelector('#adminTabs button.nav-link.active');
     if (activeBtn) updateAdminSectionTitle(activeBtn);
   }
+
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash) {
+      switchAdminTab(window.location.hash);
+    }
+  });
 }
 
 // ── Filter Helpers (Services, Incidents, Maintenances, Groups, Users, Audit, Subscribers) ──

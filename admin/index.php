@@ -5477,7 +5477,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Admin UI & Filter Helpers -->
-  <script src="../assets/js/admin.js?v=2.0"></script>
+  <script src="../assets/js/admin.js?v=2.1"></script>
   <!-- Chart.js Config & Modal Helpers -->
   <script>
   document.addEventListener('DOMContentLoaded', () => {

@@ -806,6 +806,23 @@ class QaFixesTest extends TestCase
             $adminSrc = (string) file_get_contents($root . '/admin/index.php');
             $this->assertStringContainsString('id="modalQuickReplyFifo"', $adminSrc);
             $this->assertStringContainsString("case 'quick_reply_fifo_incident':", $adminSrc);
+
+            // 9. Gemini function declarations không chứa properties rỗng (tránh lỗi HTTP 400 của Gemini v1beta)
+            require_once $root . '/config/ai_agent.php';
+            $decls = buildGeminiFunctionDeclarations('admin');
+            $paramlessChecked = [];
+            foreach ($decls as $decl) {
+                if (in_array($decl['name'], ['check_my_reports', 'get_system_health_report', 'get_my_notifications', 'list_it_announcements'], true)) {
+                    $this->assertFalse(isset($decl['parameters']), "Tool không tham số {$decl['name']} không được gửi parameters rỗng cho Gemini v1beta.");
+                    $paramlessChecked[] = $decl['name'];
+                }
+            }
+            $this->assertSame(4, count($paramlessChecked));
+
+            // 10. assets/js/admin.js dùng đúng selector #adminTabsContent và lắng nghe hashchange
+            $adminJs = (string) file_get_contents($root . '/assets/js/admin.js');
+            $this->assertStringContainsString('#adminTabsContent > .tab-pane', $adminJs);
+            $this->assertStringContainsString("addEventListener('hashchange'", $adminJs);
         } finally {
             putenv($origDisable === false ? 'UTH_MAIL_DISABLE_SMTP' : "UTH_MAIL_DISABLE_SMTP={$origDisable}");
             if ($reportId > 0) {

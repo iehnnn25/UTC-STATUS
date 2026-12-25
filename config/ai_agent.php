@@ -1404,7 +1404,6 @@ function buildGeminiFunctionDeclarations(string $role): array
         'check_my_reports' => [
             'name'        => 'check_my_reports',
             'description' => 'Tra cứu các báo cáo sự cố FIFO mà người dùng hiện tại đã gửi và thứ tự xử lý.',
-            'parameters'  => ['type' => 'OBJECT', 'properties' => (object) []],
         ],
         'create_incident_report' => [
             'name'        => 'create_incident_report',
@@ -1445,7 +1444,6 @@ function buildGeminiFunctionDeclarations(string $role): array
         'get_system_health_report' => [
             'name'        => 'get_system_health_report',
             'description' => '[Admin] Tổng hợp báo cáo vận hành hệ thống: SLA, dịch vụ, FIFO, khóa bảo trì, tài khoản.',
-            'parameters'  => ['type' => 'OBJECT', 'properties' => (object) []],
         ],
         'update_service_status' => [
             'name'        => 'update_service_status',
@@ -1500,12 +1498,10 @@ function buildGeminiFunctionDeclarations(string $role): array
         'get_my_notifications' => [
             'name'        => 'get_my_notifications',
             'description' => 'Lấy các thông báo mới nhất của người dùng (sự cố đang mở, lịch bảo trì và phản hồi nhanh từ Admin trên báo cáo đã gửi).',
-            'parameters'  => ['type' => 'OBJECT', 'properties' => (object) []],
         ],
         'list_it_announcements' => [
             'name'        => 'list_it_announcements',
             'description' => '[Admin] Xem danh sách thông báo nội bộ do Phòng ban IT gửi về hệ thống.',
-            'parameters'  => ['type' => 'OBJECT', 'properties' => (object) []],
         ],
         'quick_reply_fifo_report' => [
             'name'        => 'quick_reply_fifo_report',
@@ -1567,7 +1563,7 @@ TEXT;
     $contents[] = ['role' => 'user', 'parts' => [['text' => $userMessage]]];
 
     $preferredModel = trim($model) !== '' ? trim($model) : 'gemini-2.5-flash';
-    $modelChain     = array_values(array_unique([$preferredModel, 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']));
+    $modelChain     = array_values(array_unique([$preferredModel, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-pro']));
     $declarations   = buildGeminiFunctionDeclarations((string) $actor['role']);
     $traces         = [];
     $refreshUi      = false;
@@ -1601,7 +1597,14 @@ TEXT;
             curl_close($ch);
 
             if ($httpCode !== 200 || !is_string($rawResp)) {
-                error_log("[UTH AI Agent] Gemini model {$activeModel} returned HTTP {$httpCode}");
+                $errSnippet = '';
+                if (is_string($rawResp) && $rawResp !== '') {
+                    $errJson = json_decode($rawResp, true);
+                    if (is_array($errJson) && !empty($errJson['error']['message'])) {
+                        $errSnippet = ' - ' . mb_substr((string) $errJson['error']['message'], 0, 200, 'UTF-8');
+                    }
+                }
+                error_log("[UTH AI Agent] Gemini model {$activeModel} returned HTTP {$httpCode}{$errSnippet}");
                 $modelFailed = true;
                 break;
             }
