@@ -1139,30 +1139,46 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <form id="formUserReport">
+          <?php $isStudentReportLocked = ($adminRole === 'student'); ?>
           <div class="modal-body p-4" id="repFields">
             <div class="alert alert-info py-2 small mb-3">
               <i class="fa-solid fa-circle-info me-1"></i>
               Nếu bạn phát hiện sự cố gián đoạn dịch vụ, hãy gửi thông tin mô tả bên dưới. Đội ngũ IT Trung tâm CNTT sẽ
               tiếp nhận và tiến hành quy trình phân loại xử lý ngay.
+              <?php if ($isStudentReportLocked): ?>
+                <div class="mt-1 fw-600"><i class="fa-solid fa-lock me-1"></i>Họ tên, Email và Mã sinh viên đã được tự động điền và cố định theo tài khoản của bạn.</div>
+              <?php endif; ?>
             </div>
 
             <div class="row g-3 mb-3">
               <div class="col-md-6">
                 <label class="form-label small fw-600">Họ và tên người báo cáo <span
                     class="text-danger">*</span></label>
-                <input type="text" id="repName" class="form-control" placeholder="Nguyễn Văn An" required />
+                <input type="text" id="repName"
+                  class="form-control<?= $isStudentReportLocked ? ' bg-body-secondary' : '' ?>"
+                  value="<?= $isStudentReportLocked ? htmlspecialchars($adminName, ENT_QUOTES, 'UTF-8') : '' ?>"
+                  placeholder="Nguyễn Văn An"
+                  <?= $isStudentReportLocked ? 'readonly' : '' ?> required />
               </div>
               <div class="col-md-6">
                 <label class="form-label small fw-600">Email liên hệ nhận phản hồi <span
                     class="text-danger">*</span></label>
-                <input type="email" id="repEmail" class="form-control" placeholder="vd: annv0123@ut.edu.vn" required />
+                <input type="email" id="repEmail"
+                  class="form-control<?= $isStudentReportLocked ? ' bg-body-secondary' : '' ?>"
+                  value="<?= $isStudentReportLocked ? htmlspecialchars($currentUserEmail, ENT_QUOTES, 'UTF-8') : '' ?>"
+                  placeholder="vd: annv0123@ut.edu.vn"
+                  <?= $isStudentReportLocked ? 'readonly' : '' ?> required />
               </div>
             </div>
 
             <div class="row g-3 mb-3">
               <div class="col-md-6">
                 <label class="form-label small fw-600">Mã sinh viên / Cán bộ <span class="text-muted">(nếu có)</span></label>
-                <input type="text" id="repStudentCode" class="form-control" placeholder="VD: 2251120123" />
+                <input type="text" id="repStudentCode"
+                  class="form-control<?= $isStudentReportLocked ? ' bg-body-secondary' : '' ?>"
+                  value="<?= $isStudentReportLocked ? htmlspecialchars($currentUsername, ENT_QUOTES, 'UTF-8') : '' ?>"
+                  placeholder="VD: 2251120123"
+                  <?= $isStudentReportLocked ? 'readonly' : '' ?> />
               </div>
               <div class="col-md-6">
                 <label class="form-label small fw-600">Mức độ ảnh hưởng dự kiến</label>
@@ -1254,9 +1270,6 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <div class="d-flex gap-2 flex-wrap">
               <button type="button" class="btn btn-sm btn-outline-secondary" onclick="markAllNotificationsRead()">
                 <i class="fa-solid fa-check-double me-1"></i>Đánh dấu đã đọc
-              </button>
-              <button type="button" class="btn btn-sm btn-outline-teal" onclick="modals['modalNotificationsCenter']?.hide(); openSubscribeModal();">
-                <i class="fa-regular fa-envelope me-1"></i>Đăng ký nhận Email
               </button>
             </div>
           </div>
@@ -1543,9 +1556,9 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.8"></script>
+  <script src="assets/js/app.js?v=4.9"></script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="assets/js/ai_chat.js?v=3.2"></script>
+  <script src="assets/js/ai_chat.js?v=3.3"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

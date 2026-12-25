@@ -36,7 +36,7 @@ function loadAiSettings(): array {
     $envKey = trim((string) (getenv('GEMINI_API_KEY') ?: getenv('UTH_GEMINI_API_KEY') ?: ''));
     $defaults = [
         'gemini_api_key'       => $envKey,
-        'gemini_model'         => 'gemini-2.5-pro',
+        'gemini_model'         => 'gemini-2.5-flash',
         'temperature'          => 0.35,
         'prefer_smart_offline' => false,
         'sound_enabled'        => true,
@@ -338,9 +338,14 @@ TEXT;
  * Chạy 100% không phụ thuộc Internet hay API Key bên ngoài.
  * Phân tích câu hỏi tự nhiên, ngữ cảnh hội thoại nhiều lượt và trích xuất số liệu chuẩn xác từ MySQL.
  */
-function querySmartOfflineEngine(string $message, array $ctx, array $history = []): array {
+function querySmartOfflineEngine(string $message, array $ctx, array $history = [], ?array $actor = null): array {
     $msgLower = mb_strtolower(trim($message), 'UTF-8');
     $msgNormalized = removeVietnameseAccents($message);
+    $role = is_array($actor) ? (string) ($actor['role'] ?? 'guest') : 'guest';
+    $userName = is_array($actor) ? trim((string) ($actor['full_name'] ?? '')) : '';
+    $greetName = ($userName !== '' && $role !== 'guest') ? " {$userName}" : '';
+    $isAdmin = ($role === 'admin');
+    $isStudent = ($role === 'student');
 
     // Xác định chủ đề từ tin nhắn trước nếu câu hỏi ngắn dạng follow-up
     $prevTopic = '';
@@ -351,6 +356,179 @@ function querySmartOfflineEngine(string $message, array $ctx, array $history = [
             $prevTopic = 'wifi';
         } elseif (str_contains($lastText, 'su co') || str_contains($lastText, 'loi') || str_contains($lastText, 'bao cao')) {
             $prevTopic = 'incident';
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 0. GIAO TIẾP TỰ NHIÊN: CHÀO HỎI, CẢM ƠN, TẠM BIỆT, NĂNG LỰC & TROUBLESHOOTING
+    // ─────────────────────────────────────────────────────────────
+    $isGreetingOnly = preg_match('/^(xin chao|chao|hello|hi|hey|alo|chao ban|chao ad|chao buoi sang|chao buoi chieu|chao buoi toi|good morning|good afternoon|good evening)[\s!.,?~]*$/u', $msgNormalized) === 1;
+    if ($isGreetingOnly) {
+        $op = (int) ($ctx['services']['operational'] ?? 0);
+        $tot = (int) ($ctx['services']['total'] ?? 0);
+        $incCount = count($ctx['active_incidents'] ?? []);
+        $roleHint = $isAdmin
+            ? 'Mình có thể giúp bạn xem hàng đợi FIFO, thống kê hệ thống, gửi phản hồi nhanh cho sinh viên, đổi trạng thái dịch vụ, tạo lịch bảo trì hoặc bật/tắt khóa bảo trì tổng.'
+            : ($isStudent
+                ? 'Mình có thể kiểm tra tình trạng dịch vụ CNTT, xem thông báo mới, kiểm tra tiến độ báo cáo của bạn, giúp tạo báo cáo sự cố FIFO hoặc đăng ký nhận email thông báo.'
+                : 'Mình có thể hỗ trợ tra cứu trạng thái LMS, Wi-Fi eduroam, Cổng tín chỉ và lịch bảo trì hệ thống UTH.');
+        return [
+            'success'     => true,
+            'message'     => "Chào{$greetName}! Rất vui được hỗ trợ bạn hôm nay.\n\nHiện hệ thống UTH STATUS đang có **{$op}/{$tot} dịch vụ hoạt động bình thường**"
+                . ($incCount > 0 ? " và **{$incCount} sự cố** đang được theo dõi." : ' và chưa ghi nhận sự cố chung nào.')
+                . "\n\n{$roleHint} Bạn đang cần mình giúp gì hoặc muốn trò chuyện về vấn đề nào?",
+            'provider'    => 'smart_offline',
+            'suggestions' => $isAdmin
+                ? ['Xem hàng đợi FIFO chờ xử lý', 'Báo cáo tổng quan hệ thống hôm nay', 'Thông báo từ Phòng ban IT']
+                : ['Có dịch vụ nào đang gặp sự cố không?', 'Kiểm tra báo cáo của tôi', 'Thông báo mới nhất của tôi'],
+        ];
+    }
+
+    if (preg_match('/^(cam on|cam on ban|cam on nhieu|thanks|thank you|tks|ty|ok|oke|okay|da hieu|hieu roi|tuyet voi|tot qua|hay qua|gioi qua|dc roi|duoc roi)[\s!.,?~]*$/u', $msgNormalized) === 1) {
+        $replies = [
+            "Không có gì đâu{$greetName}! Khi nào cần kiểm tra dịch vụ, báo sự cố hay trao đổi thêm cứ nhắn mình nhé.",
+            "Rất vui khi giúp được bạn{$greetName}! Nếu có phát sinh lỗi gì khác trên hệ thống UTH, cứ gọi mình bất cứ lúc nào.",
+        ];
+        return [
+            'success'     => true,
+            'message'     => $replies[crc32($msgNormalized) % count($replies)],
+            'provider'    => 'smart_offline',
+            'suggestions' => $isAdmin
+                ? ['Xem hàng đợi FIFO chờ xử lý', 'Báo cáo tổng quan hệ thống hôm nay']
+                : ['Trạng thái hệ thống hiện tại', 'Lịch bảo trì sắp tới'],
+        ];
+    }
+
+    if (preg_match('/^(tam biet|bye|bye bye|goodbye|hen gap lai|chao tam biet|di day)[\s!.,?~]*$/u', $msgNormalized) === 1) {
+        return [
+            'success'     => true,
+            'message'     => "Tạm biệt{$greetName}! Chúc bạn một ngày học tập và làm việc thật hiệu quả. Mình luôn trực tuyến 24/7 khi bạn cần hỗ trợ!",
+            'provider'    => 'smart_offline',
+            'suggestions' => ['Trạng thái hệ thống hiện tại'],
+        ];
+    }
+
+    if (
+        str_contains($msgNormalized, 'ban la ai')
+        || str_contains($msgNormalized, 'ten gi')
+        || str_contains($msgNormalized, 'ban lam duoc gi')
+        || str_contains($msgNormalized, 'lam duoc nhung gi')
+        || str_contains($msgNormalized, 'co the lam gi')
+        || str_contains($msgNormalized, 'chuc nang cua ban')
+        || str_contains($msgNormalized, 'quyen han')
+    ) {
+        if ($isAdmin) {
+            $capMsg = "Mình là **Trợ lý UTH** dành cho **Quản trị viên**. Trong phạm vi quyền hạn của bạn, mình có thể:\n\n"
+                . "• **Trò chuyện & giải đáp** linh hoạt về vận hành hệ thống CNTT, quy trình xử lý sự cố và cách hướng dẫn sinh viên.\n"
+                . "• **Xem hàng đợi FIFO** và **báo cáo tổng quan** SLA, dịch vụ, số sự cố đang mở.\n"
+                . "• **Xem thông báo từ Phòng ban IT** gửi về hệ thống.\n"
+                . "• **Phản hồi nhanh báo cáo `#ID`** gửi trực tiếp cho sinh viên (qua email + mục báo cáo đã gửi).\n"
+                . "• **Đổi trạng thái dịch vụ**, **tạo lịch bảo trì**, **xử lý/đóng báo cáo FIFO** và **bật/tắt khóa bảo trì tổng 503** (luôn có nút xác nhận an toàn trước khi ghi dữ liệu).";
+        } elseif ($isStudent) {
+            $capMsg = "Mình là **Trợ lý UTH** hỗ trợ **Sinh viên**. Trong phạm vi quyền hạn của bạn, mình có thể:\n\n"
+                . "• **Trò chuyện & tư vấn** khi bạn gặp lỗi trên LMS, Wi-Fi eduroam, Email sinh viên, Cổng đăng ký học phần...\n"
+                . "• **Kiểm tra trạng thái trực tiếp** để biết lỗi đang ở phía hệ thống trường hay do thiết bị/tài khoản cá nhân.\n"
+                . "• **Xem thông báo mới nhất** (sự cố, bảo trì, tin CNTT và phản hồi nhanh từ Admin).\n"
+                . "• **Tạo báo cáo sự cố FIFO** bằng câu nói tự nhiên và **tra cứu tiến độ báo cáo đã gửi**.\n"
+                . "• **Đăng ký nhận email thông báo** cho tài khoản của bạn.";
+        } else {
+            $capMsg = "Mình là **Trợ lý UTH** — hỗ trợ tra cứu trạng thái trực tiếp các dịch vụ CNTT của ĐH GTVT TP.HCM, xem lịch bảo trì và hướng dẫn kỹ thuật. Đăng nhập tài khoản Sinh viên hoặc Admin để mở thêm các thao tác trực tiếp theo phân quyền nhé!";
+        }
+        return [
+            'success'     => true,
+            'message'     => $capMsg,
+            'provider'    => 'smart_offline',
+            'suggestions' => $isAdmin
+                ? ['Xem hàng đợi FIFO chờ xử lý', 'Thông báo từ Phòng ban IT', 'Báo cáo tổng quan hệ thống hôm nay']
+                : ['Kiểm tra báo cáo của tôi', 'Thông báo mới nhất của tôi', 'Mình không vào được LMS'],
+        ];
+    }
+
+    if (
+        str_contains($msgNormalized, 'khoe khong')
+        || str_contains($msgNormalized, 'co khoe khong')
+        || str_contains($msgNormalized, 'may gio roi')
+        || str_contains($msgNormalized, 'hom nay ngay may')
+        || str_contains($msgNormalized, 'buon qua')
+        || str_contains($msgNormalized, 'met qua')
+        || str_contains($msgNormalized, 'chan qua')
+    ) {
+        if (str_contains($msgNormalized, 'may gio') || str_contains($msgNormalized, 'ngay may')) {
+            $msgOut = "Bây giờ là **{$ctx['current_time']}** (theo giờ máy chủ UTH STATUS). Bạn cần mình kiểm tra lịch bảo trì hay trạng thái dịch vụ hôm nay không?";
+        } elseif (str_contains($msgNormalized, 'buon') || str_contains($msgNormalized, 'met') || str_contains($msgNormalized, 'chan')) {
+            $msgOut = "Nghe có vẻ hôm nay bạn hơi mệt rồi{$greetName}. Nghỉ tay vài phút uống chút nước nhé! Nếu đang gặp lỗi LMS, Wi-Fi hay nộp bài làm bạn khó chịu thì cứ kể mình nghe, mình kiểm tra phụ bạn ngay.";
+        } else {
+            $msgOut = "Mình vẫn chạy ổn định 24/7 và sẵn sàng hỗ trợ{$greetName}! Hôm nay bạn cần kiểm tra dịch vụ nào hay trao đổi chuyện gì?";
+        }
+        return [
+            'success'     => true,
+            'message'     => $msgOut,
+            'provider'    => 'smart_offline',
+            'suggestions' => ['Trạng thái hệ thống hiện tại', 'Bạn làm được những gì?'],
+        ];
+    }
+
+    // Phát hiện câu mô tả lỗi cá nhân tự nhiên ("mình không vào được LMS", "email bị lỗi", "eduroam lag quá"...)
+    $hasSymptomWord = (
+        str_contains($msgNormalized, 'khong vao duoc')
+        || str_contains($msgNormalized, 'ko vao duoc')
+        || str_contains($msgNormalized, 'k vao duoc')
+        || str_contains($msgNormalized, 'khong dang nhap')
+        || str_contains($msgNormalized, 'bi loi')
+        || str_contains($msgNormalized, 'bi vang')
+        || str_contains($msgNormalized, 'trang trang')
+        || str_contains($msgNormalized, 'mat mang')
+        || str_contains($msgNormalized, 'bi lag')
+        || str_contains($msgNormalized, 'rot mang')
+    );
+    $mentionedSvc = null;
+    if ($hasSymptomWord) {
+        foreach (($ctx['services']['list'] ?? []) as $svcCandidate) {
+            $scNorm = removeVietnameseAccents((string) ($svcCandidate['name'] ?? ''));
+            $isMatch = ($scNorm !== '' && str_contains($msgNormalized, $scNorm))
+                || (str_contains($scNorm, 'lms') && (str_contains($msgNormalized, 'lms') || str_contains($msgNormalized, 'moodle')))
+                || (str_contains($scNorm, 'wifi') && (str_contains($msgNormalized, 'wifi') || str_contains($msgNormalized, 'wi-fi') || str_contains($msgNormalized, 'eduroam')))
+                || (str_contains($scNorm, 'email') && (str_contains($msgNormalized, 'email') || str_contains($msgNormalized, 'mail')))
+                || (str_contains($scNorm, 'dang ky') && (str_contains($msgNormalized, 'tin chi') || str_contains($msgNormalized, 'dang ky hoc phan') || str_contains($msgNormalized, 'dkhp')))
+                || (str_contains($scNorm, 'cong') && (str_contains($msgNormalized, 'portal') || str_contains($msgNormalized, 'cong sinh vien') || str_contains($msgNormalized, 'cong thong tin')))
+                || (str_contains($scNorm, 'hoc phi') && str_contains($msgNormalized, 'hoc phi'))
+                || (str_contains($scNorm, 'thu vien') && str_contains($msgNormalized, 'thu vien'))
+                || (str_contains($scNorm, 'teams') && str_contains($msgNormalized, 'teams'))
+                || (str_contains($scNorm, 'website') && (str_contains($msgNormalized, 'website') || str_contains($msgNormalized, 'web truong')));
+            if ($isMatch) {
+                $mentionedSvc = $svcCandidate;
+                break;
+            }
+        }
+        if (is_array($mentionedSvc)) {
+            $svcStatus = (string) ($mentionedSvc['status'] ?? 'operational');
+            $svcTitle = (string) ($mentionedSvc['name'] ?? 'Dịch vụ CNTT');
+            $statusMap = [
+                'operational'    => 'hoạt động bình thường',
+                'degraded'       => 'hiệu năng giảm',
+                'partial_outage' => 'gián đoạn một phần',
+                'major_outage'   => 'gặp sự cố nghiêm trọng',
+                'maintenance'    => 'đang bảo trì',
+            ];
+            $stVi = $statusMap[$svcStatus] ?? $svcStatus;
+            if ($svcStatus === 'operational') {
+                $tip = "Mình vừa kiểm tra trực tiếp thì **{$svcTitle}** hiện đang **{$stVi}** trên toàn hệ thống UTH (chưa ghi nhận sự cố diện rộng). Rất có thể lỗi đang nằm ở phía thiết bị hoặc phiên đăng nhập:\n\n"
+                    . "1. Thử **tải lại trang (`Ctrl + F5`)**, xóa cache trình duyệt hoặc mở bằng tab ẩn danh.\n"
+                    . "2. Kiểm tra lại kết nối mạng (chuyển thử 4G/5G hoặc ngắt rồi nối lại Wi-Fi).\n"
+                    . "3. Xác nhận đúng tài khoản sinh viên `@ut.edu.vn` và mật khẩu.\n\n"
+                    . "Nếu vẫn bị lỗi, bạn có thể nhắn mình câu dạng: *\"Báo lỗi {$svcTitle} ...\"* (hoặc bấm nút mở biểu mẫu bên dưới, nhớ đính kèm ảnh chụp nếu có) để Admin kiểm tra và phản hồi nhanh nhé!";
+            } else {
+                $tip = "Mình vừa kiểm tra trực tiếp thì **{$svcTitle}** hiện đang **{$stVi}** từ phía hệ thống trường (nên không phải lỗi do máy của bạn). Đội ngũ CNTT đang xử lý/bảo trì, bạn vui lòng chờ thêm một chút hoặc đăng ký nhận email thông báo để được báo ngay khi hệ thống ổn định trở lại.";
+            }
+            return [
+                'success'     => true,
+                'message'     => $tip,
+                'provider'    => 'smart_offline',
+                'actions'     => [['label' => 'Mở biểu mẫu báo sự cố', 'action' => 'openIncidentModal']],
+                'suggestions' => $svcStatus === 'operational'
+                    ? ["Báo lỗi {$svcTitle} không truy cập được", 'Kiểm tra báo cáo của tôi', 'Liên hệ hỗ trợ CNTT']
+                    : ['Lịch bảo trì sắp tới', 'Có sự cố nào đang mở không?'],
+            ];
         }
     }
 
@@ -814,7 +992,7 @@ function querySmartOfflineEngine(string $message, array $ctx, array $history = [
             'message'     => "**Hướng dẫn đổi mật khẩu tài khoản UTH STATUS**\n\n"
                 . "1. Nhấn vào **ảnh đại diện chữ cái viết tắt** ở góc trên bên phải màn hình.\n"
                 . "2. Chọn mục **Đổi mật khẩu**.\n"
-                . "3. Nhập **Mật khẩu hiện tại**, **Mật khẩu mới** (tối thiểu 6 ký tự) và **Xác nhận mật khẩu mới** → nhấn **Lưu mật khẩu mới**.\n\n"
+                . "3. Nhập **Mật khẩu hiện tại**, **Mật khẩu mới** (tối thiểu 8 ký tự gồm chữ hoa, chữ thường, số và ký tự đặc biệt) và **Xác nhận mật khẩu mới** → nhấn **Lưu mật khẩu mới**.\n\n"
                 . "*Lưu ý: Nếu bạn quên mật khẩu cũ, hãy đăng xuất và dùng mục **Quên mật khẩu** ở trang đăng nhập để nhận mã OTP qua email trường `@ut.edu.vn`.*",
             'provider'    => 'smart_offline',
             'suggestions' => ['Không nhận được mã OTP phải làm sao?', 'Tải ứng dụng trên điện thoại', 'Trạng thái hệ thống hiện tại'],
@@ -920,28 +1098,42 @@ function querySmartOfflineEngine(string $message, array $ctx, array $history = [
     }
 
     // ─────────────────────────────────────────────────────────────
-    // 15. CHÀO HỎI / CẢM ƠN / MẶC ĐỊNH
+    // 16. FALLBACK HỘI THOẠI THÔNG MINH (KHÔNG LẶP LẠI 1 THÔNG BÁO CỨNG NHẮC)
     // ─────────────────────────────────────────────────────────────
-    $reply = "👋 **Xin chào! Mình là Trợ lý Ảo UTH STATUS.**\n\n";
-    $reply .= "Mình có thể hỗ trợ bạn tra cứu tức thì thông tin hệ thống tại ĐH Giao thông Vận tải:\n";
-    $reply .= "• 🟢 **Trạng thái dịch vụ CNTT**: LMS Moodle, Wifi eduroam, Cổng tín chỉ, Đăng ký học phần...\n";
-    $reply .= "• 🛠️ **Sự cố & Lịch bảo trì**: Cập nhật tiến độ xử lý và kế hoạch bảo dưỡng trong tuần.\n";
-    $reply .= "• 📝 **Hướng dẫn báo cáo sự cố**: Tiếp nhận phản ánh lỗi vào hàng đợi ưu tiên FIFO.\n\n";
-    $reply .= "Bạn muốn hỏi về vấn đề gì hôm nay?";
+    $cleanUserText = trim($message);
+    $snippet = mb_strlen($cleanUserText, 'UTF-8') > 80
+        ? (mb_substr($cleanUserText, 0, 80, 'UTF-8') . '...')
+        : $cleanUserText;
+    $op = (int) ($ctx['services']['operational'] ?? 0);
+    $tot = (int) ($ctx['services']['total'] ?? 0);
+
+    if ($isAdmin) {
+        $reply = "Mình vừa nhận được tin nhắn *\"{$snippet}\"* nhưng chưa rõ bạn muốn mình thực hiện tác vụ quản trị nào.\n\n"
+            . "Hiện hệ thống có **{$op}/{$tot} dịch vụ hoạt động ổn định**. Bạn có thể nói tự nhiên hơn, ví dụ:\n"
+            . "• *\"Xem hàng đợi FIFO chờ xử lý\"* hoặc *\"Báo cáo tổng quan hệ thống\"*\n"
+            . "• *\"Phản hồi nhanh báo cáo #18 là lỗi do trình duyệt, hãy thử ẩn danh\"*\n"
+            . "• *\"Chuyển dịch vụ Thư viện số sang bảo trì\"* hoặc *\"Xem thông báo Phòng ban IT\"*";
+        $suggestions = ['Xem hàng đợi FIFO chờ xử lý', 'Báo cáo tổng quan hệ thống hôm nay', 'Thông báo từ Phòng ban IT', 'Bạn làm được những gì?'];
+        $actions = [['label' => 'Mở hàng đợi FIFO', 'action' => 'openIncidentModal']];
+    } elseif ($isStudent) {
+        $reply = "Mình đã đọc tin nhắn *\"{$snippet}\"* của bạn{$greetName}, nhưng cần bạn nói rõ thêm một chút để mình hỗ trợ đúng ý nhất!\n\n"
+            . "Mình có thể kiểm tra trực tiếp **{$op}/{$tot} dịch vụ CNTT**, đọc lịch bảo trì, xem thông báo/phản hồi từ Admin, hoặc gửi báo cáo sự cố giúp bạn — ví dụ:\n"
+            . "• *\"Mình không vào được LMS\"* (kiểm tra lỗi hệ thống hay do máy bạn)\n"
+            . "• *\"Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204\"*\n"
+            . "• *\"Kiểm tra báo cáo của tôi\"* hoặc *\"Thông báo mới nhất của tôi\"*";
+        $suggestions = ['Mình không vào được LMS', 'Kiểm tra báo cáo của tôi', 'Thông báo mới nhất của tôi', 'Bạn làm được những gì?'];
+        $actions = [['label' => 'Mở biểu mẫu báo sự cố', 'action' => 'openIncidentModal']];
+    } else {
+        $reply = "Mình đã nhận được *\"{$snippet}\"*, nhưng chưa chắc ý bạn cần hỏi về dịch vụ nào của trường. Bạn muốn kiểm tra **LMS Moodle**, **Wi-Fi eduroam**, **Email sinh viên**, **Cổng đăng ký học phần** hay **Lịch bảo trì**?";
+        $suggestions = ['Trạng thái hệ thống hiện tại', 'Có dịch vụ nào đang gặp sự cố không?', 'Lịch bảo trì sắp tới', 'Liên hệ hỗ trợ CNTT'];
+        $actions = [['label' => 'Xem lịch bảo trì', 'action' => 'openMaintenanceModal']];
+    }
 
     return [
         'success'     => true,
         'message'     => $reply,
         'provider'    => 'smart_offline',
-        'actions'     => [
-            ['label' => '⚠️ Báo Cáo Sự Cố', 'action' => 'openIncidentModal'],
-            ['label' => '🛠️ Lịch Bảo Trì', 'action' => 'openMaintenanceModal']
-        ],
-        'suggestions' => [
-            '🎓 Cổng đăng ký tín chỉ có ổn định không?',
-            '⚠️ Có dịch vụ nào đang gặp sự cố không?',
-            '🛠️ Lịch bảo trì trong tuần tới?',
-            '📶 Hướng dẫn kết nối Wi-Fi eduroam?'
-        ]
+        'actions'     => $actions,
+        'suggestions' => $suggestions,
     ];
 }

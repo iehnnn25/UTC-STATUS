@@ -563,7 +563,7 @@ class QaFixesTest extends TestCase
             putenv('GEMINI_API_KEY=test-env-key-123');
             $settings = loadAiSettings();
             $this->assertSame('test-env-key-123', $settings['gemini_api_key']);
-            $this->assertSame('gemini-2.5-pro', $settings['gemini_model']);
+            $this->assertSame('gemini-2.5-flash', $settings['gemini_model']);
         } finally {
             putenv($origEnv === false ? 'GEMINI_API_KEY' : "GEMINI_API_KEY={$origEnv}");
         }
@@ -702,5 +702,116 @@ class QaFixesTest extends TestCase
         $loginSrc = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/login.php');
         $this->assertStringContainsString('id="regPasswordRules"', $loginSrc);
         $this->assertStringContainsString('validateStrongPassword', $loginSrc);
+    }
+
+    public function testPdfUpgradesSmartAiLockedReportFieldsQuickReplyAndRemovedModalSubscribe(): void
+    {
+        $root = dirname(__DIR__, 2);
+
+        // 1. Kiểm tra đã bỏ nút "Nhận thông báo dịch vụ" trong modal chi tiết dịch vụ & modal thông báo
+        $appJs = (string) file_get_contents($root . '/assets/js/app.js');
+        $this->assertFalse(str_contains($appJs, 'Nhận thông báo dịch vụ'), 'Đã bỏ nút Nhận thông báo dịch vụ trong #modalServiceDetail');
+        $this->assertFalse(str_contains($appJs, 'Đăng ký nhận tin'), 'Đã bỏ nút Đăng ký nhận tin trong #modalServiceDetail (admin)');
+
+        // 2. Lấy tài khoản sinh viên thật trong DB
+        $stuRow = $this->pdo->query(
+            "SELECT id, username, full_name, email
+             FROM users
+             WHERE role = 'student' AND status = 'active' AND email IS NOT NULL AND email != ''
+             ORDER BY id ASC LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertTrue(is_array($stuRow) && !empty($stuRow['email']));
+
+        $stuSess = [
+            'admin_id'       => (int) $stuRow['id'],
+            'admin_name'     => (string) ($stuRow['full_name'] ?: $stuRow['username']),
+            'admin_username' => (string) $stuRow['username'],
+            'admin_role'     => 'student',
+        ];
+
+        // 3. Form báo cáo sự cố khóa chặt 3 ô họ tên, email, MSSV
+        $stuHtml = $this->callEndpoint('index.php', [], [], $stuSess, 'GET')['stdout'];
+        foreach (['repName', 'repEmail', 'repStudentCode'] as $fid) {
+            $this->assertTrue((bool) preg_match('/<input[^>]*id="' . $fid . '"[^>]*>/', $stuHtml, $fm), "Tìm thấy ô #{$fid}");
+            $this->assertStringContainsString('readonly', $fm[0], "Ô #{$fid} phải bị khóa readonly với sinh viên.");
+        }
+        $this->assertFalse(str_contains($stuHtml, 'Đăng ký nhận Email'), 'Đã bỏ nút Đăng ký nhận Email thừa trong modal thông báo.');
+
+        // 4. API report_incident.php ép dùng định danh tài khoản sinh viên từ DB dù client gửi giả mạo
+        $reportId = 0;
+        $origDisable = getenv('UTH_MAIL_DISABLE_SMTP');
+        putenv('UTH_MAIL_DISABLE_SMTP=1');
+        try {
+            $repRes = $this->callEndpoint('api/report_incident.php', [], [
+                'reporter_name'  => 'Tên Giả Mạo',
+                'student_code'   => 'FAKE999999',
+                'reporter_email' => 'fake.spoof@ut.edu.vn',
+                'title'          => 'QA PDF Test Khóa Định Danh & Phản Hồi Nhanh',
+                'description'    => 'Em không vào được LMS.',
+                'severity'       => 'medium',
+            ], $stuSess, 'POST');
+            $this->assertSame(201, $repRes['http_code']);
+            $reportId = (int) ($repRes['json']['report_id'] ?? 0);
+            $this->assertTrue($reportId > 0);
+
+            $rowStmt = $this->pdo->prepare('SELECT reporter_name, student_code, reporter_email FROM incident_reports WHERE id = :id');
+            $rowStmt->execute([':id' => $reportId]);
+            $repDb = $rowStmt->fetch(PDO::FETCH_ASSOC);
+            $this->assertSame((string) ($stuRow['full_name'] ?: $stuRow['username']), (string) ($repDb['reporter_name'] ?? ''));
+            $this->assertSame((string) $stuRow['username'], (string) ($repDb['student_code'] ?? ''));
+            $this->assertSame((string) $stuRow['email'], (string) ($repDb['reporter_email'] ?? ''));
+
+            // 5. Admin gửi phản hồi nhanh qua API (không công bố sự cố hệ thống) -> lưu admin_note & gửi email
+            $adminSess = ['admin_id' => 1, 'admin_name' => 'Admin', 'admin_username' => 'admin', 'admin_role' => 'admin'];
+            $qrRes = $this->callEndpoint('api/incident_queue.php', [], [
+                'report_id'   => $reportId,
+                'status'      => 'resolved',
+                'admin_note'  => 'Hệ thống bình thường, bạn xóa cache trình duyệt rồi thử lại nhé.',
+                'quick_reply' => 1,
+            ], $adminSess, 'POST');
+            $this->assertSame(200, $qrRes['http_code']);
+            $this->assertTrue((bool) ($qrRes['json']['success'] ?? false));
+            $this->assertTrue((bool) ($qrRes['json']['email_sent'] ?? false));
+
+            // Sinh viên thấy phản hồi trong api/my_reports.php
+            $myRes = $this->callEndpoint('api/my_reports.php', ['include_notifications' => '1'], [], $stuSess, 'GET');
+            $this->assertSame(200, $myRes['http_code']);
+            $matched = array_values(array_filter($myRes['json']['reports'] ?? [], fn($r) => (int) ($r['id'] ?? 0) === $reportId));
+            $this->assertSame(1, count($matched));
+            $this->assertStringContainsString('xóa cache trình duyệt', (string) ($matched[0]['admin_note'] ?? ''));
+
+            // 6. Admin AI Agent đề xuất thẻ xác nhận cho lệnh phản hồi nhanh
+            $aiQr = $this->callEndpoint('api/ai_chat.php', [], [
+                'message' => "Phản hồi nhanh báo cáo #{$reportId} là lỗi do mạng cá nhân",
+            ], $adminSess, 'POST');
+            $this->assertSame(200, $aiQr['http_code']);
+            $this->assertTrue((bool) ($aiQr['json']['success'] ?? false));
+            $this->assertSame('quick_reply_fifo_report', (string) ($aiQr['json']['pending_confirmation']['tool'] ?? ''));
+
+            // 7. Trợ lý UTH hội thoại tự nhiên (không trả thông báo cứng nhắc cũ)
+            $aiGreet = $this->callEndpoint('api/ai_chat.php', [], ['message' => 'Chào bạn'], $stuSess, 'POST');
+            $this->assertSame(200, $aiGreet['http_code']);
+            $this->assertStringContainsString('Chào', (string) ($aiGreet['json']['message'] ?? ''));
+            $this->assertFalse(str_contains((string) ($aiGreet['json']['message'] ?? ''), 'Mình là Trợ lý Ảo UTH STATUS.'));
+
+            $aiTrouble = $this->callEndpoint('api/ai_chat.php', [], ['message' => 'Mình không vào được LMS'], $stuSess, 'POST');
+            $this->assertSame(200, $aiTrouble['http_code']);
+            $this->assertStringContainsString('LMS', (string) ($aiTrouble['json']['message'] ?? ''));
+
+            $aiNotif = $this->callEndpoint('api/ai_chat.php', [], ['message' => 'Thông báo mới nhất của tôi'], $stuSess, 'POST');
+            $this->assertSame(200, $aiNotif['http_code']);
+            $this->assertStringContainsString('THÔNG BÁO MỚI NHẤT', (string) ($aiNotif['json']['message'] ?? ''));
+
+            // 8. Admin Dashboard có modal Phản hồi nhanh
+            $adminSrc = (string) file_get_contents($root . '/admin/index.php');
+            $this->assertStringContainsString('id="modalQuickReplyFifo"', $adminSrc);
+            $this->assertStringContainsString("case 'quick_reply_fifo_incident':", $adminSrc);
+        } finally {
+            putenv($origDisable === false ? 'UTH_MAIL_DISABLE_SMTP' : "UTH_MAIL_DISABLE_SMTP={$origDisable}");
+            if ($reportId > 0) {
+                $this->pdo->prepare('DELETE FROM incident_reports WHERE id = :id')->execute([':id' => $reportId]);
+                $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "incident_report" AND target_id = :id')->execute([':id' => $reportId]);
+            }
+        }
     }
 }

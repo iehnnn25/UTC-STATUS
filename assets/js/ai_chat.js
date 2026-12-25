@@ -215,12 +215,12 @@
   function buildWelcomePayload(role) {
     if (role === 'admin') {
       return {
-        text: "**Xin chào Quản trị viên!**\n\nMình là **Trợ lý UTH** — có thể trực tiếp truy vấn và điều phối hệ thống giúp bạn:\n• Xem **danh sách báo cáo chờ xử lý** & **báo cáo tổng quan** tức thì.\n• **Đổi trạng thái dịch vụ**, **xử lý báo cáo sự cố**, **tạo lịch bảo trì** hoặc **bật/tắt khóa tổng 503** (luôn có bước bấm Xác nhận an toàn).\n\nBạn muốn trợ lý thực hiện tác vụ nào?",
+        text: "**Xin chào Quản trị viên!**\n\nMình là **Trợ lý UTH** — có thể trò chuyện tự nhiên và trực tiếp hỗ trợ bạn:\n• Xem **hàng đợi FIFO**, **báo cáo tổng quan** & **thông báo từ Phòng ban IT**.\n• **Phản hồi nhanh báo cáo `#ID`** gửi trực tiếp cho sinh viên khi lỗi nằm ở phía sinh viên.\n• **Đổi trạng thái dịch vụ**, **tạo lịch bảo trì** hoặc **bật/tắt khóa tổng 503** (luôn có bước bấm Xác nhận an toàn).\n\nBạn muốn trò chuyện hay thực hiện tác vụ nào?",
         suggestions: [
           "Xem hàng đợi FIFO chờ xử lý",
           "Báo cáo tổng quan hệ thống hôm nay",
-          "Chuyển dịch vụ Thư viện số sang bảo trì",
-          "Bật khóa bảo trì tổng"
+          "Thông báo từ Phòng ban IT",
+          "Bạn làm được những gì?"
         ],
         actions: [
           { label: "Mở danh sách báo cáo chờ xử lý", action: "openIncidentModal" },
@@ -231,12 +231,12 @@
 
     if (role === 'student') {
       return {
-        text: "**Xin chào!**\n\nMình là **Trợ lý UTH** — có thể trực tiếp hỗ trợ bạn:\n• **Tạo báo cáo sự cố** bằng câu nói tự nhiên (ví dụ: *\"Báo lỗi Wi-Fi eduroam mất mạng ở Phòng A7.204\"*).\n• **Kiểm tra tiến độ báo cáo** bạn đã gửi & **đăng ký nhận thông báo** qua email.\n• Tra cứu trạng thái **LMS, Eduroam, Cổng tín chỉ** & lịch bảo trì trực tiếp.\n\nHãy nhập yêu cầu hoặc chọn tác vụ bên dưới nhé!",
+        text: "**Xin chào!**\n\nMình là **Trợ lý UTH** — bạn cứ trò chuyện tự nhiên với mình nhé! Mình có thể:\n• Kiểm tra giúp bạn lỗi đang ở **phía hệ thống trường hay do thiết bị cá nhân** (vd: *\"Mình không vào được LMS\"*).\n• **Tạo báo cáo sự cố FIFO**, **kiểm tra tiến độ & phản hồi từ Admin**, **xem thông báo mới** và **đăng ký email thông báo**.\n\nHôm nay bạn cần mình hỗ trợ gì?",
         suggestions: [
-          "Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204",
+          "Mình không vào được LMS",
           "Kiểm tra báo cáo của tôi",
-          "Đăng ký nhận thông báo qua email cho tôi",
-          "Cổng đăng ký tín chỉ có ổn định không?"
+          "Thông báo mới nhất của tôi",
+          "Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204"
         ],
         actions: [
           { label: "Mở biểu mẫu báo sự cố", action: "openIncidentModal" },

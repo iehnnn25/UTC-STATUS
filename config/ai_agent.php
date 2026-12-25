@@ -135,14 +135,16 @@ function getAgentToolNamesForRole(string $role): array
 {
     $tools = ['check_service_status', 'get_maintenance_schedule'];
     if ($role === 'student' || $role === 'admin') {
-        $tools = array_merge($tools, ['check_my_reports', 'create_incident_report', 'subscribe_notifications']);
+        $tools = array_merge($tools, ['check_my_reports', 'get_my_notifications', 'create_incident_report', 'subscribe_notifications']);
     }
     if ($role === 'admin') {
         $tools = array_merge($tools, [
             'list_fifo_queue',
+            'list_it_announcements',
             'get_system_health_report',
             'update_service_status',
             'resolve_fifo_report',
+            'quick_reply_fifo_report',
             'toggle_maintenance_lock',
             'create_maintenance_plan',
         ]);
@@ -1142,6 +1144,228 @@ HTML;
                 'message'    => "✅ **ĐÃ TẠO LỊCH BẢO TRÌ #{$maintId} THÀNH CÔNG!**\n\n• Tiêu đề: **{$title}**\n• Thời gian: `{$schedAt}` -> `{$expEnd}`",
             ];
         }
+
+        case 'get_my_notifications': {
+            if (empty($actor['authenticated'])) {
+                return [
+                    'ok'      => false,
+                    'trace'   => ['tool' => 'get_my_notifications', 'label' => 'Xem thông báo cá nhân', 'status' => 'denied', 'summary' => 'Chưa đăng nhập'],
+                    'message' => '🔒 Vui lòng **đăng nhập tài khoản** để xem trung tâm thông báo và phản hồi từ Quản trị viên.',
+                ];
+            }
+
+            $lines = [];
+            $uName = strtolower((string) ($actor['username'] ?? ''));
+            $uEmail = strtolower((string) ($actor['email'] ?? ''));
+
+            // 1. Sự cố công bố đang mở
+            $incStmt = $pdo->query("SELECT id, title, status FROM incidents WHERE status <> 'resolved' ORDER BY started_at DESC LIMIT 3");
+            if ($incStmt) {
+                foreach ($incStmt->fetchAll(PDO::FETCH_ASSOC) as $inc) {
+                    $lines[] = "🔴 **Sự cố hệ thống:** {$inc['title']}";
+                }
+            }
+            // 2. Bảo trì đang chạy / sắp tới
+            $mStmt = $pdo->query("SELECT id, title, status, scheduled_at FROM maintenances WHERE status IN ('in_progress','scheduled') ORDER BY scheduled_at ASC LIMIT 3");
+            if ($mStmt) {
+                foreach ($mStmt->fetchAll(PDO::FETCH_ASSOC) as $m) {
+                    $tag = $m['status'] === 'in_progress' ? 'Đang bảo trì' : 'Sắp bảo trì';
+                    $lines[] = "🛠️ **{$tag}:** {$m['title']} (`{$m['scheduled_at']}`)";
+                }
+            }
+            // 3. Phản hồi mới từ Admin trên báo cáo của người dùng
+            $rStmt = $pdo->prepare(
+                "SELECT id, title, status, admin_note FROM incident_reports
+                 WHERE ((:ue1 <> '' AND LOWER(TRIM(reporter_email)) = :ue2)
+                        OR (:un1 <> '' AND LOWER(TRIM(student_code)) = :un2))
+                 ORDER BY updated_at DESC, id DESC LIMIT 4"
+            );
+            $rStmt->execute([':ue1' => $uEmail, ':ue2' => $uEmail, ':un1' => $uName, ':un2' => $uName]);
+            foreach ($rStmt->fetchAll(PDO::FETCH_ASSOC) as $rr) {
+                $note = trim((string) ($rr['admin_note'] ?? ''));
+                if ($note !== '') {
+                    $lines[] = "💬 **Phản hồi Admin cho báo cáo #{$rr['id']} ({$rr['title']}):** {$note}";
+                }
+            }
+
+            $msg = "🔔 **THÔNG BÁO MỚI NHẤT CỦA BẠN**\n\n";
+            if (empty($lines)) {
+                $msg .= "Hiện chưa có sự cố, lịch bảo trì hay phản hồi mới nào dành cho bạn.";
+            } else {
+                foreach ($lines as $ln) {
+                    $msg .= "• {$ln}\n";
+                }
+            }
+
+            return [
+                'ok'      => true,
+                'trace'   => ['tool' => 'get_my_notifications', 'label' => 'Đọc thông báo cá nhân', 'status' => 'ok', 'summary' => count($lines) . ' mục'],
+                'data'    => ['count' => count($lines)],
+                'message' => $msg,
+            ];
+        }
+
+        case 'list_it_announcements': {
+            if ($role !== 'admin') {
+                return [
+                    'ok'      => false,
+                    'trace'   => ['tool' => 'list_it_announcements', 'label' => 'Xem thông báo Phòng IT', 'status' => 'denied', 'summary' => 'Chỉ dành cho Admin'],
+                    'message' => '🚫 Quyền truy cập bị từ chối: Chỉ **Quản trị viên (Admin)** mới xem được danh sách thông báo nội bộ từ Phòng ban IT.',
+                ];
+            }
+
+            $rows = [];
+            try {
+                $stmt = $pdo->query(
+                    "SELECT a.id, a.source_name, a.category, a.priority, a.title, a.status, a.created_at,
+                            COALESCE(s.name, 'Hệ thống chung') AS service_name
+                     FROM it_channel_announcements a
+                     LEFT JOIN services s ON s.id = a.service_id
+                     ORDER BY a.created_at DESC, a.id DESC LIMIT 6"
+                );
+                if ($stmt) {
+                    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                }
+            } catch (Throwable $e) {
+                $rows = [];
+            }
+
+            $msg = "📨 **THÔNG BÁO TỪ PHÒNG BAN IT**\n\n";
+            if (empty($rows)) {
+                $msg .= "Hiện chưa có thông báo nào từ Phòng ban IT gửi về.";
+            } else {
+                $stViMap = ['received' => 'Mới nhận', 'published' => 'Đã công bố', 'completed' => 'Hoàn thành', 'archived' => 'Lưu trữ'];
+                foreach ($rows as $row) {
+                    $stVi = $stViMap[$row['status'] ?? ''] ?? (string) ($row['status'] ?? '');
+                    $msg .= "• **[#{$row['id']}] {$row['title']}** ({$stVi} • {$row['service_name']})\n";
+                }
+            }
+
+            return [
+                'ok'      => true,
+                'trace'   => ['tool' => 'list_it_announcements', 'label' => 'Đọc kênh Phòng ban IT', 'status' => 'ok', 'summary' => count($rows) . ' thông báo'],
+                'data'    => ['items' => $rows],
+                'message' => $msg,
+            ];
+        }
+
+        case 'quick_reply_fifo_report': {
+            if ($role !== 'admin') {
+                return [
+                    'ok'      => false,
+                    'trace'   => ['tool' => 'quick_reply_fifo_report', 'label' => 'Phản hồi nhanh báo cáo FIFO', 'status' => 'denied', 'summary' => 'Chỉ dành cho Admin'],
+                    'message' => '🚫 Quyền truy cập bị từ chối: Chỉ **Quản trị viên (Admin)** mới có thể gửi phản hồi nhanh cho báo cáo sinh viên.',
+                ];
+            }
+
+            $reportId     = (int) ($args['report_id'] ?? 0);
+            $replyMessage = trim((string) ($args['reply_message'] ?? ''));
+            $newStatus    = trim((string) ($args['status'] ?? 'resolved'));
+            if (!in_array($newStatus, ['resolved', 'in_progress', 'pending', 'rejected'], true)) {
+                $newStatus = 'resolved';
+            }
+            if ($reportId <= 0 || $replyMessage === '') {
+                return [
+                    'ok'          => false,
+                    'needs_input' => true,
+                    'trace'       => ['tool' => 'quick_reply_fifo_report', 'label' => 'Phản hồi nhanh FIFO', 'status' => 'needs_input', 'summary' => 'Thiếu mã báo cáo hoặc nội dung'],
+                    'message'     => 'Để gửi phản hồi nhanh, bạn hãy cung cấp **mã báo cáo `#ID`** và **nội dung phản hồi**, ví dụ: *"Phản hồi nhanh báo cáo #18 là lỗi do bộ nhớ đệm trình duyệt, bạn thử mở tab ẩn danh nhé."*',
+                ];
+            }
+
+            $fStmt = $pdo->prepare(
+                'SELECT ir.id, ir.title, ir.reporter_name, ir.reporter_email, COALESCE(s.name, "Hệ thống chung") AS service_name
+                 FROM incident_reports ir
+                 LEFT JOIN services s ON s.id = ir.service_id
+                 WHERE ir.id = :id LIMIT 1'
+            );
+            $fStmt->execute([':id' => $reportId]);
+            $rep = $fStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$rep) {
+                return [
+                    'ok'      => false,
+                    'trace'   => ['tool' => 'quick_reply_fifo_report', 'label' => "Tìm báo cáo #{$reportId}", 'status' => 'error', 'summary' => 'Không tìm thấy'],
+                    'message' => "⚠️ Không tìm thấy báo cáo FIFO mã **#{$reportId}** trong hệ thống.",
+                ];
+            }
+
+            $cleanArgs = [
+                'report_id'     => $reportId,
+                'reply_message' => $replyMessage,
+                'status'        => $newStatus,
+            ];
+            if (!$isConfirmed) {
+                return [
+                    'ok'                   => true,
+                    'trace'                => [
+                        'tool'    => 'quick_reply_fifo_report',
+                        'label'   => "Đề xuất phản hồi nhanh #{$reportId}",
+                        'status'  => 'pending',
+                        'summary' => (string) $rep['reporter_name'],
+                    ],
+                    'pending_confirmation' => buildPendingConfirmation(
+                        $userId,
+                        'quick_reply_fifo_report',
+                        $cleanArgs,
+                        "Xác nhận gửi phản hồi nhanh cho báo cáo #{$reportId}",
+                        "Gửi tới {$rep['reporter_name']} ({$rep['reporter_email']}): \"{$replyMessage}\" [Trạng thái: {$newStatus}] — không công bố sự cố hệ thống."
+                    ),
+                    'message'              => "💬 **XÁC NHẬN PHẢN HỒI NHANH BÁO CÁO #{$reportId}**\n\n"
+                        . "• Sinh viên: **{$rep['reporter_name']}** (`{$rep['reporter_email']}`)\n"
+                        . "• Nội dung gửi: *\"{$replyMessage}\"*\n"
+                        . "• Trạng thái sau phản hồi: **{$newStatus}** *(không công bố sự cố toàn hệ thống)*\n\n"
+                        . "Nhấn **\"✅ Xác nhận thực thi\"** để lưu và gửi email cho sinh viên.",
+                ];
+            }
+
+            $pdo->prepare('UPDATE incident_reports SET admin_note = :note, status = :st, updated_at = NOW() WHERE id = :id')
+                ->execute([':note' => $replyMessage, ':st' => $newStatus, ':id' => $reportId]);
+
+            $emailSent = false;
+            $repEmail = trim((string) ($rep['reporter_email'] ?? ''));
+            if (filter_var($repEmail, FILTER_VALIDATE_EMAIL)) {
+                $mailRes = sendFifoQuickReplyEmail(
+                    $repEmail,
+                    (string) ($rep['reporter_name'] ?? 'Sinh viên UTH'),
+                    $reportId,
+                    (string) ($rep['title'] ?? ''),
+                    (string) ($rep['service_name'] ?? 'Hệ thống chung'),
+                    $replyMessage,
+                    $newStatus
+                );
+                $emailSent = !empty($mailRes['ok']);
+            }
+
+            try {
+                $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+                $pdo->prepare(
+                    'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                     VALUES (:uid, :uname, "quick_reply_fifo_incident", "incident_report", :tid, :det, :ip, NOW())'
+                )->execute([
+                    ':uid'   => $userId > 0 ? $userId : null,
+                    ':uname' => mb_substr((string) ($actor['username'] ?? 'admin'), 0, 80),
+                    ':tid'   => $reportId,
+                    ':det'   => "Trợ lý UTH gửi phản hồi nhanh cho báo cáo #{$reportId}: {$replyMessage}",
+                    ':ip'    => substr((string) $ip, 0, 45),
+                ]);
+            } catch (Throwable $e) {
+                error_log('[AI QuickReply Log Error] ' . $e->getMessage());
+            }
+
+            return [
+                'ok'         => true,
+                'refresh_ui' => true,
+                'trace'      => [
+                    'tool'    => 'quick_reply_fifo_report',
+                    'label'   => "Đã phản hồi nhanh #{$reportId}",
+                    'status'  => 'ok',
+                    'summary' => $emailSent ? 'Đã gửi email SV' : 'Đã lưu phản hồi',
+                ],
+                'message'    => "✅ **ĐÃ GỬI PHẢN HỒI NHANH CHO BÁO CÁO #{$reportId}!**\n\n"
+                    . "• Nội dung: *\"{$replyMessage}\"*\n"
+                    . ($emailSent ? "• Đã gửi email thông báo tới `{$repEmail}` và cập nhật trong mục **Báo cáo đã gửi** của sinh viên." : "• Đã lưu phản hồi trong mục **Báo cáo đã gửi** của sinh viên."),
+            ];
+        }
     }
 
     return [
@@ -1273,6 +1497,29 @@ function buildGeminiFunctionDeclarations(string $role): array
                 'required'   => ['title'],
             ],
         ],
+        'get_my_notifications' => [
+            'name'        => 'get_my_notifications',
+            'description' => 'Lấy các thông báo mới nhất của người dùng (sự cố đang mở, lịch bảo trì và phản hồi nhanh từ Admin trên báo cáo đã gửi).',
+            'parameters'  => ['type' => 'OBJECT', 'properties' => (object) []],
+        ],
+        'list_it_announcements' => [
+            'name'        => 'list_it_announcements',
+            'description' => '[Admin] Xem danh sách thông báo nội bộ do Phòng ban IT gửi về hệ thống.',
+            'parameters'  => ['type' => 'OBJECT', 'properties' => (object) []],
+        ],
+        'quick_reply_fifo_report' => [
+            'name'        => 'quick_reply_fifo_report',
+            'description' => '[Admin] Gửi phản hồi nhanh cho báo cáo sinh viên #ID khi lỗi nằm ở phía sinh viên (không công bố sự cố hệ thống). Luôn tạo thẻ xác nhận trước khi thực thi.',
+            'parameters'  => [
+                'type'       => 'OBJECT',
+                'properties' => [
+                    'report_id'     => ['type' => 'INTEGER', 'description' => 'ID báo cáo FIFO của sinh viên'],
+                    'reply_message' => ['type' => 'STRING', 'description' => 'Nội dung giải đáp / hướng dẫn gửi cho sinh viên'],
+                    'status'        => ['type' => 'STRING', 'description' => 'resolved, in_progress hoặc pending'],
+                ],
+                'required'   => ['report_id', 'reply_message'],
+            ],
+        ],
     ];
 
     $allowedNames = getAgentToolNamesForRole($role);
@@ -1296,14 +1543,14 @@ function runGeminiAgentLoop(PDO $pdo, array $actor, string $userMessage, array $
     $roleLabel   = $actor['role'] === 'admin' ? 'QUẢN TRỊ VIÊN' : ($actor['role'] === 'it_staff' ? 'PHÒNG BAN IT' : ($actor['role'] === 'student' ? "SINH VIÊN ({$actor['username']})" : 'KHÁCH'));
 
     $systemInstruction = <<<TEXT
-Bạn là "Trợ lý AI UTH" – Trợ lý thông minh chính thức của Hệ thống UTH STATUS (Trường ĐH Giao thông Vận tải TP.HCM).
+Bạn là "Trợ lý UTH" – Trợ lý thông minh chính thức của Hệ thống UTH STATUS (Trường ĐH Giao thông Vận tải TP.HCM).
 Người đang trò chuyện: {$roleLabel}.
 Nguyên tắc bắt buộc:
-1. Trả lời bằng tiếng Việt tự nhiên, thông minh, súc tích, có chiều sâu thực tế. KHÔNG dùng nhãn trạng thái tiếng Anh thô (dùng: "Đang điều tra", "Đã xác định", "Đang theo dõi", "Đã giải quyết", "Nhẹ", "Lớn", "Nghiêm trọng").
-2. Luôn sử dụng công cụ (tool) đã cấp khi người dùng yêu cầu kiểm tra dữ liệu thật, tạo báo cáo sự cố, đăng ký nhận thông báo hoặc điều phối hệ thống Admin.
-3. Không bịa đặt mã ID, số liệu hay sự cố ngoài kết quả từ dữ liệu hệ thống / tool.
-4. Với thao tác ghi của Admin (đổi trạng thái, xử lý báo cáo chờ, khóa tổng, tạo bảo trì), gọi tool tương ứng — backend sẽ tạo thẻ xác nhận an toàn cho Admin bấm.
-5. Nếu câu hỏi mang tính suy luận, hướng dẫn kỹ thuật CNTT hoặc hỏi nối tiếp ngữ cảnh hội thoại trước đó, hãy phân tích rõ ràng, từng bước dễ làm.
+1. Trò chuyện tự nhiên, thân thiện, hiểu linh hoạt tiếng Việt đời thường, viết tắt hoặc gõ sai chính tả nhẹ — KHÔNG bao giờ trả lời máy móc lặp lại 1 mẫu câu cứng nhắc.
+2. Trong phạm vi quyền hạn của người dùng, hãy chủ động gọi công cụ (tool) đã cấp để tra cứu dữ liệu thật, kiểm tra thông báo, tạo báo cáo sự cố, đăng ký nhận thông báo hoặc điều phối hệ thống Admin (kể cả gửi phản hồi nhanh cho sinh viên khi lỗi xuất phát từ thiết bị cá nhân).
+3. Không bịa đặt mã ID, số liệu hay sự cố ngoài kết quả từ dữ liệu hệ thống / tool. KHÔNG dùng nhãn trạng thái tiếng Anh thô (dùng: "Đang điều tra", "Đã xác định", "Đang theo dõi", "Đã giải quyết", "Nhẹ", "Lớn", "Nghiêm trọng").
+4. Với thao tác ghi của Admin (đổi trạng thái dịch vụ, xử lý báo cáo FIFO, phản hồi nhanh, khóa tổng 503, tạo lịch bảo trì), gọi tool tương ứng — backend sẽ tạo thẻ xác nhận an toàn cho Admin bấm.
+5. Nếu người dùng chỉ đang hỏi han bình thường, tâm sự nhẹ nhàng hoặc nhờ tư vấn cách tự khắc phục lỗi phía thiết bị, hãy trò chuyện linh hoạt, dễ hiểu, từng bước cụ thể.
 
 BỐI CẢNH HIỆN TẠI:
 {$contextText}
@@ -1319,8 +1566,8 @@ TEXT;
     }
     $contents[] = ['role' => 'user', 'parts' => [['text' => $userMessage]]];
 
-    $preferredModel = trim($model) !== '' ? trim($model) : 'gemini-2.5-pro';
-    $modelChain     = array_values(array_unique([$preferredModel, 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash']));
+    $preferredModel = trim($model) !== '' ? trim($model) : 'gemini-2.5-flash';
+    $modelChain     = array_values(array_unique([$preferredModel, 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']));
     $declarations   = buildGeminiFunctionDeclarations((string) $actor['role']);
     $traces         = [];
     $refreshUi      = false;
@@ -1354,6 +1601,7 @@ TEXT;
             curl_close($ch);
 
             if ($httpCode !== 200 || !is_string($rawResp)) {
+                error_log("[UTH AI Agent] Gemini model {$activeModel} returned HTTP {$httpCode}");
                 $modelFailed = true;
                 break;
             }
@@ -1460,16 +1708,16 @@ function defaultSuggestionsForRole(string $role): array
         return [
             'Xem hàng đợi FIFO chờ xử lý',
             'Báo cáo tổng quan hệ thống hôm nay',
-            'Chuyển dịch vụ Thư viện số sang bảo trì',
-            'Bật khóa bảo trì tổng',
+            'Thông báo từ Phòng ban IT',
+            'Phản hồi nhanh báo cáo #1',
         ];
     }
     if ($role === 'student') {
         return [
-            'Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204',
+            'Mình không vào được LMS',
             'Kiểm tra báo cáo của tôi',
-            'Đăng ký nhận thông báo qua email cho tôi',
-            '🎓 Cổng đăng ký tín chỉ có ổn định không?',
+            'Thông báo mới nhất của tôi',
+            'Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204',
         ];
     }
     return [
@@ -1561,6 +1809,49 @@ function planAndRunDeterministicAgent(PDO $pdo, array $actor, string $message, a
             'pending_confirmation' => $res['pending_confirmation'] ?? null,
             'refresh_ui'           => !empty($res['refresh_ui']),
             'suggestions'          => defaultSuggestionsForRole($role),
+        ];
+    }
+
+    // 2a-bis. Phản hồi nhanh báo cáo sinh viên #ID (Admin)
+    if (
+        (str_contains($norm, 'phan hoi nhanh') || str_contains($norm, 'tra loi bao cao') || str_contains($norm, 'phan hoi bao cao'))
+        && preg_match('/#?(\d{1,6})\b/', $message, $qrMatch)
+    ) {
+        $qrReportId = (int) $qrMatch[1];
+        $replyText  = 'Qua kiểm tra, hệ thống UTH hoạt động bình thường. Bạn vui lòng xóa cache trình duyệt hoặc đăng nhập lại bằng tab ẩn danh để khắc phục.';
+        if (preg_match('/(?:là|la|nội dung|noi dung|:)\s*(.+)$/iu', $message, $txtMatch)) {
+            $candidate = trim((string) $txtMatch[1]);
+            if ($candidate !== '') {
+                $replyText = $candidate;
+            }
+        }
+        $res = executeAgentTool($pdo, $actor, 'quick_reply_fifo_report', [
+            'report_id'     => $qrReportId,
+            'reply_message' => $replyText,
+            'status'        => 'resolved',
+        ], false);
+        return [
+            'success'              => true,
+            'message'              => (string) $res['message'],
+            'provider'             => 'agent_planner',
+            'model'                => 'UTH AI Agent v3.0',
+            'tool_traces'          => [$res['trace']],
+            'pending_confirmation' => $res['pending_confirmation'] ?? null,
+            'refresh_ui'           => !empty($res['refresh_ui']),
+            'suggestions'          => defaultSuggestionsForRole($role),
+        ];
+    }
+
+    // 2a-ter. Xem thông báo từ Phòng ban IT (Admin)
+    if (str_contains($norm, 'thong bao phong it') || str_contains($norm, 'tin phong it') || str_contains($norm, 'thong bao tu phong ban it') || str_contains($norm, 'kenh phong it')) {
+        $res = executeAgentTool($pdo, $actor, 'list_it_announcements', [], false);
+        return [
+            'success'     => true,
+            'message'     => (string) $res['message'],
+            'provider'    => 'agent_planner',
+            'model'       => 'UTH AI Agent v3.0',
+            'tool_traces' => [$res['trace']],
+            'suggestions' => defaultSuggestionsForRole($role),
         ];
     }
 
@@ -1709,6 +2000,24 @@ function planAndRunDeterministicAgent(PDO $pdo, array $actor, string $message, a
         ];
     }
 
+    // 3a-bis. Xem thông báo mới nhất / phản hồi của Admin
+    if (
+        str_contains($norm, 'thong bao cua toi')
+        || str_contains($norm, 'thong bao moi')
+        || str_contains($norm, 'phan hoi cua admin')
+        || str_contains($norm, 'phan hoi moi')
+    ) {
+        $res = executeAgentTool($pdo, $actor, 'get_my_notifications', [], false);
+        return [
+            'success'     => true,
+            'message'     => (string) $res['message'],
+            'provider'    => 'agent_planner',
+            'model'       => 'UTH AI Agent v3.0',
+            'tool_traces' => [$res['trace']],
+            'suggestions' => defaultSuggestionsForRole($role),
+        ];
+    }
+
     // 3b. Đăng ký nhận thông báo tự động
     if (
         preg_match('/\b(dang ky|bat|kich hoat)\b/', $norm)
@@ -1772,8 +2081,8 @@ function planAndRunDeterministicAgent(PDO $pdo, array $actor, string $message, a
         ];
     }
 
-    // 4. Fallback về Smart Live Context Engine (bảo toàn 100% các câu hỏi tra cứu / FAQ hiện có)
-    $fallback = querySmartOfflineEngine($message, $ctx, $history);
+    // 4. Fallback về Smart Live Context Engine (hiểu hội thoại tự nhiên & dữ liệu MySQL trực tiếp)
+    $fallback = querySmartOfflineEngine($message, $ctx, $history, $actor);
     $fallback['tool_traces'] = [
         [
             'tool'    => 'read_live_system_context',

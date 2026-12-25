@@ -1460,6 +1460,57 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 setFlash('success', "Đã cập nhật trạng thái sự cố FIFO #{$reportId} sang [{$newStatus}] thành công!{$emailMsg}");
                 break;
 
+            // ── PHẢN HỒI NHANH CHO BÁO CÁO SINH VIÊN (KHÔNG CÔNG BỐ SỰ CỐ HỆ THỐNG) ──
+            case 'quick_reply_fifo_incident':
+                $reportId    = (int) ($_POST['report_id'] ?? 0);
+                $quickReply  = trim((string) ($_POST['quick_reply'] ?? ''));
+                $replyStatus = trim((string) ($_POST['reply_status'] ?? 'resolved'));
+
+                $allowedReplyStatuses = ['resolved', 'in_progress', 'pending', 'rejected'];
+                if ($reportId <= 0 || $quickReply === '' || !in_array($replyStatus, $allowedReplyStatuses, true)) {
+                    setFlash('danger', 'Vui lòng nhập nội dung phản hồi nhanh hợp lệ.');
+                    break;
+                }
+
+                $stmt = $pdo->prepare(
+                    'SELECT ir.id, ir.title, ir.reporter_name, ir.reporter_email,
+                            COALESCE(s.name, "Hệ thống chung") AS service_name
+                     FROM incident_reports ir
+                     LEFT JOIN services s ON s.id = ir.service_id
+                     WHERE ir.id = :id'
+                );
+                $stmt->execute([':id' => $reportId]);
+                $rep = $stmt->fetch();
+
+                if (!$rep) {
+                    setFlash('danger', 'Không tìm thấy báo cáo sự cố cần phản hồi.');
+                    break;
+                }
+
+                $upStmt = $pdo->prepare('UPDATE incident_reports SET status = :status, admin_note = :note, updated_at = NOW() WHERE id = :id');
+                $upStmt->execute([':status' => $replyStatus, ':note' => $quickReply, ':id' => $reportId]);
+
+                $emailMsg = '';
+                $reporterEmail = trim((string) ($rep['reporter_email'] ?? ''));
+                if (filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
+                    $mailRes = sendFifoQuickReplyEmail(
+                        $reporterEmail,
+                        (string) ($rep['reporter_name'] ?? 'Sinh viên UTH'),
+                        $reportId,
+                        (string) $rep['title'],
+                        (string) ($rep['service_name'] ?? 'Hệ thống chung'),
+                        $quickReply,
+                        $replyStatus
+                    );
+                    $emailMsg = !empty($mailRes['ok'])
+                        ? " Đã gửi email phản hồi tới {$reporterEmail}."
+                        : ' (Chưa gửi được email: ' . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . ')';
+                }
+
+                logAction($pdo, $adminId, $adminName, 'quick_reply_fifo_incident', 'incident_report', $reportId, "Phản hồi nhanh báo cáo #{$reportId} [{$replyStatus}]: {$quickReply}");
+                setFlash('success', "Đã gửi phản hồi nhanh cho báo cáo #{$reportId} (không công bố sự cố hệ thống).{$emailMsg}");
+                break;
+
             // ── XÓA BÁO CÁO SỰ CỐ TRONG HÀNG ĐỢI FIFO ────────────────────────
             case 'delete_fifo_incident':
                 $reportId = (int) ($_POST['report_id'] ?? 0);
@@ -1701,7 +1752,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $targetHash = '#tab-maintenances';
     } elseif (in_array($action, ['create_group', 'update_group', 'delete_group'], true)) {
         $targetHash = '#tab-groups';
-    } elseif (in_array($action, ['update_fifo_incident', 'delete_fifo_incident'], true)) {
+    } elseif (in_array($action, ['update_fifo_incident', 'quick_reply_fifo_incident', 'delete_fifo_incident'], true)) {
         $targetHash = '#tab-fifo-incidents';
     } elseif (in_array($action, ['it_channel_test_ingest', 'it_channel_publish_incident', 'it_channel_schedule_maintenance', 'it_channel_restore_normal', 'it_channel_update_status', 'it_channel_save_config'], true)) {
         $targetHash = '#tab-it-channel';
@@ -4136,6 +4187,11 @@ $aiSettings = loadAiSettings();
                                 title="Xem toàn bộ nội dung mô tả và ảnh chụp màn hình">
                           <i class="fa-regular fa-eye me-1"></i>Xem chi tiết
                         </button>
+                        <button type="button" class="btn btn-sm btn-outline-success px-2 py-1 me-1" style="font-size: 0.78rem;"
+                                onclick="openQuickReplyFifoModal(<?= (int)$rep['id'] ?>)"
+                                title="Gửi phản hồi nhanh cho sinh viên khi lỗi xuất phát từ phía sinh viên (không công bố sự cố hệ thống)">
+                          <i class="fa-solid fa-reply me-1"></i>Phản hồi nhanh
+                        </button>
                         <button type="button" class="btn btn-sm btn-outline-teal px-2 py-1" style="font-size: 0.78rem;"
                                 onclick="openUpdateFifoModal(<?= $rep['id'] ?>, '<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['status'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['admin_note'] ?? '', ENT_QUOTES) ?>')">
                           <i class="fa-solid fa-pen-to-square me-1"></i>Xử lý
@@ -5230,10 +5286,90 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
         </div>
         <div class="modal-footer border-0">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn btn-outline-success" id="btnFifoDetailQuickReply">
+            <i class="fa-solid fa-reply me-1"></i>Phản hồi nhanh
+          </button>
           <button type="button" class="btn btn-primary" id="btnFifoDetailOpenUpdate" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
             <i class="fa-solid fa-pen-to-square me-1"></i>Xử Lý / Cập Nhật Trạng Thái
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Phản Hồi Nhanh Cho Sinh Viên (Không công bố sự cố hệ thống) -->
+  <div class="modal fade" id="modalQuickReplyFifo" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content utc-modal">
+        <form method="POST" action="index.php">
+          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+          <input type="hidden" name="action" value="quick_reply_fifo_incident" />
+          <input type="hidden" id="quickReplyReportId" name="report_id" value="" />
+          <div class="modal-header">
+            <h5 class="modal-title fw-700 text-success">
+              <i class="fa-solid fa-reply me-2"></i>Phản Hồi Nhanh Cho Sinh Viên (<span id="quickReplyHeaderId">#</span>)
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="alert alert-light border small mb-3">
+              <i class="fa-solid fa-circle-info text-teal me-1"></i>
+              Dùng khi đã kiểm tra và thấy <strong>hệ thống UTH hoạt động bình thường</strong> (lỗi xuất phát từ phía thiết bị, mạng cá nhân hoặc tài khoản sinh viên). Phản hồi sẽ gửi thẳng vào email sinh viên &amp; mục <em>Báo cáo đã gửi</em> — <strong>không công bố sự cố toàn hệ thống</strong>.
+            </div>
+
+            <div class="p-3 rounded border bg-light-subtle mb-3 small">
+              <div class="fw-700 text-dark mb-1" id="quickReplyTitle"></div>
+              <div class="text-muted">
+                Sinh viên: <strong id="quickReplyReporter"></strong> &bull;
+                Email: <span id="quickReplyEmail"></span> &bull;
+                Dịch vụ: <strong id="quickReplyService"></strong>
+              </div>
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label small fw-700 text-muted mb-1">Mẫu phản hồi nhanh (bấm để điền sẵn):</label>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="applyQuickReplyPreset('Qua kiểm tra, hệ thống UTH hiện hoạt động bình thường. Lỗi có thể do bộ nhớ đệm trình duyệt trên máy bạn — vui lòng nhấn Ctrl+F5, xóa cache hoặc mở bằng tab ẩn danh rồi thử lại nhé.')">
+                  Lỗi trình duyệt / Cache
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="applyQuickReplyPreset('Qua kiểm tra, mạng Wi-Fi eduroam tại khu vực trường vẫn ổn định. Bạn vui lòng chọn \"Quên mạng\" (Forget network) trên thiết bị, nhập lại đúng email trường @ut.edu.vn và mật khẩu để kết nối lại.')">
+                  Lỗi Wi-Fi trên thiết bị
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="applyQuickReplyPreset('Hệ thống đăng nhập hiện hoạt động bình thường. Bạn vui lòng kiểm tra lại đúng tên đăng nhập / email @ut.edu.vn, tắt Caps Lock hoặc dùng mục \"Quên mật khẩu\" nếu cần cấp lại mật khẩu qua OTP.')">
+                  Lỗi đăng nhập / Phiên làm việc
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="applyQuickReplyPreset('Đội ngũ CNTT chưa tái hiện được lỗi từ phía hệ thống. Bạn vui lòng chụp màn hình thông báo lỗi kèm thời gian gặp sự cố và gửi lại báo cáo mới để chúng tôi hỗ trợ chính xác hơn nhé.')">
+                  Nhờ gửi thêm ảnh chụp lỗi
+                </button>
+              </div>
+            </div>
+
+            <div class="mb-3 mt-3">
+              <label for="quickReplyText" class="form-label small fw-600">Nội dung phản hồi gửi sinh viên <span class="text-danger">*</span></label>
+              <textarea id="quickReplyText" name="quick_reply" class="form-control" rows="4" required placeholder="Nhập nguyên nhân lỗi nằm ở đâu và hướng dẫn để sinh viên tự kiểm tra/khắc phục..."></textarea>
+            </div>
+
+            <div class="mb-1">
+              <label for="quickReplyStatus" class="form-label small fw-600">Trạng thái báo cáo sau khi phản hồi</label>
+              <select id="quickReplyStatus" name="reply_status" class="form-select">
+                <option value="resolved" selected>Đã giải đáp &amp; Hoàn thành báo cáo (không công bố sự cố hệ thống)</option>
+                <option value="in_progress">Đang xử lý (tiếp tục theo dõi phản hồi)</option>
+                <option value="pending">Chờ sinh viên bổ sung thông tin</option>
+                <option value="rejected">Từ chối / Không phải lỗi hệ thống</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer border-0">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+            <button type="submit" class="btn btn-success">
+              <i class="fa-solid fa-paper-plane me-1"></i>Gửi phản hồi nhanh cho sinh viên
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
@@ -5627,6 +5763,16 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       noShot.classList.remove('d-none');
     }
 
+    const quickReplyBtn = document.getElementById('btnFifoDetailQuickReply');
+    if (quickReplyBtn) {
+      quickReplyBtn.onclick = function() {
+        const detailModalEl = document.getElementById('modalViewFifoDetail');
+        const instance = bootstrap.Modal.getInstance(detailModalEl);
+        if (instance) instance.hide();
+        openQuickReplyFifoModal(item.id);
+      };
+    }
+
     const updateBtn = document.getElementById('btnFifoDetailOpenUpdate');
     updateBtn.onclick = function() {
       const detailModalEl = document.getElementById('modalViewFifoDetail');
@@ -5636,6 +5782,28 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     };
 
     new bootstrap.Modal(document.getElementById('modalViewFifoDetail')).show();
+  }
+
+  function openQuickReplyFifoModal(reportId) {
+    const item = window.__fifoReportsMap ? window.__fifoReportsMap[reportId] : null;
+    if (!item) return;
+
+    document.getElementById('quickReplyReportId').value = item.id;
+    document.getElementById('quickReplyHeaderId').textContent = '#' + item.id;
+    document.getElementById('quickReplyTitle').textContent = item.title || '';
+    document.getElementById('quickReplyReporter').textContent = (item.reporter_name || 'Sinh viên') + (item.student_code ? ' (' + item.student_code + ')' : '');
+    document.getElementById('quickReplyEmail').textContent = item.reporter_email || 'Không cung cấp';
+    document.getElementById('quickReplyService').textContent = item.service_name || 'Hệ thống chung';
+    document.getElementById('quickReplyText').value = item.admin_note || '';
+    document.getElementById('quickReplyStatus').value = 'resolved';
+    new bootstrap.Modal(document.getElementById('modalQuickReplyFifo')).show();
+  }
+
+  function applyQuickReplyPreset(text) {
+    const ta = document.getElementById('quickReplyText');
+    if (!ta) return;
+    ta.value = text;
+    ta.focus();
   }
 
   // ── Modal Helpers for FIFO Incidents ────────────────
@@ -6014,6 +6182,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   }
   </script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="../assets/js/ai_chat.js?v=3.2"></script>
+  <script src="../assets/js/ai_chat.js?v=3.3"></script>
 </body>
 </html>

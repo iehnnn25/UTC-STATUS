@@ -36,6 +36,32 @@ $reporterEmail = trim($body['reporter_email'] ?? '');
 if ($studentCode === '' && !empty($_SESSION['admin_username']) && (($_SESSION['admin_role'] ?? '') === 'student')) {
     $studentCode = trim((string) $_SESSION['admin_username']);
 }
+
+// Khóa chặt thông tin định danh từ DB khi tài khoản đang đăng nhập là Sinh viên
+if ((($_SESSION['admin_role'] ?? '') === 'student') && !empty($_SESSION['admin_id'])) {
+    try {
+        $lockPdo = Database::getInstance();
+        $uStmt = $lockPdo->prepare('SELECT username, full_name, email FROM users WHERE id = :id LIMIT 1');
+        $uStmt->execute([':id' => (int) $_SESSION['admin_id']]);
+        $uRow = $uStmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($uRow)) {
+            $dbUsername = trim((string) ($uRow['username'] ?? ''));
+            $dbFullName = trim((string) ($uRow['full_name'] ?? ''));
+            $dbEmail    = trim((string) ($uRow['email'] ?? ''));
+            if ($dbFullName !== '' || $dbUsername !== '') {
+                $reporterName = $dbFullName !== '' ? $dbFullName : $dbUsername;
+            }
+            if ($dbEmail !== '' && filter_var($dbEmail, FILTER_VALIDATE_EMAIL)) {
+                $reporterEmail = $dbEmail;
+            }
+            if ($dbUsername !== '') {
+                $studentCode = $dbUsername;
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[Report Incident Identity Lock Error] ' . $e->getMessage());
+    }
+}
 $location      = trim((string) ($body['location'] ?? ''));
 $title         = trim($body['title'] ?? '');
 $description   = trim($body['description'] ?? '');

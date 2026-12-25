@@ -1,6 +1,6 @@
 {
     "gemini_api_key": "",
-    "gemini_model": "gemini-2.5-pro",
+    "gemini_model": "gemini-2.5-flash",
     "temperature": 0.35,
     "prefer_smart_offline": false,
     "sound_enabled": true,

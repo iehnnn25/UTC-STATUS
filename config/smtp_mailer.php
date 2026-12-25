@@ -851,6 +851,86 @@ HTML;
 }
 
 /**
+ * Gửi email phản hồi nhanh của Quản trị viên cho sinh viên khi sự cố xuất phát từ phía sinh viên/thiết bị cá nhân.
+ *
+ * @return array{ok:bool, transport:string, error:?string}
+ */
+function sendFifoQuickReplyEmail(
+    string $toEmail,
+    string $toName,
+    int $reportId,
+    string $reportTitle,
+    string $serviceName,
+    string $replyMessage,
+    string $newStatus = 'resolved',
+    ?string $siteUrl = null
+): array {
+    $baseUrl      = detectAppBaseUrl($siteUrl);
+    $logoUrl      = htmlspecialchars(
+        (str_starts_with($baseUrl, 'https://') ? $baseUrl : 'https://www.uthstatus.id.vn') . '/assets/img/uth-email-avatar.png',
+        ENT_QUOTES,
+        'UTF-8'
+    );
+    $portalUrl    = htmlspecialchars("{$baseUrl}/index.php", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeName     = htmlspecialchars($toName !== '' ? $toName : 'Sinh viên UTH', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeTitle    = htmlspecialchars($reportTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeService  = htmlspecialchars($serviceName !== '' ? $serviceName : 'Hệ thống chung', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeReply    = nl2br(htmlspecialchars($replyMessage, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+    $badgeText    = match ($newStatus) {
+        'in_progress' => 'ĐANG KIỂM TRA & PHẢN HỒI',
+        'pending'     => 'CẦN BỔ SUNG THÔNG TIN',
+        'rejected'    => 'KHÔNG PHẢI SỰ CỐ HỆ THỐNG',
+        default       => 'PHẢN HỒI NHANH TỪ QUẢN TRỊ VIÊN',
+    };
+    $subject      = "[UTH STATUS] Phản hồi nhanh cho báo cáo #{$reportId}: {$reportTitle}";
+
+    $htmlBody = <<<HTML
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+    <div style="background:#0f766e;color:#ffffff;padding:16px 24px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="padding-right:12px;vertical-align:middle;">
+            <img src="{$logoUrl}" alt="UTH" width="42" height="42" style="display:block;width:42px;height:42px;border-radius:50%;background:#ffffff;object-fit:contain;" />
+          </td>
+          <td style="vertical-align:middle;">
+            <div style="font-size:18px;font-weight:700;line-height:1.2;">UTH STATUS</div>
+            <div style="font-size:12px;opacity:0.92;margin-top:2px;">Phản Hồi Nhanh Báo Cáo Sự Cố — ĐH GTVT TP.HCM</div>
+          </td>
+        </tr>
+      </table>
+    </div>
+    <div style="padding:24px;">
+      <div style="display:inline-block;background:#e0f2fe;color:#0369a1;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px;margin-bottom:14px;">
+        {$badgeText}
+      </div>
+      <p style="margin:0 0 12px 0;font-size:14px;">Xin chào <strong>{$safeName}</strong>,</p>
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.5;">
+        Quản trị viên đã kiểm tra báo cáo <strong>#{$reportId}: {$safeTitle}</strong> (Dịch vụ: <strong>{$safeService}</strong>) và gửi phản hồi nhanh cho bạn như sau:
+      </p>
+      <div style="background:#f8fafc;border-left:4px solid #0f766e;border-radius:8px;padding:14px 16px;margin:16px 0;font-size:14px;color:#1f2937;line-height:1.6;">
+        {$safeReply}
+      </div>
+      <p style="margin:0 0 18px 0;font-size:13px;color:#4b5563;">
+        Bạn cũng có thể xem lại phản hồi này bất cứ lúc nào trong mục <strong>Báo cáo đã gửi</strong> trên cổng UTH STATUS.
+      </p>
+      <a href="{$portalUrl}" target="_blank" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 20px;border-radius:8px;">
+        Mở cổng UTH STATUS
+      </a>
+    </div>
+  </div>
+</body>
+</html>
+HTML;
+
+    $textBody = "Xin chào {$toName},\n\nQuản trị viên UTH STATUS đã phản hồi báo cáo #{$reportId} ({$reportTitle} - {$serviceName}):\n\n{$replyMessage}\n\nXem lại trong mục Báo cáo đã gửi: {$baseUrl}/index.php";
+    return sendAppEmail($toEmail, $toName, $subject, $htmlBody, $textBody);
+}
+
+/**
  * Gửi email thông báo mật khẩu mới cho sinh viên khi Quản trị viên cấp lại mật khẩu.
  *
  * @return array{ok:bool, transport:string, error:?string}

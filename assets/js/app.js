@@ -1301,13 +1301,33 @@ function prepareUserReportModalState() {
   if (feedEl) feedEl.replaceChildren();
 
   const u = window.UTH_CURRENT_USER || {};
+  const isStudent = (window.CURRENT_USER_ROLE || u.role || 'student') === 'student';
   const nameEl = document.getElementById('repName');
   const emailEl = document.getElementById('repEmail');
   const codeEl = document.getElementById('repStudentCode');
-  if (nameEl && !nameEl.value.trim() && u.name) nameEl.value = u.name;
-  if (emailEl && !emailEl.value.trim() && u.email) emailEl.value = u.email;
-  if (codeEl && !codeEl.value.trim() && u.username && u.username !== 'admin') {
-    codeEl.value = u.username;
+
+  if (isStudent) {
+    if (nameEl) {
+      if (u.name) nameEl.value = u.name;
+      nameEl.readOnly = true;
+      nameEl.classList.add('bg-body-secondary');
+    }
+    if (emailEl) {
+      if (u.email) emailEl.value = u.email;
+      emailEl.readOnly = true;
+      emailEl.classList.add('bg-body-secondary');
+    }
+    if (codeEl) {
+      if (u.username && u.username !== 'admin') codeEl.value = u.username;
+      codeEl.readOnly = true;
+      codeEl.classList.add('bg-body-secondary');
+    }
+  } else {
+    if (nameEl && !nameEl.value.trim() && u.name) nameEl.value = u.name;
+    if (emailEl && !emailEl.value.trim() && u.email) emailEl.value = u.email;
+    if (codeEl && !codeEl.value.trim() && u.username && u.username !== 'admin') {
+      codeEl.value = u.username;
+    }
   }
 
   resetReportScreenshot();
@@ -1742,9 +1762,6 @@ async function openServiceDetailModal(serviceId) {
             <a href="admin/index.php#tab-services" class="btn btn-sm btn-outline-teal d-inline-flex align-items-center gap-1" target="_blank">
               <i class="fa-solid fa-pen-to-square"></i><span>Cấu hình dịch vụ</span>
             </a>
-            <button type="button" class="btn btn-sm btn-teal d-inline-flex align-items-center gap-1" onclick="openSubscribeModal('${escHtml(svc.name)}')">
-              <i class="fa-regular fa-bell"></i><span>Đăng ký nhận tin</span>
-            </button>
           </div>
         `;
       } else {
@@ -1753,9 +1770,6 @@ async function openServiceDetailModal(serviceId) {
             <i class="fa-solid fa-circle-check text-success"></i>
             <span>Dữ liệu giám sát trực tuyến 24/7 từ Trung tâm CNTT UTH.</span>
           </div>
-          <button type="button" class="btn btn-sm btn-outline-teal d-inline-flex align-items-center gap-1" onclick="openSubscribeModal('${escHtml(svc.name)}')">
-            <i class="fa-regular fa-bell"></i><span>Nhận thông báo dịch vụ</span>
-          </button>
         `;
       }
     }
@@ -2540,9 +2554,12 @@ function renderMyReportsList() {
       ? `<span class="badge bg-dark-subtle text-dark-emphasis border">FIFO ${escHtml(r.fifo_rank)}</span>`
       : '';
     const noteHtml = r.admin_note
-      ? `<div class="mt-2 p-2 rounded border border-success-subtle bg-success-subtle small">
-           <strong><i class="fa-solid fa-comment-dots me-1 text-success"></i>Phản hồi từ Trung tâm CNTT:</strong>
-           <div class="mt-1">${escHtml(r.admin_note)}</div>
+      ? `<div class="mt-2 p-2 px-3 rounded border border-success-subtle bg-success-subtle small">
+           <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
+             <strong><i class="fa-solid fa-reply me-1 text-success"></i>Phản hồi từ Quản trị viên CNTT:</strong>
+             ${r.updated_at_fmt ? `<span class="text-muted" style="font-size:11px;">${escHtml(r.updated_at_fmt)}</span>` : ''}
+           </div>
+           <div style="white-space: pre-line;">${escHtml(r.admin_note)}</div>
          </div>`
       : '';
     const shotHtml = (r.has_screenshot && r.screenshot_data && String(r.screenshot_data).startsWith('data:image/'))

@@ -248,11 +248,26 @@ if ($method === 'POST') {
             ':id'     => $reportId
         ]);
 
-        // Tự động gửi email thông báo cho sinh viên khi sự cố được đánh dấu hoàn thành
+        // Tự động gửi email thông báo cho sinh viên khi Admin phản hồi nhanh hoặc đánh dấu hoàn thành
+        $isQuickReply = !empty($data['quick_reply']);
         $emailSent = false;
         $emailNote = '';
         $reporterEmail = trim((string) ($report['reporter_email'] ?? ''));
-        if ($newStatus === 'resolved' && $previousStatus !== 'resolved' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
+        if ($isQuickReply && $adminNote !== '' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
+            $mailRes = sendFifoQuickReplyEmail(
+                $reporterEmail,
+                (string) ($report['reporter_name'] ?? 'Sinh viên UTH'),
+                $reportId,
+                (string) $report['title'],
+                (string) ($report['service_name'] ?? 'Hệ thống chung'),
+                $adminNote,
+                $newStatus
+            );
+            $emailSent = !empty($mailRes['ok']);
+            $emailNote = $emailSent
+                ? " Đã gửi email phản hồi nhanh tới {$reporterEmail}."
+                : ' (Không thể gửi email phản hồi nhanh: ' . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . ')';
+        } elseif ($newStatus === 'resolved' && $previousStatus !== 'resolved' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
             $mailRes = sendFifoResolvedEmail(
                 $reporterEmail,
                 (string) ($report['reporter_name'] ?? 'Sinh viên UTH'),
