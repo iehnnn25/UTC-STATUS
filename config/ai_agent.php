@@ -1562,8 +1562,8 @@ TEXT;
     }
     $contents[] = ['role' => 'user', 'parts' => [['text' => $userMessage]]];
 
-    $preferredModel = trim($model) !== '' ? trim($model) : 'gemini-2.5-flash';
-    $modelChain     = array_values(array_unique([$preferredModel, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-pro']));
+    $preferredModel = trim($model) !== '' ? trim($model) : 'gemini-3.5-flash-lite';
+    $modelChain     = array_values(array_unique([$preferredModel, 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro']));
     $declarations   = buildGeminiFunctionDeclarations((string) $actor['role']);
     $traces         = [];
     $refreshUi      = false;
@@ -2142,7 +2142,7 @@ function runUthAiAgent(
 
     $ctx           = getLiveSystemContext($pdo);
     $apiKey        = trim((string) ($settings['gemini_api_key'] ?? '')) ?: trim((string) (getenv('GEMINI_API_KEY') ?: getenv('UTH_GEMINI_API_KEY') ?: ''));
-    $modelName     = trim((string) ($settings['gemini_model'] ?? '')) ?: 'gemini-2.5-pro';
+    $modelName     = trim((string) ($settings['gemini_model'] ?? '')) ?: 'gemini-3.5-flash-lite';
     $preferOffline = !empty($settings['prefer_smart_offline']);
 
     // Path 1: Gemini Function Calling (khi có API key & không ép offline)

@@ -16,6 +16,8 @@ define('AI_SETTINGS_FILE', __DIR__ . '/ai_settings.json');
 
 function getAllowedGeminiModels(): array {
     return [
+        'gemini-3.8-flash',
+        'gemini-3.5-flash-lite',
         'gemini-2.5-pro',
         'gemini-2.5-flash',
         'gemini-2.0-flash',
@@ -36,7 +38,7 @@ function loadAiSettings(): array {
     $envKey = trim((string) (getenv('GEMINI_API_KEY') ?: getenv('UTH_GEMINI_API_KEY') ?: ''));
     $defaults = [
         'gemini_api_key'       => $envKey,
-        'gemini_model'         => 'gemini-2.5-flash',
+        'gemini_model'         => 'gemini-3.5-flash-lite',
         'temperature'          => 0.35,
         'prefer_smart_offline' => false,
         'sound_enabled'        => true,

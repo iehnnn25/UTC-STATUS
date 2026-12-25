@@ -4323,17 +4323,17 @@ $aiSettings = loadAiSettings();
                 <div class="mb-3">
                   <label class="form-label small fw-600">Chọn Mô Hình AI (Model Architecture)</label>
                   <select name="gemini_model" class="form-select">
-                    <option value="gemini-2.5-pro" <?= ($aiSettings['gemini_model'] ?? 'gemini-2.5-pro') === 'gemini-2.5-pro' ? 'selected' : '' ?>>
-                      Gemini 2.5 Pro – Cao cấp nhất, suy luận sâu &amp; chính xác nhất
+                    <option value="gemini-3.5-flash-lite" <?= ($aiSettings['gemini_model'] ?? 'gemini-3.5-flash-lite') === 'gemini-3.5-flash-lite' ? 'selected' : '' ?>>
+                      Gemini 3.5 Flash-Lite – Khuyến nghị, siêu nhanh &amp; hạn mức cao
+                    </option>
+                    <option value="gemini-3.8-flash" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-3.8-flash' ? 'selected' : '' ?>>
+                      Gemini 3.8 Flash – Thế hệ mới nhất, thông minh &amp; hội thoại sâu
+                    </option>
+                    <option value="gemini-2.5-pro" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-2.5-pro' ? 'selected' : '' ?>>
+                      Gemini 2.5 Pro – Dự phòng
                     </option>
                     <option value="gemini-2.5-flash" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-2.5-flash' ? 'selected' : '' ?>>
-                      Gemini 2.5 Flash – Thế hệ mới, thông minh &amp; tốc độ cao
-                    </option>
-                    <option value="gemini-2.0-flash" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-2.0-flash' ? 'selected' : '' ?>>
-                      Gemini 2.0 Flash – Ổn định, phản hồi nhanh
-                    </option>
-                    <option value="gemini-1.5-pro" <?= ($aiSettings['gemini_model'] ?? '') === 'gemini-1.5-pro' ? 'selected' : '' ?>>
-                      Gemini 1.5 Pro – Dự phòng
+                      Gemini 2.5 Flash – Dự phòng
                     </option>
                   </select>
                 </div>

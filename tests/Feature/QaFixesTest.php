@@ -555,15 +555,15 @@ class QaFixesTest extends TestCase
         $this->assertStringContainsString('formatIncidentSeverityVi', $appJs);
 
         $models = getAllowedGeminiModels();
-        $this->assertTrue(in_array('gemini-2.5-pro', $models, true));
-        $this->assertTrue(in_array('gemini-2.5-flash', $models, true));
+        $this->assertTrue(in_array('gemini-3.5-flash-lite', $models, true));
+        $this->assertTrue(in_array('gemini-3.8-flash', $models, true));
 
         $origEnv = getenv('GEMINI_API_KEY');
         try {
             putenv('GEMINI_API_KEY=test-env-key-123');
             $settings = loadAiSettings();
             $this->assertSame('test-env-key-123', $settings['gemini_api_key']);
-            $this->assertSame('gemini-2.5-flash', $settings['gemini_model']);
+            $this->assertSame('gemini-3.5-flash-lite', $settings['gemini_model']);
         } finally {
             putenv($origEnv === false ? 'GEMINI_API_KEY' : "GEMINI_API_KEY={$origEnv}");
         }
