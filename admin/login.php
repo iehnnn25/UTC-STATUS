@@ -1122,6 +1122,18 @@ try {
       object-fit: contain;
     }
 
+    .auth-topbar-logo-box {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(0, 122, 120, 0.16);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
     .auth-monitor-tag {
       display: inline-flex;
       align-items: center;
@@ -2032,11 +2044,13 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
   <div class="auth-wrapper">
     <!-- Single Unified Top Bar -->
     <header class="auth-topbar">
-      <img
-        src="../assets/img/uth-status-logo.svg?v=2"
-        alt="UTH STATUS"
-        class="auth-topbar-logo"
-      />
+      <div class="auth-topbar-logo-box">
+        <img
+          src="../assets/img/uth-status-logo.svg?v=2"
+          alt="UTH STATUS"
+          class="auth-topbar-logo"
+        />
+      </div>
       <span class="auth-monitor-tag">
         <span class="auth-monitor-dot" aria-hidden="true"></span>
         Hệ thống Giám sát 24/7

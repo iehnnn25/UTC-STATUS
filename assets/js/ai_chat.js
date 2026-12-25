@@ -215,7 +215,7 @@
   function buildWelcomePayload(role) {
     if (role === 'admin') {
       return {
-        text: "**Xin chào Quản trị viên!**\n\nMình là **Trợ lý AI UTH** — có thể trực tiếp truy vấn và điều phối hệ thống giúp bạn:\n• Xem **danh sách báo cáo chờ xử lý** & **báo cáo tổng quan** tức thì.\n• **Đổi trạng thái dịch vụ**, **xử lý báo cáo sự cố**, **tạo lịch bảo trì** hoặc **bật/tắt khóa tổng 503** (luôn có bước bấm Xác nhận an toàn).\n\nBạn muốn trợ lý thực hiện tác vụ nào?",
+        text: "**Xin chào Quản trị viên!**\n\nMình là **Trợ lý UTH** — có thể trực tiếp truy vấn và điều phối hệ thống giúp bạn:\n• Xem **danh sách báo cáo chờ xử lý** & **báo cáo tổng quan** tức thì.\n• **Đổi trạng thái dịch vụ**, **xử lý báo cáo sự cố**, **tạo lịch bảo trì** hoặc **bật/tắt khóa tổng 503** (luôn có bước bấm Xác nhận an toàn).\n\nBạn muốn trợ lý thực hiện tác vụ nào?",
         suggestions: [
           "Xem hàng đợi FIFO chờ xử lý",
           "Báo cáo tổng quan hệ thống hôm nay",
@@ -231,7 +231,7 @@
 
     if (role === 'student') {
       return {
-        text: "**Xin chào!**\n\nMình là **Trợ lý AI UTH** — có thể trực tiếp hỗ trợ bạn:\n• **Tạo báo cáo sự cố** bằng câu nói tự nhiên (ví dụ: *\"Báo lỗi Wi-Fi eduroam mất mạng ở Phòng A7.204\"*).\n• **Kiểm tra tiến độ báo cáo** bạn đã gửi & **đăng ký nhận thông báo** qua email.\n• Tra cứu trạng thái **LMS, Eduroam, Cổng tín chỉ** & lịch bảo trì trực tiếp.\n\nHãy nhập yêu cầu hoặc chọn tác vụ bên dưới nhé!",
+        text: "**Xin chào!**\n\nMình là **Trợ lý UTH** — có thể trực tiếp hỗ trợ bạn:\n• **Tạo báo cáo sự cố** bằng câu nói tự nhiên (ví dụ: *\"Báo lỗi Wi-Fi eduroam mất mạng ở Phòng A7.204\"*).\n• **Kiểm tra tiến độ báo cáo** bạn đã gửi & **đăng ký nhận thông báo** qua email.\n• Tra cứu trạng thái **LMS, Eduroam, Cổng tín chỉ** & lịch bảo trì trực tiếp.\n\nHãy nhập yêu cầu hoặc chọn tác vụ bên dưới nhé!",
         suggestions: [
           "Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204",
           "Kiểm tra báo cáo của tôi",
@@ -246,7 +246,7 @@
     }
 
     return {
-      text: "**Xin chào!**\n\nMình là **Trợ lý AI UTH**. Hãy hỏi mình về tình trạng **LMS Moodle, Wi-Fi eduroam, Cổng tín chỉ**, lịch bảo trì hoặc hướng dẫn liên hệ CNTT (đăng nhập để trợ lý tạo báo cáo & kiểm tra tiến độ trực tiếp!).",
+      text: "**Xin chào!**\n\nMình là **Trợ lý UTH**. Hãy hỏi mình về tình trạng **LMS Moodle, Wi-Fi eduroam, Cổng tín chỉ**, lịch bảo trì hoặc hướng dẫn liên hệ CNTT (đăng nhập để trợ lý tạo báo cáo & kiểm tra tiến độ trực tiếp!).",
       suggestions: [
         "🎓 Cổng đăng ký tín chỉ có ổn định không?",
         "⚠️ Có dịch vụ nào đang gặp sự cố không?",
@@ -274,9 +274,9 @@
     launcher.className = 'utc-ai-launcher';
     launcher.innerHTML = `
       <div class="utc-ai-pill-label" id="utcAiPill" onclick="window.utcAiToggle(true)">
-        <span>Trợ lý AI UTH</span>
+        <span>Trợ lý UTH</span>
       </div>
-      <button class="utc-ai-btn" id="utcAiBtn" title="Trợ lý AI UTH (Tự động tra cứu & hỗ trợ)" onclick="window.utcAiToggle()">
+      <button class="utc-ai-btn" id="utcAiBtn" title="Trợ lý UTH (Tự động tra cứu & hỗ trợ)" onclick="window.utcAiToggle()">
         <i class="fa-solid fa-robot"></i>
         <span class="utc-ai-online-dot"></span>
       </button>
@@ -294,7 +294,7 @@
             <i class="fa-solid fa-robot"></i>
           </div>
           <div class="utc-ai-title-group">
-            <h6>Trợ lý AI UTH</h6>
+            <h6>Trợ lý UTH</h6>
             <div class="utc-ai-status-text" id="utcAiStatusSubtitle">
               <span class="badge bg-success p-1 rounded-circle" style="width:7px;height:7px;"></span>
               Trợ lý tự động • Hỗ trợ 24/7
@@ -324,7 +324,7 @@
           type="text" 
           id="utcAiInput" 
           class="utc-ai-input" 
-          placeholder="Nhập yêu cầu hoặc hỏi Trợ lý AI (vd: Báo lỗi Wi-Fi...)" 
+          placeholder="Nhập yêu cầu hoặc hỏi Trợ lý UTH (vd: Báo lỗi Wi-Fi...)" 
           maxlength="500" 
           autocomplete="off"
         />
@@ -537,7 +537,7 @@
         ${chipsHtml}
       </div>
       <div class="utc-ai-time-row">
-        <span class="utc-ai-time">${timeStr} • Trợ lý AI UTH</span>
+        <span class="utc-ai-time">${timeStr} • Trợ lý UTH</span>
         <button type="button" class="utc-ai-copy-btn" title="Sao chép tin nhắn">
           <i class="fa-regular fa-copy"></i> Chép
         </button>
@@ -669,7 +669,7 @@
   };
 
   window.utcAiClearChat = function () {
-    if (confirm('Bạn có muốn xóa toàn bộ lịch sử trò chuyện với Trợ lý AI không?')) {
+    if (confirm('Bạn có muốn xóa toàn bộ lịch sử trò chuyện với Trợ lý UTH không?')) {
       sessionStorage.removeItem(STORAGE_KEY);
       renderInitialMessages();
     }

@@ -820,7 +820,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     </button>
     <button type="button" class="uth-bottom-nav-item" data-mobile-nav="ai" onclick="handleMobileNavAction('ai', this)">
       <i class="fa-solid fa-robot"></i>
-      <span>Trợ lý AI</span>
+      <span>Trợ lý UTH</span>
     </button>
   </nav>
 
@@ -1544,7 +1544,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Application JS -->
   <script src="assets/js/app.js?v=4.7"></script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="assets/js/ai_chat.js?v=3.1"></script>
+  <script src="assets/js/ai_chat.js?v=3.2"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

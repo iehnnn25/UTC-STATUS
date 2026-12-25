@@ -442,7 +442,24 @@ class QaFixesTest extends TestCase
         $aiJs = (string) file_get_contents($root . '/assets/js/ai_chat.js');
         $this->assertStringContainsString("if (pill) pill.style.display = 'none';", $aiJs);
         $this->assertStringContainsString("if (pill) pill.style.display = '';", $aiJs);
-        $this->assertStringContainsString('Trợ lý AI UTH', $aiJs);
+        $this->assertStringContainsString('Trợ lý UTH', $aiJs);
+        $this->assertFalse(str_contains($aiJs, 'Trợ lý AI UTH'), 'Không còn nhãn Trợ lý AI UTH trong ai_chat.js');
+
+        $loginHtml = (string) file_get_contents($root . '/admin/login.php');
+        $this->assertStringContainsString('auth-topbar-logo-box', $loginHtml);
+
+        $adminSrc = (string) file_get_contents($root . '/admin/index.php');
+        $this->assertStringContainsString('badge-role-admin">Admin<', $adminSrc);
+        $this->assertStringContainsString('flex-nowrap', $adminSrc);
+        $this->assertFalse(str_contains($adminSrc, 'Icon FontAwesome'), 'Đã ẩn trường Icon FontAwesome trong modal dịch vụ');
+        $this->assertTrue((bool) preg_match('/id="modalEditService.*?<\/form>/s', $adminSrc, $editModal), 'Tìm thấy modal sửa dịch vụ');
+        $this->assertFalse(str_contains($editModal[0], 'Thứ Tự Sắp Xếp'), 'Đã ẩn trường Thứ Tự Sắp Xếp trong modal sửa dịch vụ');
+        $this->assertStringContainsString('type="hidden" name="icon"', $editModal[0]);
+        $this->assertStringContainsString('type="hidden" name="sort_order"', $editModal[0]);
+        $this->assertTrue((bool) preg_match('/id="modalAddService".*?<\/form>/s', $adminSrc, $addModal), 'Tìm thấy modal thêm dịch vụ');
+        $this->assertFalse(str_contains($addModal[0], 'Thứ tự sắp xếp'), 'Đã ẩn trường Thứ tự sắp xếp trong modal thêm dịch vụ');
+        $this->assertStringContainsString('type="hidden" name="icon" value="fa-server"', $addModal[0]);
+        $this->assertStringContainsString('type="hidden" name="sort_order"', $addModal[0]);
 
         // 2. Student page renders change password modal & localized Vietnamese labels
         $stuRes = $this->callEndpoint('index.php', [], [], [

@@ -1680,7 +1680,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     'sound_enabled'        => $soundEnabled
                 ]);
 
-                logAction($pdo, $adminId, $adminName, 'update_ai_settings', 'system_ai', 0, "Cập nhật cấu hình Trợ lý AI UTH (Model: {$model})");
+                logAction($pdo, $adminId, $adminName, 'update_ai_settings', 'system_ai', 0, "Cập nhật cấu hình Trợ lý UTH (Model: {$model})");
                 setFlash('success', 'Đã lưu cấu hình Trợ lý Ảo UTH STATUS thành công!');
                 break;
         }
@@ -2121,11 +2121,10 @@ $aiSettings = loadAiSettings();
           </button>
 
           <div class="admin-user-chip d-none d-md-flex">
-            <span class="admin-user-name"><?= htmlspecialchars($adminName) ?></span>
             <?php if ($adminRole === 'admin'): ?>
-              <span class="badge-role-admin">QUẢN TRỊ VIÊN</span>
+              <span class="badge-role-admin">Admin</span>
             <?php else: ?>
-              <span class="admin-group-tag">SINH VIÊN</span>
+              <span class="admin-group-tag">Sinh viên</span>
             <?php endif; ?>
           </div>
 
@@ -2319,19 +2318,21 @@ $aiSettings = loadAiSettings();
                             <span class="text-muted small">Chưa cấu hình</span>
                           <?php endif; ?>
                         </td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
                       <?php if ($adminRole === 'admin'): ?>
-                        <button class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="modal" data-bs-target="#modalEditService<?= $s['id'] ?>" title="Sửa dịch vụ">
-                          <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <form method="POST" action="index.php" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa dịch vụ này?');">
-                          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                          <input type="hidden" name="action" value="delete_service" />
-                          <input type="hidden" name="service_id" value="<?= $s['id'] ?>" />
-                          <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa dịch vụ">
-                            <i class="fa-solid fa-trash"></i>
+                        <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                          <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalEditService<?= $s['id'] ?>" title="Sửa dịch vụ">
+                            <i class="fa-solid fa-pen-to-square"></i>
                           </button>
-                        </form>
+                          <form method="POST" action="index.php" class="d-inline m-0" onsubmit="return confirm('Bạn có chắc chắn muốn xóa dịch vụ này?');">
+                            <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                            <input type="hidden" name="action" value="delete_service" />
+                            <input type="hidden" name="service_id" value="<?= $s['id'] ?>" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa dịch vụ">
+                              <i class="fa-solid fa-trash"></i>
+                            </button>
+                          </form>
+                        </div>
                       <?php else: ?>
                         <span class="text-muted small fst-italic">Chỉ xem</span>
                       <?php endif; ?>
@@ -2371,16 +2372,8 @@ $aiSettings = loadAiSettings();
                           <?php endforeach; ?>
                         </select>
                       </div>
-                      <div class="row g-2 mb-3">
-                        <div class="col-sm-6">
-                          <label class="form-label small fw-600">Icon FontAwesome</label>
-                          <input type="text" name="icon" class="form-control" value="<?= htmlspecialchars($s['icon'] ?? 'fa-server') ?>" placeholder="fa-server" />
-                        </div>
-                        <div class="col-sm-6">
-                          <label class="form-label small fw-600">Thứ Tự Sắp Xếp</label>
-                          <input type="number" name="sort_order" min="0" max="255" step="1" class="form-control" value="<?= (int) $s['sort_order'] ?>" />
-                        </div>
-                      </div>
+                      <input type="hidden" name="icon" value="<?= htmlspecialchars($s['icon'] ?? 'fa-server') ?>" />
+                      <input type="hidden" name="sort_order" value="<?= (int) $s['sort_order'] ?>" />
                       <div class="mb-3">
                         <label class="form-label small fw-600">Liên kết kiểm tra tự động</label>
                         <input type="url" name="check_url" class="form-control" value="<?= htmlspecialchars($s['check_url'] ?? '') ?>" placeholder="https://sv.uth.edu.vn" />
@@ -4203,7 +4196,7 @@ $aiSettings = loadAiSettings();
                     <?php if (!empty($aiSettings['gemini_api_key']) && empty($aiSettings['prefer_smart_offline'])): ?>
                       <span class="badge bg-success"><i class="fa-solid fa-cloud me-1"></i>Google Gemini AI Cloud</span>
                     <?php else: ?>
-                      <span class="badge bg-info text-dark"><i class="fa-solid fa-bolt me-1"></i>Trợ lý AI UTH v3.0</span>
+                      <span class="badge bg-info text-dark"><i class="fa-solid fa-bolt me-1"></i>Trợ lý UTH v3.0</span>
                     <?php endif; ?>
                   </div>
                   <div class="text-muted small" style="font-size:11.5px">
@@ -4293,7 +4286,7 @@ $aiSettings = loadAiSettings();
                   <input class="form-check-input" type="checkbox" role="switch" id="prefOfflineSwitch" name="prefer_smart_offline" value="1"
                          <?= !empty($aiSettings['prefer_smart_offline']) ? 'checked' : '' ?> />
                   <label class="form-check-label small fw-600" for="prefOfflineSwitch">
-                    Ưu tiên chạy Trợ lý AI UTH nội bộ (không phụ thuộc khóa API bên ngoài)
+                    Ưu tiên chạy Trợ lý UTH nội bộ (không phụ thuộc khóa API bên ngoài)
                   </label>
                   <div class="text-muted small" style="font-size:11.5px">
                     Khi bật, hệ thống xử lý nội bộ tức thì mà không cần gọi API ra ngoài internet.
@@ -4816,16 +4809,8 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                 <?php endforeach; ?>
               </select>
             </div>
-            <div class="row g-2 mb-3">
-              <div class="col-sm-6">
-                <label class="form-label small fw-600">Icon FontAwesome</label>
-                <input type="text" name="icon" class="form-control" value="fa-server" placeholder="fa-envelope, fa-wifi..." />
-              </div>
-              <div class="col-sm-6">
-                <label class="form-label small fw-600">Thứ tự sắp xếp</label>
-                <input type="number" name="sort_order" min="0" max="255" step="1" class="form-control" value="1" />
-              </div>
-            </div>
+            <input type="hidden" name="icon" value="fa-server" />
+            <input type="hidden" name="sort_order" value="<?= count($services) + 1 ?>" />
             <div class="mb-3">
               <label class="form-label small fw-600">Liên kết kiểm tra tự động</label>
               <input type="url" name="check_url" class="form-control" placeholder="https://sv.uth.edu.vn" />
@@ -6029,6 +6014,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   }
   </script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="../assets/js/ai_chat.js?v=3.1"></script>
+  <script src="../assets/js/ai_chat.js?v=3.2"></script>
 </body>
 </html>
