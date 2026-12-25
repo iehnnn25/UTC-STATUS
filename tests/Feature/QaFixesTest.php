@@ -932,4 +932,145 @@ class QaFixesTest extends TestCase
             }
         }
     }
+
+    public function testScheduledMaintenanceAutoStartsCompletesRestoresServicesAndUnlocks(): void
+    {
+        require_once __DIR__ . '/../../config/service_status.php';
+        require_once __DIR__ . '/../../config/maintenance_lock.php';
+
+        $prevLockRow = $this->pdo->query(
+            "SELECT setting_value, updated_by, updated_at FROM site_settings WHERE setting_key = '" . SITE_MAINTENANCE_LOCK_KEY . "' LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+
+        $svc1Id = 0;
+        $svc2Id = 0;
+        $maintStartId = 0;
+        $maintExpId = 0;
+        $maintIncId = 0;
+        $incId = 0;
+
+        try {
+            // Tạo 2 dịch vụ test riêng biệt để không ảnh hưởng dữ liệu mẫu
+            $this->pdo->prepare(
+                'INSERT INTO services (group_id, name, description, icon, status, sort_order, created_at, updated_at)
+                 VALUES (1, "QA AutoMaint Svc 1", "Test", "fa-server", "operational", 240, NOW(), NOW())'
+            )->execute();
+            $svc1Id = (int) $this->pdo->lastInsertId();
+
+            $this->pdo->prepare(
+                'INSERT INTO services (group_id, name, description, icon, status, sort_order, created_at, updated_at)
+                 VALUES (1, "QA AutoMaint Svc 2", "Test", "fa-server", "maintenance", 241, NOW(), NOW())'
+            )->execute();
+            $svc2Id = (int) $this->pdo->lastInsertId();
+
+            // 1. Lịch scheduled đã tới giờ bắt đầu, chưa hết hạn -> tự chuyển in_progress & dịch vụ -> maintenance
+            $this->pdo->prepare(
+                'INSERT INTO maintenances (title, description, status, scheduled_at, expected_end, created_by, created_at, updated_at)
+                 VALUES ("QA Due Start Maint", "Test", "scheduled", :sa, :ee, 1, NOW(), NOW())'
+            )->execute([
+                ':sa' => date('Y-m-d H:i:s', time() - 600),
+                ':ee' => date('Y-m-d H:i:s', time() + 3600),
+            ]);
+            $maintStartId = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO maintenance_services (maintenance_id, service_id) VALUES (:m, :s)')
+                ->execute([':m' => $maintStartId, ':s' => $svc1Id]);
+
+            // 2. Lịch in_progress đã hết thời gian -> tự chuyển completed, khôi phục dịch vụ về operational & gỡ khóa gắn kèm
+            $this->pdo->prepare(
+                'INSERT INTO maintenances (title, description, status, scheduled_at, expected_end, created_by, created_at, updated_at)
+                 VALUES ("QA Expired Maint", "Test", "in_progress", :sa, :ee, 1, NOW(), NOW())'
+            )->execute([
+                ':sa' => date('Y-m-d H:i:s', time() - 7200),
+                ':ee' => date('Y-m-d H:i:s', time() - 60),
+            ]);
+            $maintExpId = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO maintenance_services (maintenance_id, service_id) VALUES (:m, :s)')
+                ->execute([':m' => $maintExpId, ':s' => $svc2Id]);
+
+            saveMaintenanceLockSettings($this->pdo, [
+                'manual_lock'              => true,
+                'auto_lock_on_in_progress' => false,
+                'maintenance_id'           => $maintExpId,
+                'custom_message'           => 'Khóa test tự mở',
+            ], 1);
+
+            $syncRes = syncScheduledMaintenanceStatuses($this->pdo);
+            $this->assertTrue($syncRes['started'] >= 1, 'Phải tự động bắt đầu lịch đã tới giờ.');
+            $this->assertTrue($syncRes['completed'] >= 1, 'Phải tự động hoàn tất lịch đã hết thời gian.');
+            $this->assertTrue($syncRes['unlocked'], 'Phải tự động mở khóa web gắn riêng với lịch vừa kết thúc.');
+
+            $this->assertSame('in_progress', (string) $this->pdo->query("SELECT status FROM maintenances WHERE id = {$maintStartId}")->fetchColumn());
+            $this->assertSame('maintenance', (string) $this->pdo->query("SELECT status FROM services WHERE id = {$svc1Id}")->fetchColumn());
+            $this->assertSame('completed', (string) $this->pdo->query("SELECT status FROM maintenances WHERE id = {$maintExpId}")->fetchColumn());
+            $this->assertSame('operational', (string) $this->pdo->query("SELECT status FROM services WHERE id = {$svc2Id}")->fetchColumn());
+
+            $lockAfter = getMaintenanceLockSettings($this->pdo);
+            $this->assertFalse($lockAfter['manual_lock'], 'Khóa gắn với lịch hết hạn phải tự tắt.');
+            $this->assertNull($lockAfter['maintenance_id']);
+
+            // 3. Nếu dịch vụ còn sự cố đang mở, hết bảo trì phải giữ trạng thái theo sự cố (không ghi đè operational)
+            $this->pdo->prepare(
+                'INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
+                 VALUES ("QA Active Incident During Maint", "major", "investigating", NOW(), 1, NOW(), NOW())'
+            )->execute();
+            $incId = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:i, :s)')
+                ->execute([':i' => $incId, ':s' => $svc2Id]);
+
+            $this->pdo->prepare(
+                'INSERT INTO maintenances (title, description, status, scheduled_at, expected_end, created_by, created_at, updated_at)
+                 VALUES ("QA Expired With Incident", "Test", "in_progress", :sa, :ee, 1, NOW(), NOW())'
+            )->execute([
+                ':sa' => date('Y-m-d H:i:s', time() - 3600),
+                ':ee' => date('Y-m-d H:i:s', time() - 30),
+            ]);
+            $maintIncId = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO maintenance_services (maintenance_id, service_id) VALUES (:m, :s)')
+                ->execute([':m' => $maintIncId, ':s' => $svc2Id]);
+
+            // 4. Khóa thủ công độc lập (maintenance_id = null) không được tự mở
+            saveMaintenanceLockSettings($this->pdo, [
+                'manual_lock'              => true,
+                'auto_lock_on_in_progress' => false,
+                'maintenance_id'           => null,
+                'custom_message'           => 'Khóa độc lập',
+            ], 1);
+
+            syncScheduledMaintenanceStatuses($this->pdo);
+            $this->assertSame('completed', (string) $this->pdo->query("SELECT status FROM maintenances WHERE id = {$maintIncId}")->fetchColumn());
+            $this->assertSame('partial_outage', (string) $this->pdo->query("SELECT status FROM services WHERE id = {$svc2Id}")->fetchColumn());
+            $this->assertTrue(getMaintenanceLockSettings($this->pdo)['manual_lock'], 'Khóa thủ công độc lập phải được giữ nguyên.');
+
+            // 5. api/maintenances.php trả lịch vừa hết hạn trong tab past
+            $apiRes = $this->callEndpoint('api/maintenances.php', ['tab' => 'past'], [], ['admin_id' => 1, 'admin_role' => 'admin'], 'GET');
+            $this->assertSame(200, $apiRes['http_code']);
+            $pastIds = array_map(fn($r) => (int) ($r['id'] ?? 0), $apiRes['json']['past'] ?? []);
+            $this->assertTrue(in_array($maintExpId, $pastIds, true));
+        } finally {
+            foreach ([$maintStartId, $maintExpId, $maintIncId] as $mid) {
+                if ($mid > 0) {
+                    $this->pdo->prepare('DELETE FROM maintenance_services WHERE maintenance_id = :id')->execute([':id' => $mid]);
+                    $this->pdo->prepare('DELETE FROM maintenances WHERE id = :id')->execute([':id' => $mid]);
+                    $this->pdo->prepare('DELETE FROM activity_logs WHERE target_id = :id AND action IN ("auto_maintenance_start","auto_maintenance_complete","auto_maintenance_unlock")')->execute([':id' => $mid]);
+                }
+            }
+            if ($incId > 0) {
+                $this->pdo->prepare('DELETE FROM incident_services WHERE incident_id = :id')->execute([':id' => $incId]);
+                $this->pdo->prepare('DELETE FROM incidents WHERE id = :id')->execute([':id' => $incId]);
+            }
+            foreach ([$svc1Id, $svc2Id] as $sid) {
+                if ($sid > 0) {
+                    $this->pdo->prepare('DELETE FROM service_status_history WHERE service_id = :id')->execute([':id' => $sid]);
+                    $this->pdo->prepare('DELETE FROM services WHERE id = :id')->execute([':id' => $sid]);
+                }
+            }
+            if (is_array($prevLockRow)) {
+                $this->pdo->prepare(
+                    "UPDATE site_settings SET setting_value = :v, updated_by = :u, updated_at = :t WHERE setting_key = '" . SITE_MAINTENANCE_LOCK_KEY . "'"
+                )->execute([':v' => $prevLockRow['setting_value'], ':u' => $prevLockRow['updated_by'], ':t' => $prevLockRow['updated_at']]);
+            } else {
+                $this->pdo->prepare("DELETE FROM site_settings WHERE setting_key = '" . SITE_MAINTENANCE_LOCK_KEY . "'")->execute();
+            }
+        }
+    }
 }

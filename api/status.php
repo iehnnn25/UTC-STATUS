@@ -48,6 +48,7 @@ try {
     $pdo = Database::getInstance();
     $pdo->exec("SET NAMES utf8mb4");
     purgeExpiredStudentAccounts($pdo);
+    syncScheduledMaintenanceStatuses($pdo);
 
     // 1. Fetch groups & services
     $stmtGroups = $pdo->prepare('SELECT id, name, description, sort_order FROM service_groups ORDER BY sort_order ASC, id ASC');

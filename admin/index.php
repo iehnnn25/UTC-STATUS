@@ -49,6 +49,7 @@ ensureIncidentReportScreenshotColumn($pdo);
 ensureItChannelAnnouncementsTable($pdo);
 ensureItStaffRoleAndDefaultAccount($pdo);
 purgeExpiredStudentAccounts($pdo);
+syncScheduledMaintenanceStatuses($pdo);
 
 $adminId   = (int) $_SESSION['admin_id'];
 $adminName = $_SESSION['admin_name'] ?? 'Administrator';
@@ -2737,7 +2738,7 @@ $aiSettings = loadAiSettings();
           <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
             <div>
               <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Quản Lý Lịch Bảo Trì Hệ Thống</h5>
-              <p class="text-muted small mb-0">Lên kế hoạch bảo trì định kỳ, nâng cấp hạ tầng mạng và ứng dụng.</p>
+              <p class="text-muted small mb-0">Lên kế hoạch bảo trì định kỳ, nâng cấp hạ tầng mạng và ứng dụng. Hệ thống tự động chuyển <strong>Đang bảo trì</strong> khi đến giờ và tự động <strong>Hoàn thành</strong> (khôi phục dịch vụ &amp; gỡ khóa gắn kèm) khi hết thời gian dự kiến.</p>
             </div>
             <div class="d-flex align-items-center gap-2">
               <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportMaintenancesCsv()" title="Xuất danh sách lịch bảo trì đang hiển thị ra file Excel (.xls)">

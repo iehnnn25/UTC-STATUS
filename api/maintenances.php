@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 try {
     $pdo = Database::getInstance();
+    syncScheduledMaintenanceStatuses($pdo);
 
     $tab   = $_GET['tab'] ?? 'all'; // 'upcoming', 'past', 'all'
     $limit = min(50, max(1, (int) ($_GET['limit'] ?? 30)));

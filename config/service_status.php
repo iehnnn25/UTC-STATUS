@@ -177,6 +177,166 @@ function computeServicesUptimeAnalytics(PDO $pdo, array $services): array
 }
 
 /**
+ * Tự động đồng bộ vòng đời lịch bảo trì theo thời gian thực (Asia/Ho_Chi_Minh):
+ *  1. Hết thời gian (`expected_end <= NOW`) khi đang `scheduled` / `in_progress` -> tự động chuyển `completed`,
+ *     gọi reconcileServiceStatus() khôi phục dịch vụ về `operational` (nếu không còn sự cố/bảo trì khác đang mở),
+ *     và tự mở khóa web nếu khóa bảo trì đang gắn trực tiếp với kế hoạch đó.
+ *  2. Đến giờ bắt đầu (`scheduled_at <= NOW < expected_end`) khi đang `scheduled` -> tự động chuyển `in_progress`
+ *     và chuyển dịch vụ liên kết sang `maintenance` (nếu không có sự cố nghiêm trọng hơn đang mở).
+ *
+ * @return array{started:int, completed:int, unlocked:bool}
+ */
+function syncScheduledMaintenanceStatuses(PDO $pdo, ?string $nowStr = null): array
+{
+    $now = $nowStr !== null && trim($nowStr) !== '' ? trim($nowStr) : date('Y-m-d H:i:s');
+    $startedCount = 0;
+    $completedIds = [];
+    $unlocked = false;
+
+    try {
+        // 1. Tự động hoàn tất các lịch bảo trì đã hết thời gian dự kiến
+        $expStmt = $pdo->prepare(
+            "SELECT id, title FROM maintenances
+             WHERE status IN ('scheduled', 'in_progress')
+               AND expected_end IS NOT NULL
+               AND expected_end <= :now_ts"
+        );
+        $expStmt->execute([':now_ts' => $now]);
+        $expiredRows = $expStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!empty($expiredRows)) {
+            $updComplete = $pdo->prepare("UPDATE maintenances SET status = 'completed', updated_at = :now_upd WHERE id = :id");
+            $svcLookup   = $pdo->prepare('SELECT service_id FROM maintenance_services WHERE maintenance_id = :mid');
+            $logStmt     = $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                 VALUES (NULL, "SystemScheduler", "auto_maintenance_complete", "maintenance", :tid, :det, "127.0.0.1", :now_log)'
+            );
+
+            foreach ($expiredRows as $mRow) {
+                $mid = (int) $mRow['id'];
+                $title = (string) ($mRow['title'] ?? ('#' . $mid));
+
+                $updComplete->execute([':now_upd' => $now, ':id' => $mid]);
+                $completedIds[] = $mid;
+
+                $svcLookup->execute([':mid' => $mid]);
+                foreach ($svcLookup->fetchAll(PDO::FETCH_COLUMN) as $sidRaw) {
+                    $sid = (int) $sidRaw;
+                    if ($sid > 0) {
+                        reconcileServiceStatus(
+                            $pdo,
+                            $sid,
+                            null,
+                            "Tự động hoàn tất bảo trì khi hết thời gian (#{$mid}): {$title}",
+                            'operational',
+                            false
+                        );
+                    }
+                }
+
+                try {
+                    $logStmt->execute([
+                        ':tid'     => $mid,
+                        ':det'     => mb_substr("Tự động chuyển lịch bảo trì #{$mid} ({$title}) sang Hoàn thành khi hết thời gian dự kiến.", 0, 255),
+                        ':now_log' => $now,
+                    ]);
+                } catch (Throwable $logErr) {
+                    error_log('[Auto Maintenance Complete Log Error] ' . $logErr->getMessage());
+                }
+            }
+
+            // Nếu đang khóa web thủ công gắn riêng với kế hoạch vừa kết thúc thì tự động mở khóa
+            if (!empty($completedIds) && is_file(__DIR__ . '/maintenance_lock.php')) {
+                require_once __DIR__ . '/maintenance_lock.php';
+                if (function_exists('getMaintenanceLockSettings') && function_exists('saveMaintenanceLockSettings')) {
+                    $lockSettings = getMaintenanceLockSettings($pdo);
+                    $linkedId = $lockSettings['maintenance_id'] !== null ? (int) $lockSettings['maintenance_id'] : 0;
+                    if ($linkedId > 0 && in_array($linkedId, $completedIds, true) && !empty($lockSettings['manual_lock'])) {
+                        $lockSettings['manual_lock'] = false;
+                        $lockSettings['maintenance_id'] = null;
+                        saveMaintenanceLockSettings($pdo, $lockSettings, null);
+                        $unlocked = true;
+
+                        try {
+                            $pdo->prepare(
+                                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                                 VALUES (NULL, "SystemScheduler", "auto_maintenance_unlock", "site_settings", :tid, :det, "127.0.0.1", :now_log)'
+                            )->execute([
+                                ':tid'     => $linkedId,
+                                ':det'     => "Tự động mở khóa website vì lịch bảo trì #{$linkedId} đã hết thời gian.",
+                                ':now_log' => $now,
+                            ]);
+                        } catch (Throwable $logErr) {
+                            error_log('[Auto Maintenance Unlock Log Error] ' . $logErr->getMessage());
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Tự động bắt đầu các lịch bảo trì đã tới giờ bắt đầu và chưa hết hạn
+        $dueStmt = $pdo->prepare(
+            "SELECT id, title FROM maintenances
+             WHERE status = 'scheduled'
+               AND scheduled_at <= :now_start
+               AND (expected_end IS NULL OR expected_end > :now_end)"
+        );
+        $dueStmt->execute([':now_start' => $now, ':now_end' => $now]);
+        $dueRows = $dueStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!empty($dueRows)) {
+            $updStart  = $pdo->prepare("UPDATE maintenances SET status = 'in_progress', updated_at = :now_upd WHERE id = :id");
+            $svcLookup = $pdo->prepare('SELECT service_id FROM maintenance_services WHERE maintenance_id = :mid');
+            $logStmt   = $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                 VALUES (NULL, "SystemScheduler", "auto_maintenance_start", "maintenance", :tid, :det, "127.0.0.1", :now_log)'
+            );
+
+            foreach ($dueRows as $dRow) {
+                $mid = (int) $dRow['id'];
+                $title = (string) ($dRow['title'] ?? ('#' . $mid));
+
+                $updStart->execute([':now_upd' => $now, ':id' => $mid]);
+                $startedCount++;
+
+                $svcLookup->execute([':mid' => $mid]);
+                foreach ($svcLookup->fetchAll(PDO::FETCH_COLUMN) as $sidRaw) {
+                    $sid = (int) $sidRaw;
+                    if ($sid > 0) {
+                        reconcileServiceStatus(
+                            $pdo,
+                            $sid,
+                            null,
+                            "Tự động bắt đầu bảo trì theo lịch (#{$mid}): {$title}",
+                            null,
+                            false
+                        );
+                    }
+                }
+
+                try {
+                    $logStmt->execute([
+                        ':tid'     => $mid,
+                        ':det'     => mb_substr("Tự động chuyển lịch bảo trì #{$mid} ({$title}) sang Đang bảo trì khi đến giờ bắt đầu.", 0, 255),
+                        ':now_log' => $now,
+                    ]);
+                } catch (Throwable $logErr) {
+                    error_log('[Auto Maintenance Start Log Error] ' . $logErr->getMessage());
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[Auto Maintenance Sync Error] ' . $e->getMessage());
+    }
+
+    return [
+        'started'   => $startedCount,
+        'completed' => count($completedIds),
+        'unlocked'  => $unlocked,
+    ];
+}
+
+/**
  * Trả về toàn bộ chỉ số vận hành hệ thống (System Metrics) chuẩn xác,
  * đồng bộ giữa Server-side Pre-rendering và RESTful API.
  * Đảm bảo các cập nhật trực tiếp trạng thái dịch vụ (Quick Status / Service Edit)
@@ -184,6 +344,9 @@ function computeServicesUptimeAnalytics(PDO $pdo, array $services): array
  * tất cả các loại tài khoản (Admin, Editor, Student).
  */
 function getSystemMetrics(PDO $pdo): array {
+    // Tự động chuyển trạng thái các lịch bảo trì đến giờ / hết hạn trước khi tổng hợp
+    syncScheduledMaintenanceStatuses($pdo);
+
     // 1. Toàn bộ danh sách dịch vụ
     $stmtServices = $pdo->query('SELECT id, group_id, name, description, icon, status, sort_order, updated_at FROM services ORDER BY sort_order ASC, id ASC');
     $allServices = $stmtServices->fetchAll(PDO::FETCH_ASSOC);

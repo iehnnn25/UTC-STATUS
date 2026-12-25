@@ -231,6 +231,21 @@ function fetchMaintenanceDetailForLock(PDO $pdo, ?int $maintenanceId): ?array
  */
 function getActiveMaintenanceLockState(PDO $pdo): array
 {
+    static $inSync = false;
+    if (!$inSync && is_file(__DIR__ . '/service_status.php')) {
+        $inSync = true;
+        try {
+            require_once __DIR__ . '/service_status.php';
+            if (function_exists('syncScheduledMaintenanceStatuses')) {
+                syncScheduledMaintenanceStatuses($pdo);
+            }
+        } catch (Throwable $e) {
+            error_log('[Maintenance Lock Auto-Sync Error] ' . $e->getMessage());
+        } finally {
+            $inSync = false;
+        }
+    }
+
     $settings = getMaintenanceLockSettings($pdo);
     $inProgressCount = 0;
     $maintenance = null;
