@@ -68,6 +68,15 @@ function setFlash(string $type, string $message): void {
 }
 
 /**
+ * Kiểm tra yêu cầu hiện tại có đi qua HTTPS (hỗ trợ reverse proxy Railway qua X-Forwarded-Proto).
+ */
+function isHttpsRequest(): bool {
+    return strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))) === 'https'
+        || (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443;
+}
+
+/**
  * Hoàn tất thiết lập phiên đăng nhập, Remember-Me, audit log và chuyển hướng theo vai trò.
  *
  * @param array<string, mixed> $user
@@ -90,7 +99,7 @@ function completeAuthenticatedSessionLogin(
         $upRemember = $pdo->prepare('UPDATE users SET remember_token = :rt WHERE id = :id');
         $upRemember->execute([':rt' => $tokenHash, ':id' => $user['id']]);
 
-        $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443;
+        $isSecure = isHttpsRequest();
         setcookie(
             'status_admin_remember',
             "{$user['id']}:{$rawToken}",
@@ -148,8 +157,7 @@ if (!isset($_SESSION['admin_id']) && !empty($_COOKIE['status_admin_remember'])) 
                 setcookie('status_admin_remember', '', [
                     'expires' => time() - 3600,
                     'path' => '/',
-                    'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-                        || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443,
+                    'secure' => isHttpsRequest(),
                     'httponly' => true,
                     'samesite' => 'Lax',
                 ]);
@@ -998,7 +1006,7 @@ try {
          WHERE m.status IN ("in_progress", "scheduled")
          GROUP BY m.id, m.title, m.status, m.scheduled_at, m.expected_end
          ORDER BY FIELD(m.status, "in_progress", "scheduled"), m.scheduled_at ASC
-         LIMIT 3'
+         LIMIT 5'
     );
     if ($maintStmt) {
         $publicMaintenances = $maintStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -1013,7 +1021,7 @@ try {
          WHERE i.status != "resolved"
          GROUP BY i.id, i.title, i.severity, i.status, i.started_at
          ORDER BY FIELD(i.severity, "critical", "major", "minor"), i.started_at DESC
-         LIMIT 3'
+         LIMIT 5'
     );
     if ($incStmt) {
         $publicIncidents = $incStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -1046,9 +1054,11 @@ try {
   <style>
     :root {
       --auth-brand: #007a78;
-      --auth-brand-dark: #006764;
+      --auth-brand-dark: #00615f;
       --auth-brand-light: #0d9488;
-      --auth-brand-soft: #e6f4f1;
+      --auth-brand-soft: #e6f4f3;
+      --auth-ink: #0f172a;
+      --auth-ink-teal: #0f3f3e;
     }
 
     html,
@@ -1061,255 +1071,407 @@ try {
     body {
       min-height: 100vh;
       height: 100dvh;
-      display: flex;
-      align-items: stretch;
-      justify-content: center;
-      background-color: #e2e8f0;
+      background-color: #eef7f7;
       font-family: var(--font-family);
       color: var(--text-primary);
       overflow: hidden;
     }
 
-    /* Full-Screen Bright Daylight UTH Campus Background */
+    /* Unified Teal-Pearl Ambient Canvas (Single seamless backdrop) */
     .auth-bg-layer {
       position: fixed;
       inset: 0;
       z-index: 0;
       pointer-events: none;
-      overflow: hidden;
-      background-color: #e2e8f0;
+      background:
+        radial-gradient(rgba(0, 95, 94, 0.07) 1px, transparent 1px),
+        radial-gradient(circle at 12% 14%, rgba(0, 122, 120, 0.16) 0%, transparent 46%),
+        radial-gradient(circle at 86% 84%, rgba(13, 148, 136, 0.14) 0%, transparent 48%),
+        linear-gradient(135deg, #dff0ef 0%, #eef7f7 48%, #f6fbfb 100%);
+      background-size: 24px 24px, 100% 100%, 100% 100%, 100% 100%;
     }
 
-    .auth-bg-img {
-      width: 100%;
-      height: 100%;
-      display: block;
-      object-fit: cover;
-      object-position: right top;
-    }
-
-    .auth-bg-scrim {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, 0.0) 0%,
-        rgba(255, 255, 255, 0.03) 50%,
-        rgba(15, 23, 42, 0.14) 100%
-      );
-    }
-
+    /* 3-Tier Unified Frame: Top Bar + 2-Column Body + Footer Bar */
     .auth-wrapper {
-      --auth-logo-safe-top: clamp(24px, 4vh, 44px);
-      --auth-safe-bottom: clamp(14px, 2.2vh, 26px);
       position: relative;
       z-index: 1;
       width: 100%;
-      max-width: 1340px;
-      height: 100%;
+      max-width: 1220px;
+      height: 100dvh;
       margin: 0 auto;
       box-sizing: border-box;
       display: flex;
-      align-items: flex-end;
-      padding: var(--auth-logo-safe-top) clamp(1.5rem, 3vw, 2.5rem) var(--auth-safe-bottom);
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: clamp(16px, 2.8vh, 28px) clamp(1.5rem, 3vw, 2.5rem);
+    }
+
+    .auth-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-shrink: 0;
+    }
+
+    .auth-topbar-logo {
+      height: 30px;
+      width: auto;
+      display: block;
+      object-fit: contain;
+    }
+
+    .auth-monitor-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.48rem;
+      padding: 0.34rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #0f5250;
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid rgba(0, 122, 120, 0.16);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 4px 12px rgba(0, 74, 74, 0.05);
+      white-space: nowrap;
+    }
+
+    .auth-monitor-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #16a34a;
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+      flex-shrink: 0;
     }
 
     .auth-viewport {
       width: 100%;
+      flex: 1;
+      min-height: 0;
       display: grid;
-      grid-template-columns: minmax(0, 1.38fr) minmax(375px, 420px);
-      gap: clamp(1.25rem, 2.5vw, 2.25rem);
-      align-items: end;
+      grid-template-columns: minmax(0, 1.24fr) minmax(390px, 430px);
+      gap: clamp(1.5rem, 3vw, 2.75rem);
+      align-items: center;
     }
 
-    /* Compact Low-Profile Editorial Notice Card (Leaves UTH Facade Unobstructed) */
+    /* Left Column: Soft Frosted-Glass Depth Layer 1 */
     .auth-stage-info {
       display: flex;
-      align-items: flex-end;
-      min-width: 0;
-    }
-
-    .auth-notice-board {
-      width: 100%;
-      max-height: calc(100dvh - var(--auth-logo-safe-top) - var(--auth-safe-bottom));
-      overflow-y: auto;
-      scrollbar-width: thin;
-      background: rgba(255, 255, 255, 0.88);
-      backdrop-filter: blur(16px) saturate(135%);
-      -webkit-backdrop-filter: blur(16px) saturate(135%);
-      border: 1px solid rgba(255, 255, 255, 0.9);
-      border-radius: 18px;
-      padding: 0.9rem 1.2rem;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
-    }
-
-    .auth-notice-head {
-      border-left: 3px solid var(--auth-brand);
-      padding-left: 0.65rem;
-      padding-bottom: 0.55rem;
-      margin-bottom: 0.65rem;
-      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-    }
-
-    .auth-hero-title {
-      font-size: 0.98rem;
-      font-weight: 800;
-      line-height: 1.26;
-      letter-spacing: -0.2px;
-      margin: 0 0 0.14rem 0;
-      color: #0f172a;
-    }
-
-    .auth-hero-desc {
-      font-size: 0.77rem;
-      line-height: 1.38;
-      color: #475569;
-      margin: 0;
-    }
-
-    .auth-bulletin-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.25rem;
-    }
-
-    .auth-bulletin-card {
-      display: flex;
       flex-direction: column;
-      gap: 0.55rem;
+      gap: 0.95rem;
       min-width: 0;
+      min-height: 0;
     }
 
-    .auth-bulletin-card + .auth-bulletin-card {
-      border-left: 1px solid rgba(15, 23, 42, 0.08);
-      padding-left: 1.25rem;
-    }
-
-    .auth-bulletin-header {
-      display: flex;
-      align-items: center;
-      gap: 0.45rem;
-    }
-
-    .auth-bulletin-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
+    /* Compact Campus Banner */
+    .auth-campus-banner {
+      position: relative;
+      height: 126px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(0, 122, 120, 0.14);
+      box-shadow: 0 12px 28px rgba(0, 74, 74, 0.08);
       flex-shrink: 0;
     }
 
-    .auth-bulletin-title {
-      font-size: 0.72rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.55px;
-      color: #334155;
-      margin: 0;
+    .auth-campus-banner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 28%;
+      display: block;
     }
 
-    .auth-bulletin-list {
+    .auth-campus-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(92deg, rgba(6, 48, 49, 0.88) 0%, rgba(6, 48, 49, 0.62) 58%, rgba(6, 48, 49, 0.25) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 1rem 1.25rem;
+    }
+
+    .auth-campus-eyebrow {
+      font-size: 0.69rem;
+      font-weight: 700;
+      letter-spacing: 0.95px;
+      text-transform: uppercase;
+      color: #5eead4;
+      margin: 0 0 0.22rem 0;
+    }
+
+    .auth-hero-desc {
+      font-size: 0.87rem;
+      font-weight: 500;
+      line-height: 1.4;
+      color: #f8fafc;
+      margin: 0;
+      max-width: 540px;
+    }
+
+    /* Frosted Glass Bulletin Board */
+    .auth-notice-board {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      max-height: calc(100dvh - 285px);
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(0, 122, 120, 0.12);
+      border-radius: 16px;
+      padding: 1rem 1.15rem;
+      box-shadow: 0 10px 28px rgba(0, 74, 74, 0.06);
+      overflow: hidden;
+    }
+
+    .auth-notice-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 0.75rem;
+      margin-bottom: 0.72rem;
+      border-bottom: 1px solid rgba(15, 63, 62, 0.09);
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .auth-hero-title {
+      font-size: 0.79rem;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--auth-ink-teal);
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .auth-feed-filters {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
+      background: rgba(0, 95, 94, 0.06);
+      border: 1px solid rgba(0, 95, 94, 0.08);
+      flex-wrap: wrap;
+    }
+
+    .auth-filter-pill {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 0.28rem 0.66rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .auth-filter-pill:hover {
+      color: var(--auth-ink-teal);
+      background: rgba(255, 255, 255, 0.6);
+    }
+
+    .auth-filter-pill.active {
+      background: #ffffff;
+      color: var(--auth-brand);
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(0, 74, 74, 0.1);
+    }
+
+    .auth-feed-list {
       display: flex;
       flex-direction: column;
       gap: 0.52rem;
+      overflow-y: auto;
+      padding-right: 0.22rem;
+      scrollbar-width: thin;
+      min-height: 0;
+      flex: 1;
     }
 
-    .auth-bulletin-item {
-      border-left: 3px solid #cbd5e1;
-      padding: 0.12rem 0 0.12rem 0.65rem;
+    .auth-feed-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.26rem;
+      padding: 0.68rem 0.9rem 0.68rem 1rem;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(15, 23, 42, 0.06);
+      border-left: 3px solid var(--auth-brand);
+      transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
     }
 
-    .auth-bulletin-item.is-warning {
-      border-left-color: #d97706;
+    .auth-feed-item:hover {
+      background: #ffffff;
+      border-color: rgba(0, 122, 120, 0.18);
+      box-shadow: 0 6px 14px rgba(0, 74, 74, 0.06);
     }
 
-    .auth-bulletin-item.is-info {
-      border-left-color: #0284c7;
-    }
-
-    .auth-bulletin-item.is-danger {
+    .auth-feed-item.is-danger {
       border-left-color: #dc2626;
     }
 
-    .auth-bulletin-item-title {
-      font-size: 0.81rem;
+    .auth-feed-item.is-warning {
+      border-left-color: #d97706;
+    }
+
+    .auth-feed-item.is-info {
+      border-left-color: #0284c7;
+    }
+
+    .auth-feed-item.is-success {
+      border-left-color: #16a34a;
+    }
+
+    .auth-feed-item.is-hidden {
+      display: none;
+    }
+
+    .auth-feed-title {
+      font-size: 0.86rem;
       font-weight: 700;
       color: #0f172a;
-      line-height: 1.32;
+      line-height: 1.35;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      margin-bottom: 0.16rem;
     }
 
-    .auth-bulletin-meta {
-      font-size: 0.71rem;
+    .auth-feed-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.62rem;
+      font-size: 0.72rem;
       color: #475569;
-      line-height: 1.32;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
-    .auth-bulletin-status {
+    .auth-feed-date {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      color: #64748b;
+    }
+
+    .auth-feed-tag {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.67rem;
       font-weight: 700;
+      padding: 0.09rem 0.48rem;
+      border-radius: 999px;
+      letter-spacing: 0.15px;
     }
 
-    .auth-bulletin-item.is-warning .auth-bulletin-status {
-      color: #b45309;
-    }
-
-    .auth-bulletin-item.is-info .auth-bulletin-status {
-      color: #0369a1;
-    }
-
-    .auth-bulletin-item.is-danger .auth-bulletin-status {
+    .auth-feed-tag.is-danger {
+      background: #fee2e2;
       color: #b91c1c;
     }
 
-    .auth-bulletin-empty {
-      font-size: 0.77rem;
-      color: #475569;
-      padding: 0.25rem 0;
-      display: flex;
-      align-items: center;
-      gap: 0.45rem;
+    .auth-feed-tag.is-warning {
+      background: #fef3c7;
+      color: #b45309;
     }
 
-    /* Right Column Matching Frosted Daylight Form Card */
+    .auth-feed-tag.is-info {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+
+    .auth-feed-tag.is-success {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .auth-feed-services {
+      color: #334155;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+
+    .auth-feed-empty-filter {
+      display: none;
+      text-align: center;
+      padding: 1.25rem 1rem;
+      color: #64748b;
+      font-size: 0.81rem;
+      border: 1px dashed rgba(0, 95, 94, 0.22);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    .auth-footerbar {
+      font-size: 0.74rem;
+      color: #475569;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-shrink: 0;
+    }
+
+    /* Right Column: Solid Elevated Hero Card (Depth Layer 2) */
     .auth-card-wrap {
       display: flex;
-      align-items: flex-end;
-      justify-content: flex-end;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: 0;
     }
 
     .auth-card {
+      position: relative;
       width: 100%;
-      max-height: calc(100dvh - var(--auth-logo-safe-top) - var(--auth-safe-bottom));
+      max-width: 430px;
+      max-height: calc(100dvh - 108px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      background: #ffffff;
+      border: 1px solid rgba(0, 122, 120, 0.15);
+      border-radius: 20px;
+      box-shadow: 0 26px 56px -14px rgba(0, 74, 74, 0.22), 0 6px 18px rgba(15, 23, 42, 0.06);
+      padding: 1.75rem 1.9rem 1.55rem;
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      background: rgba(255, 255, 255, 0.88);
-      backdrop-filter: blur(16px) saturate(135%);
-      -webkit-backdrop-filter: blur(16px) saturate(135%);
-      border: 1px solid rgba(255, 255, 255, 0.9);
-      border-radius: 18px;
-      padding: 1.15rem 1.45rem;
-      position: relative;
-      overflow-x: hidden;
-      overflow-y: auto;
       scrollbar-width: thin;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
-      transition: all 0.2s ease;
+    }
+
+    .auth-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, #007a78 0%, #0d9488 55%, #14b8a6 100%);
+      pointer-events: none;
     }
 
     .auth-card::-webkit-scrollbar,
-    .auth-notice-board::-webkit-scrollbar {
+    .auth-feed-list::-webkit-scrollbar {
       width: 5px;
     }
 
-    .auth-card::-webkit-scrollbar-thumb,
-    .auth-notice-board::-webkit-scrollbar-thumb {
-      background: rgba(100, 116, 139, 0.35);
+    .auth-feed-list::-webkit-scrollbar-thumb,
+    .auth-card::-webkit-scrollbar-thumb {
+      background: rgba(15, 63, 62, 0.2);
       border-radius: 999px;
     }
 
@@ -1317,204 +1479,95 @@ try {
       padding-right: 2.5rem !important;
     }
 
-    .auth-card .input-group {
-      background-color: rgba(255, 255, 255, 0.92);
+    /* Right Card Header (Compact — logo sits on unified top bar) */
+    .auth-brand-header {
+      text-align: left;
+      margin-bottom: 1rem;
     }
 
-    .auth-card .testing-box {
-      background: rgba(255, 255, 255, 0.68);
-      border-color: rgba(15, 23, 42, 0.12);
-      margin-top: 0.7rem;
-      padding: 0.55rem 0.8rem;
-      font-size: 0.74rem;
-    }
-
-    /* Brand Header */
-    .brand-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin: 0 auto 0.35rem auto;
-    }
-
-    .brand-badge img {
-      height: 36px;
-      width: auto;
-      max-width: 100%;
-      display: block;
-      object-fit: contain;
+    .auth-card-eyebrow {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.95px;
+      text-transform: uppercase;
+      color: var(--auth-brand);
+      margin-bottom: 0.3rem;
     }
 
     .auth-title {
       font-weight: 800;
-      font-size: 1.16rem;
-      letter-spacing: -0.4px;
-      color: var(--text-primary);
-      margin-bottom: 0.1rem;
+      font-size: 1.45rem;
+      letter-spacing: -0.45px;
+      color: #0f172a;
+      margin: 0 0 0.25rem 0;
+      line-height: 1.25;
     }
 
     .auth-subtitle {
-      font-size: 0.76rem;
-      color: #475569;
+      font-size: 0.83rem;
+      color: #64748b;
+      margin: 0;
     }
 
-    .auth-brand-header {
-      margin-bottom: 0.7rem;
-    }
-
-    /* Keep floating AI assistant compact on login so it never overlaps the form */
-    .utc-ai-launcher {
-      bottom: 14px;
-      right: 14px;
-    }
-
-    .utc-ai-btn {
-      width: 48px;
-      height: 48px;
-      font-size: 20px;
-    }
-
-    .utc-ai-pill-label {
-      opacity: 0;
-      pointer-events: none;
-      transform: translateX(6px);
-      transition: opacity 0.2s ease, transform 0.2s ease;
-    }
-
-    .utc-ai-launcher:hover .utc-ai-pill-label {
-      opacity: 1;
-      transform: translateX(0);
-    }
-
-    .auth-uth-logo-left {
-      position: fixed;
-      top: 18px;
-      left: 22px;
-      z-index: 4;
-      height: clamp(46px, 6.2vh, 62px);
-      width: auto;
-      border-radius: 999px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
-      background: #ffffff;
-      pointer-events: none;
-    }
-
-    @media (max-width: 1080px) {
-      .auth-uth-logo-left {
-        top: 12px;
-        left: 14px;
-        height: 44px;
-      }
-
-      .auth-wrapper {
-        padding-top: 4.5rem !important;
-      }
-      html,
-      body {
-        height: auto;
-        overflow-y: auto;
-      }
-
-      .auth-wrapper {
-        height: auto;
-        align-items: flex-start;
-        padding: 1.25rem 1rem 5rem;
-      }
-
-      .auth-viewport {
-        grid-template-columns: 1fr;
-        gap: 1.25rem;
-      }
-
-      .auth-card-wrap {
-        order: 1;
-        justify-content: center;
-      }
-
-      .auth-card,
-      .auth-notice-board {
-        max-height: none;
-        overflow: visible;
-      }
-
-      .auth-card {
-        max-width: 520px;
-      }
-
-      .auth-stage-info {
-        order: 2;
-      }
-    }
-
-    @media (max-width: 640px) {
-      .auth-bulletin-grid {
-        grid-template-columns: 1fr;
-        gap: 0.9rem;
-      }
-
-      .auth-bulletin-card + .auth-bulletin-card {
-        border-left: none;
-        padding-left: 0;
-        border-top: 1px solid rgba(15, 23, 42, 0.08);
-        padding-top: 0.85rem;
-      }
-
-      .auth-card {
-        padding: 1.5rem 1.25rem;
-      }
-
-      .form-control,
-      .form-select {
-        font-size: 16px !important;
-      }
-    }
-
-    /* Navigation Tab Pills */
+    /* Modern Underline Navigation Tabs */
     .auth-nav-pills {
-      background: rgba(241, 245, 249, 0.8);
-      border-radius: 11px;
-      padding: 3px;
       display: flex;
-      margin-bottom: 0.85rem;
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      gap: 3px;
+      gap: 1.25rem;
+      border-bottom: 1px solid #e2e8f0;
+      margin-bottom: 1.15rem;
+      padding: 0;
+      background: transparent;
+      border-radius: 0;
     }
 
     .auth-nav-link {
-      flex: 1;
-      text-align: center;
+      position: relative;
       border: none;
       background: transparent;
-      color: var(--text-secondary);
-      font-size: 0.79rem;
+      color: #64748b;
+      font-size: 0.84rem;
       font-weight: 600;
-      padding: 0.44rem 0.35rem;
-      border-radius: 8px;
+      padding: 0.5rem 0.1rem 0.65rem;
       cursor: pointer;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      display: flex;
+      transition: color 0.18s ease;
+      display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 5px;
+      gap: 6px;
       text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .auth-nav-link::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: var(--auth-brand);
+      transform: scaleX(0);
+      transition: transform 0.2s ease;
     }
 
     .auth-nav-link:hover {
-      color: var(--auth-brand);
-      background: rgba(255, 255, 255, 0.6);
+      color: #0f172a;
     }
 
     .auth-nav-link.active {
-      background: #ffffff;
       color: var(--auth-brand);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
       font-weight: 700;
+    }
+
+    .auth-nav-link.active::after {
+      transform: scaleX(1);
     }
 
     /* Tab Panes */
     .tab-pane {
       display: none;
-      animation: fadeInTab 0.25s ease-in-out forwards;
+      animation: fadeInTab 0.22s ease-out forwards;
     }
 
     .tab-pane.active {
@@ -1524,7 +1577,7 @@ try {
     @keyframes fadeInTab {
       from {
         opacity: 0;
-        transform: translateY(6px);
+        transform: translateY(5px);
       }
       to {
         opacity: 1;
@@ -1532,27 +1585,32 @@ try {
       }
     }
 
-    /* Form Inputs */
+    /* Clean Enterprise Form Inputs */
     .form-label {
-      font-size: 0.73rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.45px;
-      color: var(--text-secondary);
-      margin-bottom: 0.25rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0;
+      text-transform: none;
+      color: #334155;
+      margin-bottom: 0.35rem;
     }
 
-    .input-group {
+    .auth-card .input-group {
       border-radius: 10px;
       overflow: hidden;
-      border: 1px solid var(--border-color);
-      transition: border-color 0.2s, box-shadow 0.2s;
-      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+      background-color: #f9fbfc;
     }
 
-    .input-group:focus-within {
-      border-color: var(--auth-brand-light);
-      box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15);
+    .auth-card .input-group:focus-within {
+      background-color: #ffffff;
+      border-color: var(--auth-brand);
+      box-shadow: 0 0 0 3px rgba(0, 122, 120, 0.16);
+    }
+
+    .auth-card .input-group .form-control {
+      background-color: transparent;
     }
 
     .input-group-text {
@@ -1560,32 +1618,33 @@ try {
       border: none;
       color: #94a3b8;
       font-size: 0.88rem;
-      padding-left: 0.75rem;
-      padding-right: 0.75rem;
+      padding-left: 0.8rem;
+      padding-right: 0.7rem;
     }
 
     .form-control {
       border: none;
-      font-size: 0.86rem;
-      padding: 0.5rem 0.7rem;
-      color: var(--text-primary);
+      background-color: #ffffff;
+      font-size: 0.9rem;
+      padding: 0.65rem 0.85rem;
+      color: #0f172a;
       box-shadow: none !important;
     }
 
     .form-control::placeholder {
-      color: #cbd5e1;
-      font-size: 0.85rem;
+      color: #94a3b8;
+      font-size: 0.86rem;
     }
 
     .btn-toggle-pwd {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: #64748b;
       padding: 0 0.85rem;
       cursor: pointer;
       display: flex;
       align-items: center;
-      transition: color 0.15s;
+      transition: color 0.15s ease;
     }
 
     .btn-toggle-pwd:hover {
@@ -1594,32 +1653,168 @@ try {
 
     /* Submit Button */
     .btn-auth-submit {
-      background-color: var(--auth-brand);
-      border: 1px solid var(--auth-brand);
+      background: linear-gradient(135deg, #00827f 0%, #006765 100%);
+      border: none;
       color: #ffffff;
       font-weight: 700;
-      font-size: 0.88rem;
-      padding: 0.58rem 1.1rem;
+      font-size: 0.9rem;
+      height: 44px;
+      padding: 0 1.2rem;
       border-radius: 10px;
       width: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      box-shadow: 0 4px 12px rgba(0, 122, 120, 0.2);
-      transition: all 0.2s;
+      box-shadow: 0 10px 22px -4px rgba(0, 122, 120, 0.36);
+      transition: all 0.18s ease;
     }
 
     .btn-auth-submit:hover {
-      background-color: var(--auth-brand-dark);
-      border-color: var(--auth-brand-dark);
+      background: linear-gradient(135deg, #007471 0%, #005957 100%);
       color: #ffffff;
       transform: translateY(-1px);
-      box-shadow: 0 6px 16px rgba(0, 122, 120, 0.28);
+      box-shadow: 0 14px 26px -4px rgba(0, 122, 120, 0.44);
     }
 
     .btn-auth-submit:active {
       transform: translateY(0);
+    }
+
+    .auth-forgot-inline {
+      color: var(--auth-brand);
+      font-size: 0.81rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .auth-forgot-inline:hover {
+      color: var(--auth-brand-dark);
+      text-decoration: underline;
+    }
+
+    .auth-register-line {
+      font-size: 0.83rem;
+      color: #64748b;
+      white-space: nowrap;
+    }
+
+    .auth-register-line a {
+      color: var(--auth-brand);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .auth-register-line a:hover {
+      text-decoration: underline;
+    }
+
+    .auth-divider {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 0.95rem 0 0.7rem;
+      color: #94a3b8;
+      font-size: 0.73rem;
+    }
+
+    .auth-divider::before,
+    .auth-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: #e2e8f0;
+    }
+
+    .btn-auth-download {
+      border: 1px solid #d5e5e4;
+      color: var(--auth-brand);
+      background: #f8fbfb;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.55rem 0.9rem;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      width: 100%;
+      text-decoration: none;
+      transition: all 0.18s ease;
+    }
+
+    .btn-auth-download:hover {
+      background: var(--auth-brand-soft);
+      border-color: var(--auth-brand);
+      color: var(--auth-brand-dark);
+    }
+
+    /* Responsive Mobile & Tablet */
+    @media (max-width: 1024px) {
+      html,
+      body {
+        height: auto;
+        overflow-y: auto;
+      }
+
+      .auth-wrapper {
+        height: auto;
+        gap: 1.25rem;
+        padding: 1.25rem 1rem 2rem;
+      }
+
+      .auth-viewport {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+      }
+
+      .auth-card-wrap {
+        order: 1;
+      }
+
+      .auth-card {
+        max-width: 460px;
+        max-height: none;
+        overflow: visible;
+        padding: 1.65rem 1.45rem 1.45rem;
+      }
+
+      .auth-stage-info {
+        order: 2;
+      }
+
+      .auth-notice-board {
+        max-height: none;
+      }
+
+      .auth-feed-title {
+        white-space: normal;
+      }
+
+      .auth-footerbar {
+        flex-wrap: wrap;
+        justify-content: center;
+        text-align: center;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .auth-topbar {
+        flex-wrap: wrap;
+      }
+
+      .auth-campus-banner {
+        height: 112px;
+      }
+
+      .auth-register-line {
+        white-space: normal;
+      }
+
+      .form-control,
+      .form-select {
+        font-size: 16px !important;
+      }
     }
 
     /* Password Strength Meter */
@@ -1754,11 +1949,25 @@ try {
 
 <?php
 $heroCaptions = [
-    'login'    => 'Theo dõi tình trạng hoạt động các dịch vụ CNTT trọng yếu, sự cố tức thời và lịch bảo trì hệ thống theo thời gian thực.',
-    'register' => 'Đăng ký tài khoản Sinh viên UTH bằng email trường (@ut.edu.vn) và xác thực bằng mã OTP 6 chữ số để sử dụng đầy đủ tính năng.',
-    'forgot'   => 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về email đã đăng ký.',
+    'login'    => 'Theo dõi trạng thái dịch vụ CNTT, sự cố tức thời và lịch bảo trì theo thời gian thực.',
+    'register' => 'Đăng ký tài khoản Sinh viên UTH bằng email @ut.edu.vn và xác thực OTP 6 chữ số.',
+    'forgot'   => 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số qua email.',
 ];
 $initialHeroCaption = $heroCaptions[$activeTab] ?? $heroCaptions['login'];
+
+$authHeadings = [
+    'login'    => 'Chào mừng trở lại',
+    'register' => 'Đăng ký tài khoản SV',
+    'forgot'   => 'Khôi phục mật khẩu',
+];
+$initialAuthHeading = $authHeadings[$activeTab] ?? $authHeadings['login'];
+
+$authSubtitles = [
+    'login'    => 'Đăng nhập bằng email sinh viên UTH hoặc MSSV để tiếp tục.',
+    'register' => 'Xác thực email @ut.edu.vn để kích hoạt tài khoản Sinh viên.',
+    'forgot'   => 'Nhập thông tin tài khoản để nhận mã OTP đặt lại mật khẩu.',
+];
+$initialAuthSubtitle = $authSubtitles[$activeTab] ?? $authSubtitles['login'];
 
 $maintStatusMeta = [
     'in_progress' => ['label' => 'Đang bảo trì', 'class' => 'is-warning'],
@@ -1774,125 +1983,148 @@ $incStatusLabels = [
     'identified'    => 'Đã xác định',
     'monitoring'    => 'Đang theo dõi',
 ];
+
+// Hợp nhất danh sách sự cố và lịch bảo trì thành luồng tin dọc
+$publicFeedItems = [];
+foreach ($publicIncidents as $incItem) {
+    $iMeta = $incSeverityMeta[$incItem['severity']] ?? ['label' => 'Thông báo', 'class' => 'is-info'];
+    $iStatus = $incStatusLabels[$incItem['status']] ?? 'Đang cập nhật';
+    $iTs = !empty($incItem['started_at']) ? (int) strtotime((string) $incItem['started_at']) : 0;
+    $publicFeedItems[] = [
+        'type'     => 'incident',
+        'title'    => (string) $incItem['title'],
+        'tag'      => $iMeta['label'],
+        'tagClass' => $iMeta['class'],
+        'date'     => $iTs > 0 ? date('d/m/Y H:i', $iTs) : '',
+        'detail'   => $iStatus,
+        'services' => (string) ($incItem['affected_services'] ?? ''),
+        'sortTs'   => $iTs,
+        'priority' => $incItem['severity'] === 'critical' ? 0 : 1,
+    ];
+}
+foreach ($publicMaintenances as $mItem) {
+    $mMeta = $maintStatusMeta[$mItem['status']] ?? ['label' => 'Dự kiến', 'class' => 'is-info'];
+    $mStartTs = !empty($mItem['scheduled_at']) ? (int) strtotime((string) $mItem['scheduled_at']) : 0;
+    $mEndStr  = !empty($mItem['expected_end']) ? date('H:i d/m', strtotime((string) $mItem['expected_end'])) : '';
+    $publicFeedItems[] = [
+        'type'     => 'maintenance',
+        'title'    => (string) $mItem['title'],
+        'tag'      => $mMeta['label'],
+        'tagClass' => $mMeta['class'],
+        'date'     => $mStartTs > 0 ? date('d/m/Y H:i', $mStartTs) . ($mEndStr !== '' ? ' – ' . $mEndStr : '') : '',
+        'detail'   => '',
+        'services' => (string) ($mItem['affected_services'] ?? ''),
+        'sortTs'   => $mStartTs,
+        'priority' => $mItem['status'] === 'in_progress' ? 0 : 2,
+    ];
+}
+usort($publicFeedItems, static function (array $a, array $b): int {
+    if ($a['priority'] !== $b['priority']) {
+        return $a['priority'] <=> $b['priority'];
+    }
+    return $b['sortTs'] <=> $a['sortTs'];
+});
+$publicFeedItems = array_slice($publicFeedItems, 0, 5);
 ?>
-  <!-- Full-Screen UTH Campus Backdrop -->
-  <div class="auth-bg-layer" aria-hidden="true">
-    <img
-      src="../assets/img/uth-campus.jpg"
-      alt="Trường Đại học Giao thông Vận tải Thành phố Hồ Chí Minh (UTH)"
-      class="auth-bg-img"
-    />
-    <div class="auth-bg-scrim"></div>
-  </div>
-  <img
-    src="../assets/img/uth-logo-badge.png"
-    alt="Logo Trường Đại học Giao thông Vận tải TP.HCM (UTH)"
-    class="auth-uth-logo-left"
-  />
+  <!-- Unified Teal-Pearl Ambient Canvas -->
+  <div class="auth-bg-layer" aria-hidden="true"></div>
 
   <div class="auth-wrapper">
+    <!-- Single Unified Top Bar -->
+    <header class="auth-topbar">
+      <img
+        src="../assets/img/uth-status-logo.svg?v=2"
+        alt="UTH STATUS"
+        class="auth-topbar-logo"
+      />
+      <span class="auth-monitor-tag">
+        <span class="auth-monitor-dot" aria-hidden="true"></span>
+        Hệ thống Giám sát 24/7
+      </span>
+    </header>
+
     <div class="auth-viewport">
 
-      <!-- Left Stage: Low-Profile Editorial Notice Card -->
-      <section class="auth-stage-info" aria-label="Thông tin hệ thống UTH STATUS">
-        <div class="auth-notice-board">
-          <div class="auth-notice-head">
-            <h2 class="auth-hero-title">Đại học Giao thông Vận tải TP.HCM</h2>
+      <!-- Left Column: Frosted-Glass Campus Banner & Timeline Bulletin -->
+      <section class="auth-stage-info" aria-label="Bản tin trạng thái hệ thống UTH STATUS">
+        <div class="auth-campus-banner">
+          <img src="../assets/img/uth-campus.jpg" alt="Khuôn viên Trường Đại học Giao thông Vận tải TP.HCM" />
+          <div class="auth-campus-overlay">
+            <p class="auth-campus-eyebrow">Trường Đại học Giao thông Vận tải TP.HCM</p>
             <p class="auth-hero-desc" id="authHeroCaption"><?= htmlspecialchars($initialHeroCaption) ?></p>
           </div>
+        </div>
 
-          <div class="auth-bulletin-grid">
-            <!-- Upcoming / Active Maintenances -->
-            <div class="auth-bulletin-card">
-              <div class="auth-bulletin-header">
-                <span class="auth-bulletin-dot" style="background:#d97706;"></span>
-                <h3 class="auth-bulletin-title">Lịch bảo trì sắp tới</h3>
-              </div>
-              <div class="auth-bulletin-list">
-                <?php if (empty($publicMaintenances)): ?>
-                  <div class="auth-bulletin-empty">
-                    <i class="fa-regular fa-circle-check text-success"></i>
-                    <span>Hiện chưa có lịch bảo trì dự kiến nào.</span>
-                  </div>
-                <?php else: ?>
-                  <?php foreach (array_slice($publicMaintenances, 0, 2) as $mItem):
-                    $mMeta  = $maintStatusMeta[$mItem['status']] ?? ['label' => 'Dự kiến', 'class' => 'is-info'];
-                    $mStart = !empty($mItem['scheduled_at']) ? date('d/m H:i', strtotime((string) $mItem['scheduled_at'])) : '';
-                    $mEnd   = !empty($mItem['expected_end']) ? date('H:i d/m', strtotime((string) $mItem['expected_end'])) : '';
-                    $mMetaParts = [$mMeta['label']];
-                    if ($mStart !== '') {
-                        $mMetaParts[] = $mStart . ($mEnd !== '' ? ' – ' . $mEnd : '');
-                    }
-                    if (!empty($mItem['affected_services'])) {
-                        $mMetaParts[] = (string) $mItem['affected_services'];
-                    }
-                  ?>
-                    <div class="auth-bulletin-item <?= $mMeta['class'] ?>">
-                      <div class="auth-bulletin-item-title" title="<?= htmlspecialchars((string) $mItem['title']) ?>">
-                        <?= htmlspecialchars((string) $mItem['title']) ?>
-                      </div>
-                      <div class="auth-bulletin-meta">
-                        <span class="auth-bulletin-status"><?= htmlspecialchars($mMetaParts[0]) ?></span>
-                        <?php if (count($mMetaParts) > 1): ?>
-                          <span> &middot; <?= htmlspecialchars(implode(' · ', array_slice($mMetaParts, 1))) ?></span>
-                        <?php endif; ?>
-                      </div>
-                    </div>
-                  <?php endforeach; ?>
-                <?php endif; ?>
-              </div>
+        <div class="auth-notice-board">
+          <div class="auth-notice-head">
+            <h2 class="auth-hero-title">
+              <i class="fa-solid fa-wave-square" style="color:var(--auth-brand);"></i>
+              <span>BẢN TIN HỆ THỐNG</span>
+            </h2>
+            <div class="auth-feed-filters" role="group" aria-label="Lọc bản tin hệ thống">
+              <button type="button" class="auth-filter-pill active" onclick="filterAuthFeed('all', this)">Tất cả</button>
+              <button type="button" class="auth-filter-pill" onclick="filterAuthFeed('incident', this)">Thông báo &amp; Sự cố</button>
+              <button type="button" class="auth-filter-pill" onclick="filterAuthFeed('maintenance', this)">Lịch bảo trì sắp tới</button>
             </div>
+          </div>
 
-            <!-- Active Incidents & Announcements -->
-            <div class="auth-bulletin-card">
-              <div class="auth-bulletin-header">
-                <span class="auth-bulletin-dot" style="background:#0284c7;"></span>
-                <h3 class="auth-bulletin-title">Thông báo &amp; Sự cố</h3>
-              </div>
-              <div class="auth-bulletin-list">
-                <?php if (empty($publicIncidents)): ?>
-                  <div class="auth-bulletin-empty">
-                    <i class="fa-solid fa-shield-check text-success"></i>
-                    <span>Mọi phân hệ CNTT hiện hoạt động bình thường.</span>
+          <div class="auth-feed-list" id="authFeedList">
+            <?php if (empty($publicFeedItems)): ?>
+              <article class="auth-feed-item is-success" data-feed-type="incident">
+                <div class="auth-feed-title">Mọi phân hệ CNTT hiện hoạt động bình thường</div>
+                <div class="auth-feed-meta">
+                  <span class="auth-feed-tag is-success">Ổn định</span>
+                  <span class="auth-feed-date"><i class="fa-regular fa-clock"></i><?= date('d/m/Y') ?></span>
+                  <span class="auth-feed-services">&middot; Không ghi nhận sự cố mở</span>
+                </div>
+              </article>
+
+              <article class="auth-feed-item is-info" data-feed-type="maintenance">
+                <div class="auth-feed-title">Hiện chưa có lịch bảo trì dự kiến nào</div>
+                <div class="auth-feed-meta">
+                  <span class="auth-feed-tag is-info">Kế hoạch</span>
+                  <span class="auth-feed-date"><i class="fa-regular fa-calendar"></i><?= date('d/m/Y') ?></span>
+                  <span class="auth-feed-services">&middot; Trung tâm Ứng dụng CNTT UTH</span>
+                </div>
+              </article>
+            <?php else: ?>
+              <?php foreach ($publicFeedItems as $fItem): ?>
+                <article class="auth-feed-item <?= htmlspecialchars($fItem['tagClass']) ?>" data-feed-type="<?= htmlspecialchars($fItem['type']) ?>">
+                  <div class="auth-feed-title" title="<?= htmlspecialchars($fItem['title']) ?>">
+                    <?= htmlspecialchars($fItem['title']) ?>
                   </div>
-                <?php else: ?>
-                  <?php foreach (array_slice($publicIncidents, 0, 2) as $incItem):
-                    $iMeta   = $incSeverityMeta[$incItem['severity']] ?? ['label' => 'Thông báo', 'class' => 'is-info'];
-                    $iStatus = $incStatusLabels[$incItem['status']] ?? 'Đang cập nhật';
-                    $iTime   = !empty($incItem['started_at']) ? date('d/m H:i', strtotime((string) $incItem['started_at'])) : '';
-                    $iMetaParts = [$iMeta['label'], $iStatus . ($iTime !== '' ? ' (' . $iTime . ')' : '')];
-                    if (!empty($incItem['affected_services'])) {
-                        $iMetaParts[] = (string) $incItem['affected_services'];
-                    }
-                  ?>
-                    <div class="auth-bulletin-item <?= $iMeta['class'] ?>">
-                      <div class="auth-bulletin-item-title" title="<?= htmlspecialchars((string) $incItem['title']) ?>">
-                        <?= htmlspecialchars((string) $incItem['title']) ?>
-                      </div>
-                      <div class="auth-bulletin-meta">
-                        <span class="auth-bulletin-status"><?= htmlspecialchars($iMetaParts[0]) ?></span>
-                        <span> &middot; <?= htmlspecialchars(implode(' · ', array_slice($iMetaParts, 1))) ?></span>
-                      </div>
-                    </div>
-                  <?php endforeach; ?>
-                <?php endif; ?>
-              </div>
+                  <div class="auth-feed-meta">
+                    <span class="auth-feed-tag <?= htmlspecialchars($fItem['tagClass']) ?>"><?= htmlspecialchars($fItem['tag']) ?></span>
+                    <?php if ($fItem['date'] !== ''): ?>
+                      <span class="auth-feed-date"><i class="fa-regular fa-clock"></i><?= htmlspecialchars($fItem['date']) ?></span>
+                    <?php endif; ?>
+                    <?php if ($fItem['detail'] !== ''): ?>
+                      <span><?= htmlspecialchars($fItem['detail']) ?></span>
+                    <?php endif; ?>
+                    <?php if ($fItem['services'] !== ''): ?>
+                      <span class="auth-feed-services" title="<?= htmlspecialchars($fItem['services']) ?>">&middot; <?= htmlspecialchars($fItem['services']) ?></span>
+                    <?php endif; ?>
+                  </div>
+                </article>
+              <?php endforeach; ?>
+            <?php endif; ?>
+
+            <div class="auth-feed-empty-filter" id="authFeedEmptyMsg">
+              Hiện chưa có mục nào trong nhóm này.
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Right Column: Authentication Tabs & Forms -->
+      <!-- Right Column: Solid Elevated Hero Login Card -->
       <div class="auth-card-wrap">
         <div class="auth-card">
       
-      <!-- Brand Header -->
-      <div class="text-center auth-brand-header">
-        <div class="brand-badge">
-          <img src="../assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" />
-        </div>
-        <h1 class="visually-hidden">UTH STATUS</h1>
-        <p class="auth-subtitle mb-0">Hệ Thống Theo Dõi Trạng Thái &amp; Lịch Dịch Vụ</p>
+      <!-- Card Header (No duplicate logo) -->
+      <div class="auth-brand-header">
+        <span class="auth-card-eyebrow">Cổng xác thực</span>
+        <h1 class="auth-title" id="authCardHeading"><?= htmlspecialchars($initialAuthHeading) ?></h1>
+        <p class="auth-subtitle" id="authCardSubtitle"><?= htmlspecialchars($initialAuthSubtitle) ?></p>
       </div>
 
       <!-- Navigation Tabs -->
@@ -1945,10 +2177,9 @@ $incStatusLabels = [
           <?php endif; ?>
 
           <!-- Email sinh viên hoặc MSSV -->
-          <div class="mb-2">
+          <div class="mb-3">
             <label for="login_account" class="form-label">Email sinh viên hoặc MSSV</label>
             <div class="input-group">
-              <span class="input-group-text d-none"></span>
               <input 
                 type="text" 
                 id="login_account" 
@@ -1963,18 +2194,15 @@ $incStatusLabels = [
           </div>
 
           <!-- Password with Eye Toggle -->
-          <div class="mb-2">
-            <div class="d-flex justify-content-between align-items-center">
-              <label for="login_password" class="form-label mb-0">Mật khẩu</label>
-            </div>
-            <div class="input-group mt-1">
-              <span class="input-group-text d-none"></span>
+          <div class="mb-3">
+            <label for="login_password" class="form-label">Mật khẩu</label>
+            <div class="input-group">
               <input 
                 type="password" 
                 id="login_password" 
                 name="password" 
                 class="form-control" 
-                placeholder="••••••••" 
+                placeholder="Nhập mật khẩu của bạn" 
                 required 
                 autocomplete="current-password"
               />
@@ -1984,37 +2212,35 @@ $incStatusLabels = [
             </div>
           </div>
 
-          <!-- Remember Me & Forgot Password Link -->
+          <!-- Remember Me & Forgot Password -->
           <div class="d-flex justify-content-between align-items-center mb-3">
-            <div class="form-check small">
+            <div class="form-check small mb-0">
               <input class="form-check-input" type="checkbox" name="remember_me" id="remember_me" value="1" />
               <label class="form-check-label text-secondary user-select-none" for="remember_me">
                 Ghi nhớ đăng nhập
               </label>
             </div>
-            <a href="javascript:void(0)" onclick="switchAuthTab('forgot')" class="small text-decoration-none fw-600" style="color:var(--auth-brand)">
+            <a href="javascript:void(0)" onclick="switchAuthTab('forgot')" class="auth-forgot-inline">
               Quên mật khẩu?
             </a>
           </div>
 
           <!-- Submit Button -->
           <button type="submit" class="btn-auth-submit">
-            <i class="fa-solid fa-right-to-bracket"></i>
             <span>Đăng nhập hệ thống</span>
           </button>
 
-          <!-- Switch to Register -->
-          <div class="text-center mt-2 small text-muted">
-            Chưa có tài khoản sinh viên? 
-            <a href="javascript:void(0)" onclick="switchAuthTab('register')" class="fw-700 text-decoration-none" style="color:var(--auth-brand)">
-              Đăng ký tài khoản Sinh viên
-            </a>
+          <!-- Switch to Register (Single clean line) -->
+          <div class="text-center mt-3 auth-register-line">
+            Chưa có tài khoản? <a href="javascript:void(0)" onclick="switchAuthTab('register')">Đăng ký ngay</a>
           </div>
-          <div class="text-center mt-2">
-            <a href="../download_app.php" id="btnLoginDownloadApp" class="btn btn-sm btn-outline-success fw-700 w-100 rounded-pill">
-              <i class="fa-solid fa-mobile-screen-button me-1"></i>Tải ứng dụng Mobile (Android &amp; iOS)
-            </a>
-          </div>
+
+          <div class="auth-divider"><span>hoặc dùng trên điện thoại</span></div>
+
+          <a href="../download_app.php" id="btnLoginDownloadApp" class="btn-auth-download">
+            <i class="fa-solid fa-mobile-screen-button"></i>
+            <span>Tải ứng dụng Mobile (Android &amp; iOS)</span>
+          </a>
         </form>
       </div>
 
@@ -2464,6 +2690,11 @@ $incStatusLabels = [
         </div>
       </div>
     </div>
+
+    <footer class="auth-footerbar">
+      <span>www.uthstatus.id.vn &middot; Trung tâm Ứng dụng CNTT UTH</span>
+      <span>Cổng trạng thái dịch vụ</span>
+    </footer>
   </div>
 
   <!-- JavaScript Framework & Interactive Logic -->
@@ -2494,19 +2725,60 @@ $incStatusLabels = [
       if (activePane) activePane.classList.add('active');
 
       const heroCaptions = {
-        login: 'Theo dõi tình trạng hoạt động các dịch vụ CNTT trọng yếu, sự cố tức thời và lịch bảo trì hệ thống theo thời gian thực.',
-        register: 'Đăng ký tài khoản Sinh viên UTH bằng email trường (@ut.edu.vn) và xác thực bằng mã OTP 6 chữ số để sử dụng đầy đủ tính năng.',
-        forgot: 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về email đã đăng ký.'
+        login: 'Theo dõi trạng thái dịch vụ CNTT, sự cố tức thời và lịch bảo trì theo thời gian thực.',
+        register: 'Đăng ký tài khoản Sinh viên UTH bằng email @ut.edu.vn và xác thực OTP 6 chữ số.',
+        forgot: 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số qua email.'
       };
       const heroCaptionEl = document.getElementById('authHeroCaption');
       if (heroCaptionEl && heroCaptions[tabName]) {
         heroCaptionEl.textContent = heroCaptions[tabName];
       }
 
+      const authHeadings = {
+        login: 'Chào mừng trở lại',
+        register: 'Đăng ký tài khoản SV',
+        forgot: 'Khôi phục mật khẩu'
+      };
+      const headingEl = document.getElementById('authCardHeading');
+      if (headingEl && authHeadings[tabName]) {
+        headingEl.textContent = authHeadings[tabName];
+      }
+
+      const authSubtitles = {
+        login: 'Đăng nhập bằng email sinh viên UTH hoặc MSSV để tiếp tục.',
+        register: 'Xác thực email @ut.edu.vn để kích hoạt tài khoản Sinh viên.',
+        forgot: 'Nhập thông tin tài khoản để nhận mã OTP đặt lại mật khẩu.'
+      };
+      const subtitleEl = document.getElementById('authCardSubtitle');
+      if (subtitleEl && authSubtitles[tabName]) {
+        subtitleEl.textContent = authSubtitles[tabName];
+      }
+
       if (history.pushState) {
         history.pushState(null, null, '#tab-' + tabName);
       } else {
         location.hash = '#tab-' + tabName;
+      }
+    }
+
+    /**
+     * Lọc danh sách Tin tức & Thông báo trên màn hình đăng nhập
+     */
+    function filterAuthFeed(type, btn) {
+      document.querySelectorAll('.auth-filter-pill').forEach(p => p.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+
+      let visibleCount = 0;
+      document.querySelectorAll('#authFeedList .auth-feed-item').forEach(item => {
+        const itemType = item.getAttribute('data-feed-type') || '';
+        const shouldShow = (type === 'all') || (itemType === type);
+        item.classList.toggle('is-hidden', !shouldShow);
+        if (shouldShow) visibleCount++;
+      });
+
+      const emptyMsg = document.getElementById('authFeedEmptyMsg');
+      if (emptyMsg) {
+        emptyMsg.style.display = visibleCount === 0 ? 'block' : 'none';
       }
     }
 
@@ -2773,6 +3045,49 @@ $incStatusLabels = [
         }
         updateUthEmailSuggestion();
       });
+    });
+
+    // Ghi nhớ Email/MSSV đăng nhập ở trình duyệt (KHÔNG lưu mật khẩu thô)
+    window.addEventListener('DOMContentLoaded', () => {
+      const REMEMBER_ACCOUNT_KEY = 'uth_status_remember_account';
+      const accountInput = document.getElementById('login_account');
+      const passwordInput = document.getElementById('login_password');
+      const rememberCheckbox = document.getElementById('remember_me');
+      const loginPane = document.getElementById('pane-login');
+      if (!accountInput || !rememberCheckbox) return;
+
+      try {
+        const savedAccount = (localStorage.getItem(REMEMBER_ACCOUNT_KEY) || '').trim();
+        if (savedAccount !== '' && accountInput.value.trim() === '') {
+          accountInput.value = savedAccount;
+          rememberCheckbox.checked = true;
+          if (passwordInput && loginPane && loginPane.classList.contains('active')) {
+            passwordInput.focus();
+          }
+        }
+      } catch (e) {}
+
+      rememberCheckbox.addEventListener('change', () => {
+        if (!rememberCheckbox.checked) {
+          try {
+            localStorage.removeItem(REMEMBER_ACCOUNT_KEY);
+          } catch (e) {}
+        }
+      });
+
+      const loginForm = accountInput.closest('form');
+      if (loginForm) {
+        loginForm.addEventListener('submit', () => {
+          const val = accountInput.value.trim();
+          try {
+            if (rememberCheckbox.checked && val !== '') {
+              localStorage.setItem(REMEMBER_ACCOUNT_KEY, val);
+            } else {
+              localStorage.removeItem(REMEMBER_ACCOUNT_KEY);
+            }
+          } catch (e) {}
+        });
+      }
     });
   </script>
   <script>
