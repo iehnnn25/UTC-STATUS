@@ -48,7 +48,7 @@ Cơ sở dữ liệu \texttt{status\_page\_db} (hoặc \texttt{railway} trên cl
 \endfoot
 \bottomrule
 \endlastfoot
-1 & \texttt{users} & Lưu tài khoản Quản trị (\texttt{admin}) và Sinh viên (\texttt{student}), trạng thái khóa (\texttt{active}/\texttt{locked}) và \texttt{remember\_token}. \\
+1 & \texttt{users} & Lưu tài khoản Quản trị (\texttt{admin}), Phòng ban IT (\texttt{it\_staff}) và Sinh viên (\texttt{student}), trạng thái khóa (\texttt{active}/\texttt{locked}), hạn sử dụng 6 năm và \texttt{remember\_token}. \\
 2 & \texttt{login\_attempts} & Lưu dấu vết đăng nhập sai theo hàm băm định danh + IP để thực thi giới hạn Brute-Force 5 lần/5 phút. \\
 3 & \texttt{service\_groups} & Phân nhóm các dịch vụ CNTT (Hạ tầng Mạng, Phần mềm \& Ứng dụng, Email \& Giao tiếp). \\
 4 & \texttt{services} & Danh sách 9 dịch vụ giám sát, trạng thái hiện hành (\texttt{operational}, \texttt{degraded}, \texttt{partial\_outage}, \texttt{major\_outage}, \texttt{maintenance}) và \texttt{check\_url}. \\

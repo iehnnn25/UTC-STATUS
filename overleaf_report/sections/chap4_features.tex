@@ -29,7 +29,7 @@ Email OTP và thông báo giao dịch được gửi trực tiếp từ tên mi�
 \end{figure}
 
 \section{Quy trình xác thực OTP qua Email (Đăng ký \& Quên mật khẩu)}
-Để tránh lộ tài khoản hoặc đăng ký giả mạo, cả hai luồng \textbf{Đăng ký SV} và \textbf{Quên mật khẩu} đều bắt buộc xác thực mã OTP 6 chữ số (Hình~\ref{fig:otp_flow}). Trong môi trường triển khai cloud Railway (nơi cổng SMTP 587 bị chặn outbound), hệ thống định tuyến gửi thư qua \textbf{Google Apps Script HTTPS Mail Relay} (\texttt{sendEmailViaHttpRelay()} trong \texttt{config/smtp\_mailer.php}), phản hồi trạng thái \texttt{\{"ok":true\}} qua cổng 443 mà không bị timeout.
+Để tránh lộ tài khoản hoặc đăng ký giả mạo, cả hai luồng \textbf{Đăng ký SV} và \textbf{Quên mật khẩu} đều bắt buộc xác thực mã OTP 6 chữ số (Hình~\ref{fig:otp_flow}). Trong môi trường triển khai cloud Railway (nơi cổng SMTP 465/587 bị chặn outbound), hệ thống định tuyến gửi thư qua \textbf{Resend HTTPS API} từ tên miền xác minh \texttt{UTH STATUS <thongbao@uthstatus.id.vn>} (dự phòng sang Google Apps Script HTTPS Mail Relay / SMTP / Log trong \texttt{config/smtp\_mailer.php}), phản hồi trạng thái JSON qua cổng 443 mà không bị timeout.
 
 \begin{figure}[H]
 \centering
@@ -40,14 +40,14 @@ Email OTP và thông báo giao dịch được gửi trực tiếp từ tên mi�
 ]
   \node[stepbox] (s1) {\textbf{1. Nhập thông tin}\\Họ tên, MSSV,\\Email \texttt{@ut.edu.vn}};
   \node[stepbox, right=0.8cm of s1] (s2) {\textbf{2. Sinh OTP SHA-256}\\Lưu bảng \texttt{auth\_otps}\\(TTL 5 phút, tối đa 5 lần)};
-  \node[stepbox, right=0.8cm of s2] (s3) {\textbf{3. Gửi HTTPS Relay}\\Web App Google Apps Script\\trả JSON \texttt{ok: true}};
+  \node[stepbox, right=0.8cm of s2] (s3) {\textbf{3. Resend HTTPS API}\\Gửi từ tên miền\\\texttt{@uthstatus.id.vn}};
   \node[stepbox, right=0.8cm of s3] (s4) {\textbf{4. Xác nhận 6 số}\\Kích hoạt SV / Đặt lại\\mật khẩu thành công};
 
   \draw[arrow] (s1) -- (s2);
   \draw[arrow] (s2) -- (s3);
   \draw[arrow] (s3) -- (s4);
 \end{tikzpicture}
-\caption{Quy trình phát hành và kiểm chứng mã OTP 6 chữ số qua HTTPS Relay}
+\caption{Quy trình phát hành và kiểm chứng mã OTP 6 chữ số qua Resend HTTPS API}
 \label{fig:otp_flow}
 \end{figure}
 
@@ -59,22 +59,23 @@ Email OTP và thông báo giao dịch được gửi trực tiếp từ tên mi�
 \end{figure}
 
 \section{Cổng theo dõi dịch vụ dành cho Sinh viên}
-Sau khi đăng nhập bằng tài khoản sinh viên (\texttt{sinhvien}), hệ thống chuyển hướng về \texttt{index.php} (Hình~\ref{fig:student_portal}). Thanh điều hướng bên trái được tinh gọn chỉ giữ 4 mục thiết yếu: \textit{Trạng thái tức thời}, \textit{Lịch bảo trì}, \textit{Thông báo \& Đăng ký} và \textit{Báo cáo sự cố}; ẩn toàn bộ mục lịch sử nội bộ, chỉ huy sự cố và khu vực quản trị. Các thẻ KPI cập nhật tự động mỗi 30 giây song song với Trợ lý ảo AI UTH ở góc dưới bên phải.
+Sau khi đăng nhập bằng tài khoản sinh viên (\texttt{sinhvien}), hệ thống chuyển hướng về \texttt{index.php} (Hình~\ref{fig:student_portal}). Thanh điều hướng bên trái được tinh gọn chỉ giữ các mục thiết yếu dành cho sinh viên; ẩn toàn bộ mục lịch sử nội bộ, chỉ huy sự cố và khu vực quản trị. Các thẻ KPI cập nhật tự động mỗi 30 giây, đồng thời nút nổi \textbf{Trợ lý UTH} ở góc dưới bên phải được thiết kế bằng \textbf{màu xanh lá đậm (\texttt{\#16a34a})} chữ trắng nổi bật kèm chấm trạng thái xanh nhạt để sinh viên dễ dàng nhận biết ngay trên cả chế độ Sáng và Tối.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.94\textwidth]{fig_02_student_portal.png}
-\caption{Giao diện cổng theo dõi trạng thái dịch vụ và lịch tháng của Sinh viên}
+\caption{Giao diện cổng theo dõi trạng thái dịch vụ, lịch tháng và nút nổi \textbf{Trợ lý UTH} màu xanh lá (\texttt{\#16a34a})}
 \label{fig:student_portal}
 \end{figure}
 
-\section{Bảng điều khiển Quản trị viên (Admin Dashboard)}
+\section{Bảng điều khiển Quản trị viên \& Quản lý tài khoản}
 Khu vực quản trị tại \texttt{admin/index.php} cung cấp 10 phân hệ quản lý thống nhất (Hình~\ref{fig:admin_dashboard}):
 \begin{itemize}
   \item Thay đổi trạng thái tức thời của từng dịch vụ và ghi nhận tự động vào \texttt{service\_status\_history}.
   \item Tạo, chỉnh sửa, thêm mốc tiến trình sự cố và tự phục hồi trạng thái dịch vụ khi sự cố chuyển sang \texttt{resolved}.
   \item Bộ lọc tìm kiếm thời gian thực theo từ khóa, mức độ, trạng thái và xuất dữ liệu CSV cho Sự cố, Lịch bảo trì, Tài khoản/Đăng ký và Nhật ký Audit.
-  \item Tiếp nhận và xử lý danh sách sự cố sinh viên gửi lên theo cơ chế hàng đợi FIFO.
+  \item Tiếp nhận và xử lý danh sách sự cố sinh viên gửi lên theo cơ chế hàng đợi FIFO và \textbf{Phản hồi nhanh}.
+  \item \textbf{Quản lý tài khoản gọn gàng (Hình~\ref{fig:admin_accounts_gear}):} Đổi tên thống nhất thành \textbf{Quản lý tài khoản} (bổ sung bộ lọc \textit{Phòng IT}); gộp thao tác chỉnh sửa vai trò trực tiếp vào \textbf{badge vai trò màu} (\textit{Sinh viên}, \textit{Phòng IT}, \textit{Quản trị viên}) để bấm mở ngay modal \textit{Phân Quyền Vai Trò}; đồng thời gom cột \textit{Hành động quản lý} thành duy nhất \textbf{1 nút bánh răng} mở menu thả xuống cố định vị trí (\texttt{strategy: fixed}) chứa 3 chức năng: \textit{Cấp mật khẩu}, \textit{Khóa/Mở khóa tài khoản} và \textit{Xóa tài khoản}.
 \end{itemize}
 
 \begin{figure}[H]
@@ -84,14 +85,22 @@ Khu vực quản trị tại \texttt{admin/index.php} cung cấp 10 phân hệ q
 \label{fig:admin_dashboard}
 \end{figure}
 
-\section{Chế độ Khóa đường link web khi bảo trì hệ thống}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth]{fig_11_admin_accounts_gear.png}
+\caption{Mục \textbf{Quản lý tài khoản} với badge vai trò bấm để chỉnh sửa trực tiếp và menu bánh răng 3 chức năng không bị cắt viền bảng}
+\label{fig:admin_accounts_gear}
+\end{figure}
+
+\section{Chế độ Khóa bảo trì (HTTP 503) \& Tự động đồng bộ lịch bảo trì}
 Khi có đợt nâng cấp hệ thống lớn hoặc bảo trì khẩn cấp, Quản trị viên có thể bật \textbf{Chế độ khóa đường link web} ngay tại tab \textit{Lịch bảo trì} trong \texttt{admin/index.php} (hoặc tích chọn khóa ngay trong modal tạo lịch bảo trì mới, hoặc cấu hình tự động khóa khi có lịch đang ở trạng thái \texttt{in\_progress}).
 
-Cơ chế hoạt động của mô-đun \texttt{config/maintenance\_lock.php}:
+Cơ chế hoạt động của mô-đun \texttt{config/maintenance\_lock.php} kết hợp đồng bộ tự động trong \texttt{config/service\_status.php}:
 \begin{enumerate}
   \item Lưu cấu hình vào bảng \texttt{site\_settings} với khóa \texttt{maintenance\_lock\_config} (gồm \texttt{manual\_lock}, \texttt{auto\_lock\_on\_in\_progress}, \texttt{maintenance\_id} và lời nhắn tùy chỉnh).
+  \item \textbf{Tự động cập nhật vòng đời lịch bảo trì (\texttt{syncScheduledMaintenanceStatuses()}):} Mỗi khi tải số liệu hệ thống, kiểm tra khóa bảo trì hoặc gọi API trạng thái/bảo trì (múi giờ \texttt{Asia/Ho\_Chi\_Minh}), hệ thống tự động chuyển các lịch đã đến giờ bắt đầu từ \texttt{scheduled} $\rightarrow$ \texttt{in\_progress} (chuyển dịch vụ liên kết sang \texttt{maintenance}); và ngay khi hết thời gian bảo trì (\texttt{end\_time}), tự động chuyển lịch sang \texttt{completed}, gọi \texttt{reconcileServiceStatus()} khôi phục dịch vụ về \texttt{operational} (vẫn bảo toàn trạng thái sự cố nếu dịch vụ có sự cố mở khác), tự mở khóa chế độ bảo trì toàn trang nếu gắn với lịch vừa kết thúc (giữ nguyên khóa thủ công độc lập) và ghi nhật ký \texttt{activity\_logs} mà Quản trị viên không cần bấm thủ công.
   \item Khi trạng thái khóa đang kích hoạt, mọi truy cập từ khách vãng lai, sinh viên, \texttt{verify.php}, \texttt{unsubscribe.php} và toàn bộ API JSON đều nhận mã phản hồi \textbf{HTTP 503 (Service Unavailable)} kèm màn hình thông báo bảo trì hiển thị tên kế hoạch, dịch vụ ảnh hưởng, thời gian dự kiến hoàn tất và bộ đếm ngược thời gian thực (Hình~\ref{fig:maintenance_lock}).
-  \item Endpoint \texttt{/health.php} vẫn trả về \textbf{HTTP 200} để bộ giám sát của Railway không khởi động lại container nhầm lẫn, đồng thời Quản trị viên vẫn có thể đăng nhập qua đường dẫn \texttt{/admin/login.php?admin\_access=1} (trong khi tài khoản sinh viên vẫn bị từ chối đăng nhập trong thời gian bảo trì).
+  \item Endpoint \texttt{/health.php} vẫn trả về \textbf{HTTP 200} để bộ giám sát của Railway không khởi động lại container nhầm lẫn, đồng thời Quản trị viên và Phòng ban IT vẫn có thể đăng nhập qua đường dẫn \texttt{/admin/login.php?admin\_access=1} (trong khi tài khoản sinh viên vẫn bị từ chối đăng nhập trong thời gian bảo trì).
 \end{enumerate}
 
 \begin{figure}[H]

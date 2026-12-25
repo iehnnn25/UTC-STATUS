@@ -13,13 +13,13 @@ Hệ thống được xây dựng theo hướng gọn nhẹ, dễ triển khai c
 \midrule
 Backend & PHP 8.2 (Strict Types) & Xử lý nghiệp vụ SSR, RESTful API JSON, xác thực OTP, điều phối sự cố và khóa bảo trì \\
 Truy vấn CSDL & PDO + Prepared Statements & Kết nối MySQL Singleton, tự động phân tích \texttt{MYSQL\_URL} và hỗ trợ SSL/TLS trên cloud \\
-Cơ sở dữ liệu & MySQL 8 / InnoDB & Lưu trữ 17 bảng dữ liệu chuẩn \texttt{utf8mb4\_unicode\_ci} với toàn vẹn khóa ngoại \\
+Cơ sở dữ liệu & MySQL 8 / InnoDB & Lưu trữ 19 bảng dữ liệu chuẩn \texttt{utf8mb4\_unicode\_ci} với toàn vẹn khóa ngoại \\
 Frontend & HTML5, CSS3, Bootstrap 5.3, Chart.js & Giao diện Teal-Pearl sáng/tối, SVG Donut, biểu đồ SLA 90 ngày, lịch tháng, PWA \\
 Email giao dịch & Resend HTTPS API (\texttt{@uthstatus.id.vn}) & Gửi OTP, xác nhận đăng ký double opt-in \& phản hồi nhanh (dự phòng Relay/SMTP/Log) \\
 Trợ lý UTH & Gemini 3.5 Flash-Lite / 3.8 Flash & Function Calling 14 công cụ RBAC kết hợp động cơ hội thoại \texttt{smart\_offline} \\
 Di động & Kotlin Jetpack Compose \& iOS WebClip & Ứng dụng Android Native APK và hồ sơ \texttt{.mobileconfig} cho iPhone/iPad \\
 Đóng gói \& Cloud & Docker (\texttt{php:8.2-apache}), Railway, iNET DNS & Tự động build, bootstrap CSDL, tên miền \texttt{www.uthstatus.id.vn} HTTPS 24/7 \\
-Kiểm thử & PHP CLI Test Runner tùy biến & Thực thi tự động \textbf{105} ca kiểm thử Unit \& Feature (\textbf{943 assertions}) \\
+Kiểm thử & PHP CLI Test Runner tùy biến & Thực thi tự động \textbf{107} ca kiểm thử Unit \& Feature (\textbf{980 assertions}) \\
 \bottomrule
 \end{tabularx}
 \end{table}

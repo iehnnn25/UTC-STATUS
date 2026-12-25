@@ -6,7 +6,7 @@ Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Sta
 - **Website chính thức:** [https://www.uthstatus.id.vn](https://www.uthstatus.id.vn) *(tên miền gốc `uthstatus.id.vn` chuyển hướng 301 sang `www`)*
 - **Tên miền dự phòng (Railway):** [https://uth.up.railway.app](https://uth.up.railway.app)
 - **Healthcheck container:** `/health.php` (`{"status":"ok","service":"uth-status"}`)
-- **Kiểm thử tự động:** **105/105 PASS** (`943 assertions`, 0 lỗi)
+- **Kiểm thử tự động:** **107/107 PASS** (`980 assertions`, 0 lỗi)
 
 ---
 
@@ -23,7 +23,7 @@ Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Sta
 ## 2. TÀI KHOẢN MẶC ĐỊNH (MÔI TRƯỜNG KIỂM THỬ)
 | Vai trò | Tên đăng nhập | Mật khẩu mặc định | Quyền hạn |
 | :--- | :--- | :--- | :--- |
-| **Quản trị viên (`admin`)** | `admin` | `Admin@123` | Toàn quyền trên `admin/index.php`: Quản lý Dịch vụ/Nhóm, Sự cố & Bảo trì, Hàng đợi báo cáo FIFO & **Phản hồi nhanh**, Kênh Phòng ban IT, Tài khoản & Yêu cầu cấp lại mật khẩu, Khóa bảo trì tổng HTTP 503, Cấu hình `Trợ lý UTH`, Nhật ký Audit. |
+| **Quản trị viên (`admin`)** | `admin` | `Admin@123` | Toàn quyền trên `admin/index.php`: Quản lý Dịch vụ/Nhóm, Sự cố & Bảo trì (tự động chuyển trạng thái theo lịch), Hàng đợi báo cáo FIFO & **Phản hồi nhanh**, Kênh Phòng ban IT, **Quản lý tài khoản** (bấm trực tiếp badge vai trò để phân quyền, menu bánh răng `⚙` gom Cấp MK / Khóa / Xóa) & Yêu cầu cấp lại mật khẩu, Khóa bảo trì tổng HTTP 503, Cấu hình `Trợ lý UTH`, Nhật ký Audit. |
 | **Phòng ban IT (`it_staff`)** | `phongit` | `PhongIT@123` | Đăng nhập thẳng vào Cổng Phòng ban IT (`it_notify.php`, miễn khóa bảo trì 503): gửi thông báo Sự cố/Bảo trì/Khôi phục, xem danh sách đã gửi & trạng thái Admin duyệt, tự bấm **Tiếp nhận / Giải quyết** đồng bộ 2 chiều sang Admin và Sinh viên. |
 | **Sinh viên (`student`)** | `sinhvien` | `SinhVien@123` | Tra cứu trạng thái 9 dịch vụ & độ ổn định 90 ngày, xem lịch bảo trì/sự cố, gửi báo cáo sự cố kèm tối đa 5 ảnh, theo dõi *Báo cáo đã gửi*, nhận thông báo & phản hồi nhanh từ Quản trị viên, đăng ký email thông báo (xác nhận qua nút trong email), tự đổi mật khẩu và trò chuyện với `Trợ lý UTH`. |
 
@@ -55,7 +55,7 @@ UTC-STATUS/
 │   ├── mobile_auth.php         # Auth/OTP/Bearer token cho ứng dụng di động
 │   └── mobile_admin.php        # Quản trị từ ứng dụng di động
 ├── assets/
-│   ├── css/                    # style.css, admin.css, uth-modern.css, ai_chat.css
+│   ├── css/                    # style.css (v4.2), admin.css (v3.5), uth-modern.css (v2.5), ai_chat.css (v3.1)
 │   ├── img/                    # Logo chính thức UTH STATUS (light/dark SVG), uth-campus.jpg, uth-email-avatar.png
 │   └── js/                     # app.js (v5.1), admin.js (v2.1), ai_chat.js (v3.3)
 ├── config/
@@ -72,10 +72,10 @@ UTC-STATUS/
 │   ├── auth_otp.php            # OTP 6 số (5 phút, tối đa 5 lần sai, cooldown 60s)
 │   ├── student_email.php       # Kiểm tra & gợi ý cấu trúc email sinh viên @ut.edu.vn
 │   ├── account_expiry.php      # Tự động dọn tài khoản sinh viên hết hạn (6 năm)
-│   ├── service_status.php      # Tính toán Uptime/SLA 90 ngày hợp nhất
+│   ├── service_status.php      # Tính toán Uptime/SLA 90 ngày hợp nhất & tự động đồng bộ vòng đời lịch bảo trì
 │   ├── login_rate_limit.php    # Chống dò mật khẩu (khóa 5 phút sau 5 lần sai)
 │   └── mobile_auth.php         # Quản lý Bearer token SHA-256
-├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 105/105 PASS
+├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 107/107 PASS
 ├── index.php                   # Cổng trạng thái dành cho Sinh viên
 ├── it_notify.php               # Cổng Báo Tin Phòng Ban IT (2 cột đồng bộ 2 chiều)
 ├── download_app.php            # Trang tải ứng dụng Android APK & hồ sơ iOS WebClip
@@ -113,14 +113,17 @@ UTC-STATUS/
 - Đã loại bỏ các nút *Nhận thông báo dịch vụ* / *Đăng ký nhận Email* thừa bên trong modal chi tiết dịch vụ và modal thông báo.
 
 ### `Trợ lý UTH` (Gemini 3.5 Flash-Lite / 3.8 Flash)
+- Nút nổi **`Trợ lý UTH`** góc phải dưới cổng sinh viên sử dụng **màu xanh lá `#16a34a`** chữ trắng đậm kèm chấm trạng thái xanh nhạt (`uth-modern.css?v=2.5`, `ai_chat.css?v=3.1`), nổi bật rõ ràng trên cả **Light Mode** lẫn **Dark Mode**.
 - Hỗ trợ hội thoại tự nhiên ngoài kịch bản bằng **Google Gemini Function Calling** (`gemini-3.5-flash-lite` mặc định, dự phòng `gemini-3.8-flash` → `gemini-2.5-flash` → `gemini-2.5-pro` → `smart_offline` nâng cấp).
 - **Phân quyền công cụ (RBAC):**
   - *Sinh viên & Admin:* `check_service_status`, `get_maintenance_schedule`, `check_my_reports`, `get_my_notifications`, `create_incident_report`, `subscribe_notifications`.
   - *Chỉ Admin:* `list_fifo_queue`, `list_it_announcements`, `get_system_health_report`, `update_service_status`, `resolve_fifo_report`, `quick_reply_fifo_report`, `toggle_maintenance_lock`, `create_maintenance_plan` (mọi thao tác ghi đều có **thẻ xác nhận HMAC-SHA256**).
 
-### Kênh Phòng ban IT & Vận hành Admin
+### Kênh Phòng ban IT, Tự động Vòng đời Bảo trì & Vận hành Admin
 - **Cổng `it_notify.php` 2 cột:** gửi sự cố/bảo trì/hoàn thành và theo dõi danh sách *Sự cố đã được Admin duyệt* để bấm *Tiếp nhận / Giải quyết* đồng bộ 2 chiều.
+- **Tự động cập nhật trạng thái lịch bảo trì (`syncScheduledMaintenanceStatuses`):** Tự động chuyển lịch từ `scheduled` → `in_progress` khi tới giờ bắt đầu (đưa dịch vụ sang `maintenance`) và tự động chuyển sang `completed` khi hết thời gian bảo trì (theo múi giờ `Asia/Ho_Chi_Minh`), tự khôi phục dịch vụ qua `reconcileServiceStatus()` (vẫn bảo toàn trạng thái sự cố nếu đang có sự cố mở khác), tự mở khóa chế độ bảo trì gắn với lịch vừa hết hạn và ghi nhật ký `activity_logs` mà Admin không cần bấm thủ công.
 - **Khóa bảo trì toàn trang HTTP 503** (`admin/index.php#tab-maintenances`), miễn trừ `admin`, `it_staff` và `/health.php`.
+- **Quản lý tài khoản gọn gàng (`admin/index.php#tab-subscribers`):** Đổi tên đồng bộ thành **`Quản lý tài khoản`** (kèm bộ lọc `Phòng IT`); gộp thao tác đổi vai trò trực tiếp vào **badge vai trò màu** (`.admin-role-pill-btn`) để bấm sửa ngay; gom 3 thao tác (**`Cấp mật khẩu`**, **`Khóa / Mở khóa tài khoản`**, **`Xóa tài khoản`**) vào duy nhất **1 nút bánh răng (`⚙`)** với Popper `strategy: 'fixed'` không bị cắt viền bảng.
 - **Điều hướng hash URL Admin** (`assets/js/admin.js?v=2.1`) sửa chuẩn `#adminTabsContent > .tab-pane` và hỗ trợ `hashchange` (vd mở thẳng `/admin/index.php#tab-fifo-incidents` chỉ hiển thị đúng tab FIFO).
 - **Tối giản giao diện:** Chip topbar Admin hiển thị gọn **`Admin`**, nút Sửa/Xóa bảng dịch vụ xếp thẳng hàng ngang, ẩn ô kỹ thuật `Icon FontAwesome` & `Thứ tự sắp xếp` khỏi modal dịch vụ, mô tả dịch vụ trong modal chi tiết xuống dòng gọn dưới nhãn nhóm, logo trang đăng nhập nằm trong khung trắng `.auth-topbar-logo-box`.
 
@@ -148,4 +151,4 @@ UTC-STATUS/
 php run_tests.php
 # hoặc chạy run_tests.bat
 ```
-Kết quả hiện tại: **`105/105 PASS` (`943 assertions`, 0 lỗi)**.
+Kết quả hiện tại: **`107/107 PASS` (`980 assertions`, 0 lỗi)**.
