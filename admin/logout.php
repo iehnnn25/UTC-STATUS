@@ -36,9 +36,13 @@ if (isset($_SESSION['admin_id'])) {
 
 // Xóa Cookie Remember Me nếu có
 if (isset($_COOKIE['status_admin_remember'])) {
+    $isSecure = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))) === 'https'
+        || (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443;
     setcookie('status_admin_remember', '', [
         'expires'  => time() - 42000,
         'path'     => '/',
+        'secure'   => $isSecure,
         'httponly' => true,
         'samesite' => 'Lax'
     ]);

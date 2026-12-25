@@ -551,4 +551,30 @@ class QaFixesTest extends TestCase
             putenv($origEnv === false ? 'GEMINI_API_KEY' : "GEMINI_API_KEY={$origEnv}");
         }
     }
+
+    public function testRememberMeAccountAutofillAndProxySecureCookie(): void
+    {
+        $res = $this->callEndpoint('admin/login.php', [], [], []);
+        $html = $res['stdout'];
+
+        $this->assertStringContainsString('uth_status_remember_account', $html);
+        $this->assertStringContainsString('id="remember_me"', $html);
+        $this->assertFalse(
+            str_contains($html, "localStorage.setItem('uth_status_remember_password"),
+            'Không được lưu mật khẩu thô vào localStorage'
+        );
+        $this->assertFalse(
+            str_contains($html, 'localStorage.setItem(REMEMBER_ACCOUNT_KEY, password'),
+            'Không được lưu giá trị ô mật khẩu vào localStorage'
+        );
+
+        $root = dirname(__DIR__, 2);
+        $loginSrc = (string) file_get_contents($root . '/admin/login.php');
+        $logoutSrc = (string) file_get_contents($root . '/admin/logout.php');
+        $this->assertStringContainsString('function isHttpsRequest(): bool', $loginSrc);
+        $this->assertStringContainsString('HTTP_X_FORWARDED_PROTO', $loginSrc);
+        $this->assertStringContainsString('isHttpsRequest()', $loginSrc);
+        $this->assertStringContainsString('HTTP_X_FORWARDED_PROTO', $logoutSrc);
+        $this->assertStringContainsString("'secure'   => \$isSecure", $logoutSrc);
+    }
 }
