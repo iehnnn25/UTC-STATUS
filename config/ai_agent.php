@@ -612,11 +612,58 @@ function executeAgentTool(
             if ($channel === 'email') {
                 $safeEp  = htmlspecialchars($endpoint, ENT_QUOTES, 'UTF-8');
                 $safeUrl = htmlspecialchars($verifyUrl, ENT_QUOTES, 'UTF-8');
+                $logoUrl = htmlspecialchars(
+                    (str_starts_with($baseUrl, 'https://') ? $baseUrl : 'https://www.uthstatus.id.vn') . '/assets/img/uth-email-avatar.png',
+                    ENT_QUOTES,
+                    'UTF-8'
+                );
+                $htmlBody = <<<HTML
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+    <div style="background:#00696b;color:#ffffff;padding:16px 24px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="padding-right:12px;vertical-align:middle;">
+            <img src="{$logoUrl}" alt="UTH" width="42" height="42" style="display:block;width:42px;height:42px;border-radius:50%;background:#ffffff;object-fit:contain;" />
+          </td>
+          <td style="vertical-align:middle;">
+            <div style="font-size:18px;font-weight:700;line-height:1.2;">UTH STATUS</div>
+            <div style="font-size:12px;opacity:0.92;margin-top:2px;">Cổng Đăng Ký Tự Động Nhận Thông Báo — ĐH GTVT TP.HCM</div>
+          </td>
+        </tr>
+      </table>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px 0;font-size:14px;">Xin chào,</p>
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;">
+        Địa chỉ email <strong>{$safeEp}</strong> vừa yêu cầu đăng ký tự động nhận thông báo sự cố và lịch bảo trì từ hệ thống <strong>UTH STATUS</strong>.
+      </p>
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;">
+        Vui lòng nhấn nút <strong>Xác nhận đăng ký</strong> bên dưới để hoàn tất đăng ký.
+      </p>
+      <div style="margin:24px 0;text-align:center;">
+        <a href="{$safeUrl}" target="_blank" style="display:inline-block;background:#00696b;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 28px;border-radius:10px;">
+          Xác nhận đăng ký
+        </a>
+      </div>
+      <p style="margin:0;font-size:12px;color:#6b7280;word-break:break-all;">
+        Hoặc sao chép liên kết sau vào trình duyệt: {$safeUrl}
+      </p>
+    </div>
+  </div>
+</body>
+</html>
+HTML;
+                $textBody = "Xin chào,\n\nĐịa chỉ email {$endpoint} vừa yêu cầu đăng ký nhận thông báo từ UTH STATUS.\nVui lòng mở liên kết sau để xác nhận đăng ký và hoàn tất:\n{$verifyUrl}";
                 $mailRes = sendAppEmail(
                     $endpoint,
                     (string) $actor['full_name'],
-                    '[UTH STATUS] Xác nhận đăng ký tự động nhận thông báo',
-                    "<p>Xin chào,</p><p>AI Agent vừa hỗ trợ đăng ký địa chỉ <strong>{$safeEp}</strong> nhận cảnh báo sự cố & bảo trì UTH STATUS.</p><p><a href=\"{$safeUrl}\">Nhấn vào đây để kích hoạt nhận thông báo</a></p>"
+                    '[UTH STATUS] Xác nhận đăng ký nhận thông báo qua Email',
+                    $htmlBody,
+                    $textBody
                 );
                 $emailSent = !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'smtp', 'http_relay'], true);
             }
@@ -629,11 +676,15 @@ function executeAgentTool(
                     'status'  => 'ok',
                     'summary' => $endpoint,
                 ],
-                'data'    => ['endpoint' => $endpoint, 'verification_url' => $verifyUrl, 'email_sent' => $emailSent],
-                'message' => "🔔 **ĐÃ ĐĂNG KÝ NHẬN THÔNG BÁO CHO `{$endpoint}`!**\n\n"
-                    . ($emailSent
-                        ? "Hệ thống đã gửi liên kết kích hoạt tới hộp thư **{$endpoint}**. Hãy mở email và bấm xác nhận nhé."
-                        : "Liên kết kích hoạt của bạn đã sẵn sàng (`{$verifyUrl}`)."),
+                'data'    => $channel === 'email'
+                    ? ['endpoint' => $endpoint, 'email_sent' => $emailSent, 'requires_email_confirmation' => true]
+                    : ['endpoint' => $endpoint, 'verification_url' => $verifyUrl, 'email_sent' => false],
+                'message' => $channel === 'email'
+                    ? ("🔔 **ĐÃ GỬI YÊU CẦU ĐĂNG KÝ NHẬN THÔNG BÁO CHO `{$endpoint}`!**\n\n"
+                        . ($emailSent
+                            ? "Hệ thống đã gửi email xác nhận tới hộp thư **{$endpoint}**. Vui lòng mở Gmail và nhấn nút **\"Xác nhận đăng ký\"** trong email để hoàn tất nhé!"
+                            : "Đã tạo yêu cầu đăng ký cho **{$endpoint}**. Vui lòng kiểm tra email xác nhận và nhấn nút **\"Xác nhận đăng ký\"** để hoàn tất."))
+                    : "🔔 **ĐÃ ĐĂNG KÝ KÊNH SLACK!**\n\nLiên kết kích hoạt của bạn đã sẵn sàng (`{$verifyUrl}`).",
             ];
         }
 

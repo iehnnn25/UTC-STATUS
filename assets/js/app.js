@@ -2084,9 +2084,9 @@ function openSubscribeModal(prefillService = '') {
   }
   syncSubscribeEndpointLock();
   if (prefillService) {
-    document.getElementById('subNote').textContent = `Đăng ký tự động nhận thông báo sự cố cho dịch vụ: ${prefillService}`;
+    document.getElementById('subNote').textContent = `Đăng ký nhận thông báo sự cố cho dịch vụ "${prefillService}". Hệ thống sẽ gửi email xác nhận — nhấn nút "Xác nhận đăng ký" trong email để hoàn tất.`;
   } else {
-    document.getElementById('subNote').textContent = 'Hệ thống sẽ gửi email tự động khi có bất kỳ sự cố hoặc lịch bảo trì nào.';
+    document.getElementById('subNote').textContent = 'Hệ thống sẽ gửi email xác nhận đăng ký tới hộp thư của bạn. Vui lòng mở email và nhấn nút "Xác nhận đăng ký" để hoàn tất.';
   }
   modals['modalSubscribe'].show();
 }
@@ -2115,11 +2115,23 @@ async function handleSubscribe(e) {
     const json = await res.json();
 
     if (res.ok && json.success) {
-      let extraHtml = '';
-      if (json.verification_url) {
-        extraHtml = `<div class="mt-2 pt-2 border-top"><a href="${escHtml(json.verification_url)}" target="_blank" class="btn btn-sm btn-success w-100 text-white"><i class="fa-solid fa-envelope-circle-check me-1"></i>Xác nhận Email ngay (Liên kết kích hoạt)</a></div>`;
+      if (json.verified) {
+        feedback.innerHTML = `<div class="alert alert-success py-2 small"><i class="fa-solid fa-circle-check me-1"></i>${escHtml(json.message || '')}</div>`;
+      } else if (type === 'email' || json.requires_email_confirmation) {
+        feedback.innerHTML = `
+          <div class="alert alert-info py-2 px-3 small mb-0">
+            <div class="fw-bold mb-1">
+              <i class="fa-solid fa-envelope-circle-check me-1"></i>Kiểm tra hộp thư để xác nhận đăng ký
+            </div>
+            <div>${escHtml(json.message || 'Vui lòng mở email xác nhận và nhấn nút "Xác nhận đăng ký" để hoàn tất.')}</div>
+            <div class="text-muted mt-1" style="font-size:11.5px;">Nếu chưa thấy email sau 1–2 phút, vui lòng kiểm tra thư mục Spam hoặc Quảng cáo.</div>
+          </div>`;
+      } else if (json.verification_url) {
+        const extraHtml = `<div class="mt-2 pt-2 border-top"><a href="${escHtml(json.verification_url)}" target="_blank" class="btn btn-sm btn-success w-100 text-white"><i class="fa-solid fa-circle-check me-1"></i>Xác nhận kênh Slack ngay</a></div>`;
+        feedback.innerHTML = `<div class="alert alert-success py-2 small"><i class="fa-solid fa-circle-check me-1"></i>${escHtml(json.message || '')}${extraHtml}</div>`;
+      } else {
+        feedback.innerHTML = `<div class="alert alert-success py-2 small"><i class="fa-solid fa-circle-check me-1"></i>${escHtml(json.message || '')}</div>`;
       }
-      feedback.innerHTML = `<div class="alert alert-success py-2 small"><i class="fa-solid fa-circle-check me-1"></i>${escHtml(json.message || '')}${extraHtml}</div>`;
       if (type === 'email' && (window.UTH_CURRENT_USER?.email || '').trim() !== '') {
         syncSubscribeEndpointLock();
       } else {

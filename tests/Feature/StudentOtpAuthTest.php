@@ -348,4 +348,40 @@ class StudentOtpAuthTest extends TestCase {
             $this->pdo->prepare('DELETE FROM users WHERE username = :u')->execute([':u' => $username]);
         }
     }
+
+    public function testStudentRegistrationRejectsWeakPassword(): void {
+        $rand4    = sprintf('%04d', random_int(1000, 9999));
+        $username = '225188' . $rand4;
+        $email    = "annv{$rand4}@ut.edu.vn";
+        $csrf     = bin2hex(random_bytes(32));
+
+        try {
+            $this->callEndpoint(
+                'admin/login.php',
+                [],
+                [
+                    'csrf_token'       => $csrf,
+                    'action'           => 'register',
+                    'full_name'        => 'Nguyễn Văn An',
+                    'username'         => $username,
+                    'email'            => $email,
+                    'password'         => '123456',
+                    'password_confirm' => '123456',
+                ],
+                ['csrf_token' => $csrf],
+                'POST'
+            );
+
+            $otpCountStmt = $this->pdo->prepare('SELECT COUNT(*) FROM auth_otps WHERE email = :e');
+            $otpCountStmt->execute([':e' => $email]);
+            $this->assertSame(0, (int) $otpCountStmt->fetchColumn(), 'Không được tạo OTP khi mật khẩu chưa đạt điều kiện bảo mật.');
+
+            $userCountStmt = $this->pdo->prepare('SELECT COUNT(*) FROM users WHERE username = :u');
+            $userCountStmt->execute([':u' => $username]);
+            $this->assertSame(0, (int) $userCountStmt->fetchColumn(), 'Không được tạo user khi mật khẩu chưa đạt điều kiện bảo mật.');
+        } finally {
+            $this->pdo->prepare('DELETE FROM auth_otps WHERE email = :e')->execute([':e' => $email]);
+            $this->pdo->prepare('DELETE FROM users WHERE username = :u')->execute([':u' => $username]);
+        }
+    }
 }

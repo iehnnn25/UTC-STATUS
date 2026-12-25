@@ -974,7 +974,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
         </div>
         <form id="formSubscribe">
           <div class="modal-body">
-            <p id="subNote" class="small text-muted mb-3">Hệ thống sẽ gửi email tự động khi có sự cố hoặc lịch bảo trì mới.</p>
+            <p id="subNote" class="small text-muted mb-3">Hệ thống sẽ gửi email xác nhận đăng ký tới hộp thư của bạn. Vui lòng mở email và nhấn nút "Xác nhận đăng ký" để hoàn tất.</p>
             <div class="mb-3">
               <label class="form-label small fw-600">Hình thức nhận thông báo:</label>
               <select id="subType" class="form-select">
@@ -1390,16 +1390,17 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <div class="mb-3">
               <label for="cpNewPassword" class="form-label small fw-600">Mật khẩu mới <span class="text-danger">*</span></label>
               <div class="input-group">
-                <input type="password" id="cpNewPassword" name="new_password" class="form-control" placeholder="Tối thiểu 6 ký tự" minlength="6" required />
+                <input type="password" id="cpNewPassword" name="new_password" class="form-control" placeholder="Tối thiểu 8 ký tự (VD: Uth@2026)" minlength="8" required />
                 <button type="button" class="btn btn-outline-secondary" onclick="toggleCpVisibility('cpNewPassword', this)" aria-label="Hiện hoặc ẩn mật khẩu">
                   <i class="fa-regular fa-eye"></i>
                 </button>
               </div>
+              <div class="form-text small text-muted mt-1">Gồm tối thiểu 8 ký tự, chữ in hoa (A-Z), chữ in thường (a-z), chữ số (0-9), ký tự đặc biệt (@, #, $, !...) và không chứa khoảng trắng.</div>
             </div>
             <div class="mb-2">
               <label for="cpConfirmPassword" class="form-label small fw-600">Xác nhận mật khẩu mới <span class="text-danger">*</span></label>
               <div class="input-group">
-                <input type="password" id="cpConfirmPassword" name="confirm_password" class="form-control" placeholder="Nhập lại mật khẩu mới" minlength="6" required />
+                <input type="password" id="cpConfirmPassword" name="confirm_password" class="form-control" placeholder="Nhập lại mật khẩu mới" minlength="8" required />
                 <button type="button" class="btn btn-outline-secondary" onclick="toggleCpVisibility('cpConfirmPassword', this)" aria-label="Hiện hoặc ẩn mật khẩu">
                   <i class="fa-regular fa-eye"></i>
                 </button>
@@ -1542,7 +1543,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.7"></script>
+  <script src="assets/js/app.js?v=4.8"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=3.2"></script>
   <script>

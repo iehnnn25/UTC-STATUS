@@ -41,6 +41,7 @@ require_once __DIR__ . '/../config/maintenance_lock.php';
 require_once __DIR__ . '/../config/account_expiry.php';
 require_once __DIR__ . '/../config/mobile_auth.php';
 require_once __DIR__ . '/../config/service_status.php';
+require_once __DIR__ . '/../config/password_policy.php';
 
 function mobileAuthJson(int $code, array $payload): never
 {
@@ -265,8 +266,9 @@ try {
         if (preg_match('/^[a-zA-Z0-9_.-]{3,50}$/', $username) !== 1) {
             mobileAuthJson(422, ['success' => false, 'error' => 'Tên đăng nhập / Mã SV chỉ gồm chữ cái, số, dấu chấm hoặc gạch dưới (3–50 ký tự).']);
         }
-        if (strlen($password) < 6) {
-            mobileAuthJson(422, ['success' => false, 'error' => 'Mật khẩu phải có ít nhất 6 ký tự.']);
+        $pwCheck = validateStrongPassword($password);
+        if (!$pwCheck['ok']) {
+            mobileAuthJson(422, ['success' => false, 'error' => (string) $pwCheck['error']]);
         }
 
         $emailValidation = validateUthStudentEmail($email, $fullName, $username);
@@ -467,8 +469,9 @@ try {
         $otp         = trim((string) ($body['otp'] ?? ''));
         $newPassword = (string) ($body['new_password'] ?? '');
 
-        if (strlen($newPassword) < 6) {
-            mobileAuthJson(422, ['success' => false, 'error' => 'Mật khẩu mới phải có ít nhất 6 ký tự.']);
+        $pwCheck = validateStrongPassword($newPassword);
+        if (!$pwCheck['ok']) {
+            mobileAuthJson(422, ['success' => false, 'error' => (string) $pwCheck['error']]);
         }
 
         $verify = verifyAuthOtpChallenge($pdo, $challengeId, 'password_reset', $email, $otp);

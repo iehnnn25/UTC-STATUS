@@ -21,7 +21,7 @@ function sendSubscriptionVerifyEmail(string $toEmail, string $verifyUrl): array
     );
     $safeEmail = htmlspecialchars($toEmail, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeUrl   = htmlspecialchars($verifyUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $subject   = '[UTH STATUS] Xác nhận đăng ký tự động nhận thông báo';
+    $subject   = '[UTH STATUS] Xác nhận đăng ký nhận thông báo qua Email';
     $htmlBody  = <<<HTML
 <!DOCTYPE html>
 <html lang="vi">
@@ -43,16 +43,25 @@ function sendSubscriptionVerifyEmail(string $toEmail, string $verifyUrl): array
     </div>
     <div style="padding:24px;">
       <p style="margin:0 0 12px 0;font-size:14px;">Xin chào,</p>
-      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.5;">
-        Địa chỉ email <strong>{$safeEmail}</strong> vừa đăng ký tự động nhận thông báo sự cố và lịch bảo trì từ hệ thống <strong>UTH STATUS</strong>.
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;">
+        Địa chỉ email <strong>{$safeEmail}</strong> vừa yêu cầu đăng ký tự động nhận thông báo sự cố và lịch bảo trì từ hệ thống <strong>UTH STATUS</strong>.
       </p>
-      <div style="margin:22px 0;text-align:center;">
-        <a href="{$safeUrl}" target="_blank" style="display:inline-block;background:#00696b;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:10px;">
-          Xác nhận đăng ký nhận thông báo
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;">
+        Vui lòng nhấn nút <strong>Xác nhận đăng ký</strong> bên dưới để hoàn tất đăng ký. Sau khi xác nhận, hệ thống sẽ tự động gửi thông báo mỗi khi có sự cố hoặc lịch bảo trì mới.
+      </p>
+      <div style="margin:24px 0;text-align:center;">
+        <a href="{$safeUrl}" target="_blank" style="display:inline-block;background:#00696b;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 28px;border-radius:10px;">
+          Xác nhận đăng ký
         </a>
       </div>
-      <p style="margin:0;font-size:12px;color:#6b7280;word-break:break-all;">
-        Hoặc sao chép liên kết sau vào trình duyệt: {$safeUrl}
+      <p style="margin:0 0 10px 0;font-size:12px;color:#6b7280;line-height:1.5;">
+        Nếu nút trên không hoạt động, bạn có thể sao chép liên kết sau vào trình duyệt:
+      </p>
+      <p style="margin:0 0 14px 0;font-size:12px;color:#00696b;word-break:break-all;">
+        {$safeUrl}
+      </p>
+      <p style="margin:0;font-size:12px;color:#6b7280;line-height:1.5;">
+        Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email.
       </p>
     </div>
   </div>
@@ -60,7 +69,17 @@ function sendSubscriptionVerifyEmail(string $toEmail, string $verifyUrl): array
 </html>
 HTML;
 
-    return sendAppEmail($toEmail, 'Thành viên UTH', $subject, $htmlBody);
+    $textBody = implode("\n", [
+        'Xin chào,',
+        '',
+        "Địa chỉ email {$toEmail} vừa yêu cầu đăng ký nhận thông báo từ hệ thống UTH STATUS.",
+        'Vui lòng nhấn hoặc mở liên kết sau để xác nhận đăng ký và hoàn tất:',
+        $verifyUrl,
+        '',
+        'Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email.',
+    ]);
+
+    return sendAppEmail($toEmail, 'Thành viên UTH', $subject, $htmlBody, $textBody);
 }
 
 header('Content-Type: application/json; charset=utf-8');
@@ -170,7 +189,7 @@ try {
             jsonOut(200, [
                 'success' => true,
                 'verified' => true,
-                'message' => 'Địa chỉ này đã được đăng ký và xác thực thành công từ trước!',
+                'message' => 'Email này đã được đăng ký và xác nhận nhận thông báo thành công trước đó!',
                 'type' => $type
             ]);
         } else {
@@ -183,17 +202,24 @@ try {
                 ? sendSubscriptionVerifyEmail($endpoint, $verifyUrl)
                 : ['ok' => false, 'transport' => 'slack', 'error' => null];
 
-            jsonOut(200, [
+            $emailDispatched = $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'http_relay', 'smtp'], true);
+            $payload = [
                 'success' => true,
                 'verified' => false,
-                'email_sent' => $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'http_relay', 'smtp'], true),
+                'requires_email_confirmation' => ($type === 'email'),
+                'email_sent' => $emailDispatched,
                 'transport' => (string) ($mailRes['transport'] ?? 'none'),
-                'message' => ($type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'http_relay', 'smtp'], true))
-                    ? "Đã gửi email xác nhận tới {$endpoint}. Vui lòng kiểm tra hộp thư (hoặc bấm nút kích hoạt bên dưới)."
-                    : 'Đăng ký nhận thông báo thành công! Vui lòng truy cập liên kết kích hoạt bên dưới để hoàn tất xác minh email.',
-                'verification_url' => $verifyUrl,
+                'message' => $type === 'email'
+                    ? ($emailDispatched
+                        ? "Đã gửi email xác nhận đăng ký tới {$endpoint}. Vui lòng mở hộp thư Gmail và nhấn nút \"Xác nhận đăng ký\" trong email để hoàn tất."
+                        : "Đã tạo yêu cầu đăng ký cho {$endpoint}. Vui lòng kiểm tra email xác nhận và nhấn nút \"Xác nhận đăng ký\" để hoàn tất.")
+                    : 'Đăng ký kênh Slack thành công! Vui lòng truy cập liên kết kích hoạt bên dưới để hoàn tất.',
                 'type' => $type
-            ]);
+            ];
+            if ($type === 'slack') {
+                $payload['verification_url'] = $verifyUrl;
+            }
+            jsonOut(200, $payload);
         }
     } else {
         // Đăng ký mới -> verified = 0 (chưa kích hoạt)
@@ -230,17 +256,23 @@ try {
         ]);
 
         $emailDispatched = $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['resend', 'http_relay', 'smtp'], true);
-        jsonOut(200, [
+        $payload = [
             'success' => true,
             'verified' => false,
+            'requires_email_confirmation' => ($type === 'email'),
             'email_sent' => $emailDispatched,
             'transport' => (string) ($mailRes['transport'] ?? 'none'),
-            'message' => $emailDispatched
-                ? "Đăng ký thành công! Hệ thống đã gửi liên kết xác nhận tới {$endpoint} (bạn cũng có thể bấm nút kích hoạt ngay bên dưới)."
-                : 'Đăng ký thành công! Vui lòng bấm vào liên kết kích hoạt bên dưới để xác minh email.',
-            'verification_url' => $verifyUrl,
+            'message' => $type === 'email'
+                ? ($emailDispatched
+                    ? "Đã gửi email xác nhận đăng ký tới {$endpoint}. Vui lòng mở hộp thư Gmail và nhấn nút \"Xác nhận đăng ký\" trong email để hoàn tất."
+                    : "Đã tạo yêu cầu đăng ký cho {$endpoint}. Vui lòng kiểm tra email xác nhận và nhấn nút \"Xác nhận đăng ký\" để hoàn tất.")
+                : 'Đăng ký kênh Slack thành công! Vui lòng bấm vào liên kết kích hoạt bên dưới để hoàn tất.',
             'type' => $type
-        ]);
+        ];
+        if ($type === 'slack') {
+            $payload['verification_url'] = $verifyUrl;
+        }
+        jsonOut(200, $payload);
     }
 
 } catch (Throwable $e) {

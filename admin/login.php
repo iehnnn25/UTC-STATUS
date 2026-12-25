@@ -27,6 +27,7 @@ require_once __DIR__ . '/../config/student_email.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
 require_once __DIR__ . '/../config/account_expiry.php';
 require_once __DIR__ . '/../config/it_channel.php';
+require_once __DIR__ . '/../config/password_policy.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
@@ -386,8 +387,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $email = $emailCheck['email'];
 
-        if (strlen($password) < 6) {
-            setFlash('danger', 'Mật khẩu phải chứa ít nhất 6 ký tự để đảm bảo an toàn.');
+        $pwCheck = validateStrongPassword($password);
+        if (!$pwCheck['ok']) {
+            setFlash('danger', (string) $pwCheck['error']);
             header('Location: login.php?tab=register');
             exit;
         }
@@ -765,8 +767,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newPassword    = $_POST['new_password'] ?? '';
         $newPassConfirm = $_POST['new_password_confirm'] ?? '';
 
-        if ($newPassword === '' || strlen($newPassword) < 6) {
-            setFlash('danger', 'Mật khẩu mới phải có tối thiểu 6 ký tự.');
+        $pwCheck = validateStrongPassword($newPassword);
+        if (!$pwCheck['ok']) {
+            setFlash('danger', (string) $pwCheck['error']);
             header('Location: login.php?tab=forgot&step=2');
             exit;
         }
@@ -1861,6 +1864,56 @@ try {
       font-weight: 700;
     }
 
+    /* Password Rules Checklist */
+    .pwd-rules-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px 10px;
+      margin-top: 0.45rem;
+      padding: 0.5rem 0.65rem;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+
+    .pwd-rule-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.7rem;
+      line-height: 1.3;
+      color: #64748b;
+      transition: color 0.2s ease;
+    }
+
+    .pwd-rule-item i {
+      font-size: 0.68rem;
+      flex-shrink: 0;
+    }
+
+    .pwd-rule-item.is-met {
+      color: #059669;
+      font-weight: 600;
+    }
+
+    .pwd-rule-item.is-unmet-error {
+      color: #dc2626;
+      font-weight: 600;
+    }
+
+    .pwd-rules-error {
+      margin-top: 0.35rem;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #dc2626;
+    }
+
+    @media (max-width: 480px) {
+      .pwd-rules-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
     /* Match Feedback */
     .match-feedback {
       font-size: 0.73rem;
@@ -2392,7 +2445,8 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
                 id="reg_password" 
                 name="password" 
                 class="form-control" 
-                placeholder="Tối thiểu 6 ký tự" 
+                placeholder="Tối thiểu 8 ký tự (VD: Uth@2026)" 
+                minlength="8"
                 required 
                 autocomplete="new-password"
                 oninput="checkPasswordStrength(this.value)"
@@ -2414,6 +2468,15 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
                 <span id="strength-hint">Độ mạnh mật khẩu</span>
                 <span class="strength-label" id="strength-label">Chưa nhập</span>
               </div>
+              <div class="pwd-rules-grid" id="regPasswordRules" aria-live="polite">
+                <div class="pwd-rule-item" data-rule="min_length"><i class="fa-regular fa-circle"></i><span>Ít nhất 8 ký tự</span></div>
+                <div class="pwd-rule-item" data-rule="uppercase"><i class="fa-regular fa-circle"></i><span>Chữ in hoa (A-Z)</span></div>
+                <div class="pwd-rule-item" data-rule="lowercase"><i class="fa-regular fa-circle"></i><span>Chữ in thường (a-z)</span></div>
+                <div class="pwd-rule-item" data-rule="digit"><i class="fa-regular fa-circle"></i><span>Chữ số (0-9)</span></div>
+                <div class="pwd-rule-item" data-rule="special"><i class="fa-regular fa-circle"></i><span>Ký tự đặc biệt (@#$!...)</span></div>
+                <div class="pwd-rule-item" data-rule="no_whitespace"><i class="fa-regular fa-circle"></i><span>Không có khoảng trắng</span></div>
+              </div>
+              <div id="reg-pwd-rule-error" class="pwd-rules-error d-none"></div>
             </div>
           </div>
 
@@ -2552,7 +2615,8 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
                   id="forgot_new_password"
                   name="new_password"
                   class="form-control"
-                  placeholder="Tối thiểu 6 ký tự"
+                  placeholder="Tối thiểu 8 ký tự (VD: Uth@2026)"
+                  minlength="8"
                   required
                   autocomplete="new-password"
                 />
@@ -2560,6 +2624,7 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
                   <i class="fa-regular fa-eye"></i>
                 </button>
               </div>
+              <div class="form-text small text-muted mt-1">Tối thiểu 8 ký tự gồm chữ hoa, chữ thường, số, ký tự đặc biệt và không chứa khoảng trắng.</div>
             </div>
 
             <div class="mb-4">
@@ -2843,34 +2908,95 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
     }
 
     /**
+     * Đánh giá 6 điều kiện bảo mật mật khẩu (đồng bộ với config/password_policy.php)
+     */
+    function evaluatePasswordRules(password) {
+      return {
+        min_length: password.length >= 8 && password.length <= 128,
+        uppercase: /[A-Z]/.test(password),
+        lowercase: /[a-z]/.test(password),
+        digit: /[0-9]/.test(password),
+        special: /[^A-Za-z0-9\s]/.test(password),
+        no_whitespace: password.length > 0 && !/\s/.test(password)
+      };
+    }
+
+    function updatePasswordRulesUI(password, highlightErrors = false) {
+      const container = document.getElementById('regPasswordRules');
+      const errEl = document.getElementById('reg-pwd-rule-error');
+      const rules = evaluatePasswordRules(password);
+      const allOk = Object.values(rules).every(Boolean);
+
+      if (container) {
+        container.querySelectorAll('.pwd-rule-item').forEach((item) => {
+          const key = item.getAttribute('data-rule');
+          const met = !!rules[key];
+          const icon = item.querySelector('i');
+          item.classList.remove('is-met', 'is-unmet-error');
+
+          if (!password) {
+            if (highlightErrors) {
+              item.classList.add('is-unmet-error');
+              if (icon) icon.className = 'fa-solid fa-circle-xmark';
+            } else if (icon) {
+              icon.className = 'fa-regular fa-circle';
+            }
+            return;
+          }
+
+          if (met) {
+            item.classList.add('is-met');
+            if (icon) icon.className = 'fa-solid fa-circle-check';
+          } else if (highlightErrors) {
+            item.classList.add('is-unmet-error');
+            if (icon) icon.className = 'fa-solid fa-circle-xmark';
+          } else {
+            if (icon) icon.className = 'fa-regular fa-circle';
+          }
+        });
+      }
+
+      if (errEl) {
+        if (highlightErrors && !allOk) {
+          errEl.textContent = 'Vui lòng nhập mật khẩu đáp ứng đủ tất cả các điều kiện trên.';
+          errEl.classList.remove('d-none');
+        } else {
+          errEl.textContent = '';
+          errEl.classList.add('d-none');
+        }
+      }
+
+      return allOk;
+    }
+
+    /**
      * Tính toán và hiển thị thanh đo độ mạnh mật khẩu (Register)
      */
     function checkPasswordStrength(password) {
-      let score = 0;
+      updatePasswordRulesUI(password, false);
+
       if (!password) {
         updateStrengthUI(0, 'Chưa nhập', '#e2e8f0');
+        checkPasswordMatch();
         return;
       }
 
-      if (password.length >= 6) score += 1;
-      if (password.length >= 10) score += 1;
-      if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
-      if (/[0-9]/.test(password)) score += 1;
-      if (/[^A-Za-z0-9]/.test(password)) score += 1;
+      const rules = evaluatePasswordRules(password);
+      const metCount = Object.values(rules).filter(Boolean).length;
 
       let level = 1;
       let label = 'Rất yếu';
       let color = '#ef4444'; // Đỏ
 
-      if (score >= 4) {
+      if (metCount === 6 && password.length >= 10) {
         level = 4;
         label = 'Rất mạnh';
         color = '#10b981'; // Xanh lá
-      } else if (score === 3) {
+      } else if (metCount === 6) {
         level = 3;
-        label = 'Tốt';
+        label = 'Đạt chuẩn';
         color = '#14b8a6'; // Teal
-      } else if (score === 2) {
+      } else if (metCount >= 4) {
         level = 2;
         label = 'Trung bình';
         color = '#f59e0b'; // Vàng cam
@@ -2883,6 +3009,21 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
       updateStrengthUI(level, label, color);
       checkPasswordMatch();
     }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const registerForm = document.getElementById('registerForm');
+      const regPwdInput = document.getElementById('reg_password');
+      if (!registerForm || !regPwdInput) return;
+
+      registerForm.addEventListener('submit', (e) => {
+        const val = regPwdInput.value || '';
+        const ok = updatePasswordRulesUI(val, true);
+        if (!ok) {
+          e.preventDefault();
+          regPwdInput.focus();
+        }
+      });
+    });
 
     function updateStrengthUI(level, label, color) {
       const bars = [

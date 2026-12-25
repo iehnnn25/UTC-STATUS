@@ -9,6 +9,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth_guard.php';
+require_once __DIR__ . '/../config/password_policy.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -49,11 +50,12 @@ if ($currentPassword === '') {
     exit;
 }
 
-if (strlen($newPassword) < 6) {
+$pwCheck = validateStrongPassword($newPassword);
+if (!$pwCheck['ok']) {
     http_response_code(422);
     echo json_encode([
         'success' => false,
-        'error'   => 'Mật khẩu mới phải có ít nhất 6 ký tự.',
+        'error'   => (string) $pwCheck['error'],
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }

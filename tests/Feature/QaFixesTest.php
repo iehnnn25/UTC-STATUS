@@ -651,13 +651,56 @@ class QaFixesTest extends TestCase
             ], $sess, 'POST');
             $this->assertSame(200, $ownRes['http_code']);
             $this->assertTrue((bool) ($ownRes['json']['success'] ?? false));
+            $this->assertFalse(isset($ownRes['json']['verification_url']), 'Email subscribe không được trả trực tiếp verification_url ra trình duyệt.');
+            $this->assertTrue((bool) ($ownRes['json']['requires_email_confirmation'] ?? false));
+
+            if (!$existedBefore) {
+                $subRowStmt = $this->pdo->prepare('SELECT token, verified FROM subscriptions WHERE endpoint = :ep LIMIT 1');
+                $subRowStmt->execute([':ep' => $stuEmail]);
+                $subRow = $subRowStmt->fetch(PDO::FETCH_ASSOC);
+                $this->assertTrue(is_array($subRow));
+                $this->assertSame(0, (int) $subRow['verified'], 'Đăng ký mới qua email phải chờ sinh viên bấm xác nhận trong email.');
+                $tok = (string) ($subRow['token'] ?? '');
+                $this->assertSame(64, strlen($tok));
+
+                $verifyRes = $this->callEndpoint('verify.php', ['token' => $tok, 'format' => 'json'], [], [], 'GET');
+                $this->assertSame(200, $verifyRes['http_code']);
+                $this->assertSame('success', (string) ($verifyRes['json']['status'] ?? ''));
+
+                $subRowStmt->execute([':ep' => $stuEmail]);
+                $this->assertSame(1, (int) ($subRowStmt->fetch(PDO::FETCH_ASSOC)['verified'] ?? 0), 'Sau khi bấm nút xác nhận trong email, trạng thái verified phải là 1.');
+            }
+
+            $appJs = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/app.js');
+            $this->assertFalse(str_contains($appJs, 'Xác nhận Email ngay (Liên kết kích hoạt)'), 'Không còn nút kích hoạt trực tiếp trong modal đăng ký email.');
         } finally {
             putenv($origDisable === false ? 'UTH_MAIL_DISABLE_SMTP' : "UTH_MAIL_DISABLE_SMTP={$origDisable}");
             if (!$existedBefore) {
                 $this->pdo->prepare('DELETE FROM subscriptions WHERE endpoint = :ep')->execute([':ep' => $stuEmail]);
+                $this->pdo->prepare('DELETE FROM activity_logs WHERE action = "verify_email" AND details LIKE :pat')
+                    ->execute([':pat' => '%' . $stuEmail . '%']);
             }
             $this->pdo->prepare('DELETE FROM activity_logs WHERE action = "subscribe" AND user_id = :uid AND details LIKE :pat')
                 ->execute([':uid' => $stuId, ':pat' => '%' . $stuEmail . '%']);
         }
+    }
+
+    public function testStrongPasswordPolicyAndChecklistUi(): void
+    {
+        require_once dirname(__DIR__, 2) . '/config/password_policy.php';
+
+        foreach (['123456', 'abcdefgh', 'Abcdefgh', 'Abcdef12', 'Abc@ 123'] as $weak) {
+            $res = validateStrongPassword($weak);
+            $this->assertFalse($res['ok'], "Mật khẩu yếu '{$weak}' phải bị từ chối.");
+            $this->assertNotNull($res['error']);
+        }
+
+        $strongRes = validateStrongPassword('Student@123');
+        $this->assertTrue($strongRes['ok'], 'Mật khẩu mạnh Student@123 phải hợp lệ.');
+        $this->assertNull($strongRes['error']);
+
+        $loginSrc = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/login.php');
+        $this->assertStringContainsString('id="regPasswordRules"', $loginSrc);
+        $this->assertStringContainsString('validateStrongPassword', $loginSrc);
     }
 }

@@ -14,9 +14,10 @@ require_once __DIR__ . '/smtp_mailer.php';
  * @param string $recipientEmail Địa chỉ email người nhận
  * @param string $token Token hủy đăng ký hoặc xác minh
  * @param string|null $siteUrl URL gốc của hệ thống (nếu null sẽ tự phát hiện)
+ * @param string $activatedBy 'admin' hoặc 'self' (tự xác nhận qua email)
  * @return array Kết quả gửi email ['success' => bool, 'mailSent' => bool, 'transport' => string, 'message' => string]
  */
-function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?string $siteUrl = null): array
+function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?string $siteUrl = null, string $activatedBy = 'admin'): array
 {
     if (!filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
         return ['success' => false, 'message' => 'Địa chỉ email người nhận không hợp lệ.'];
@@ -25,7 +26,16 @@ function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?s
     $siteUrl        = detectAppBaseUrl($siteUrl);
     $statusPageUrl  = "{$siteUrl}/index.php";
     $unsubscribeUrl = "{$siteUrl}/unsubscribe.php?token=" . urlencode($token);
-    $subject        = '[UTH STATUS] Kích hoạt thành công nhận thông báo trạng thái dịch vụ UTH';
+    $isSelfConfirm  = ($activatedBy === 'self');
+    $subject        = $isSelfConfirm
+        ? '[UTH STATUS] Hoàn tất đăng ký nhận thông báo trạng thái dịch vụ UTH'
+        : '[UTH STATUS] Kích hoạt thành công nhận thông báo trạng thái dịch vụ UTH';
+    $badgeText      = $isSelfConfirm
+        ? '✔ ĐÃ XÁC NHẬN ĐĂNG KÝ THÀNH CÔNG'
+        : '✔ ĐÃ KÍCH HOẠT BỞI QUẢN TRỊ VIÊN';
+    $introHtml      = $isSelfConfirm
+        ? "Chúng tôi xin trân trọng thông báo: Bạn đã xác nhận đăng ký thành công cho địa chỉ email <strong>{$recipientEmail}</strong> vào danh bạ nhận cảnh báo vận hành từ hệ thống <strong>UTH STATUS</strong>."
+        : "Chúng tôi xin trân trọng thông báo: Địa chỉ email <strong>{$recipientEmail}</strong> của bạn đã được <strong>Quản trị viên hệ thống UTH STATUS kích hoạt thành công</strong> vào danh bạ nhận cảnh báo vận hành.";
 
     $htmlBody = <<<HTML
 <!DOCTYPE html>
@@ -53,15 +63,15 @@ function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?s
           <tr>
             <td style="padding: 35px 30px;">
               <div style="display:inline-block; background-color:#dcfce7; color:#15803d; font-size:12px; font-weight:700; padding:4px 12px; border-radius:999px; margin-bottom:16px;">
-                ✔ ĐÃ KÍCH HOẠT BỞI QUẢN TRỊ VIÊN
+                {$badgeText}
               </div>
 
               <h2 style="margin:0 0 16px 0; font-size:20px; color:#0f172a; font-weight:700;">
                 Xin chào Quý bạn đọc / Cán bộ / Sinh viên,
               </h2>
 
-              <p style="margin:0 0 16px 0; font-size:15px; color:#334155;">
-                Chúng tôi xin trân trọng thông báo: Địa chỉ email <strong>{$recipientEmail}</strong> của bạn đã được <strong>Quản trị viên hệ thống UTH STATUS kích hoạt thành công</strong> vào danh bạ nhận cảnh báo vận hành.
+              <p style="margin:0 0 16px 0;font-size:15px; color:#334155;">
+                {$introHtml}
               </p>
 
               <!-- Benefits Box -->

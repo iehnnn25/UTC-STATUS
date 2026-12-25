@@ -52,16 +52,18 @@ if ($token === '' || strlen($token) !== 64) {
 
             // Gửi email thông báo kích hoạt thành công
             if ($sub['type'] === 'email') {
-                sendSubscriberActivationEmail($sub['endpoint'], $token);
+                sendSubscriberActivationEmail($sub['endpoint'], $token, null, 'self');
             }
 
             // Ghi nhật ký
             $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $actorName = trim((string) ($_SESSION['admin_username'] ?? $_SESSION['admin_name'] ?? 'EmailVerify')) ?: 'EmailVerify';
             $logStmt = $pdo->prepare(
                 'INSERT INTO activity_logs (username, action, target_type, target_id, details, ip_address, created_at)
-                 VALUES ("Guest", "verify_email", "subscription", :sid, :details, :ip, NOW())'
+                 VALUES (:uname, "verify_email", "subscription", :sid, :details, :ip, NOW())'
             );
             $logStmt->execute([
+                ':uname'   => $actorName,
                 ':sid'     => $sub['id'],
                 ':details' => "Xác minh email thành công: {$sub['endpoint']}",
                 ':ip'      => $ip
@@ -96,7 +98,7 @@ if ((isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'ap
   <title>Xác minh Đăng ký Nhận Thông báo – UTH STATUS</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <link rel="stylesheet" href="assets/css/style.css?v=2.3" />
+  <link rel="stylesheet" href="assets/css/style.css?v=4.2" />
   <style>
     body { display: flex; align-items: center; justify-content: center; min-height: 100vh; background-color: var(--bg-page); }
     .verify-box {
@@ -110,11 +112,14 @@ if ((isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'ap
 <body>
 
   <div class="verify-box">
+    <div class="mb-4">
+      <img src="assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" style="height:34px;width:auto;object-fit:contain;" />
+    </div>
     <?php if ($status === 'success'): ?>
       <div class="verify-icon bg-success-subtle text-success">
         <i class="fa-solid fa-circle-check"></i>
       </div>
-      <h4 class="fw-800 text-success mb-2">Xác Minh Thành Công!</h4>
+      <h4 class="fw-800 text-success mb-2">Hoàn Tất Đăng Ký Nhận Thông Báo!</h4>
       <p class="text-secondary mb-4"><?= htmlspecialchars($message) ?></p>
       <div class="p-3 bg-light rounded text-muted small mb-4">
         Từ bây giờ, bạn sẽ nhận được thông báo tự động mỗi khi hệ thống có sự cố hoặc lịch bảo trì.
