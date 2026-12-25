@@ -548,11 +548,21 @@ function executeAgentTool(
 
             $channel  = trim((string) ($args['channel'] ?? 'email'));
             $endpoint = trim((string) ($args['endpoint'] ?? ''));
-            if ($endpoint === '' && $channel === 'email') {
-                $endpoint = trim((string) $actor['email']);
-            }
             if (!in_array($channel, ['email', 'slack'], true)) {
                 $channel = 'email';
+            }
+            if ($channel === 'email') {
+                $actorEmail = trim((string) ($actor['email'] ?? ''));
+                if ($actorEmail !== '' && filter_var($actorEmail, FILTER_VALIDATE_EMAIL)) {
+                    if ($endpoint !== '' && strtolower($endpoint) !== strtolower($actorEmail)) {
+                        return [
+                            'ok'      => false,
+                            'trace'   => ['tool' => 'subscribe_notifications', 'label' => 'Đăng ký thông báo', 'status' => 'denied', 'summary' => 'Khác email tài khoản'],
+                            'message' => "Bạn chỉ có thể đăng ký nhận thông báo bằng email của chính tài khoản đang đăng nhập (**{$actorEmail}**).",
+                        ];
+                    }
+                    $endpoint = $actorEmail;
+                }
             }
 
             if ($channel === 'email' && !filter_var($endpoint, FILTER_VALIDATE_EMAIL)) {

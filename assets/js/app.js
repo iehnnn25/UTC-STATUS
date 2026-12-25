@@ -118,20 +118,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Subscribe Form Handler
   document.getElementById('formSubscribe')?.addEventListener('submit', handleSubscribe);
-  document.getElementById('subType')?.addEventListener('change', (e) => {
-    const endpointEl = document.getElementById('subEndpoint');
-    if (!endpointEl) return;
-    if (e.target.value === 'email') {
-      endpointEl.placeholder = 'vd: annv0123@ut.edu.vn';
-      if (!endpointEl.value.trim() && window.UTH_CURRENT_USER?.email) {
-        endpointEl.value = window.UTH_CURRENT_USER.email;
-      }
-    } else {
-      endpointEl.placeholder = 'https://hooks.slack.com/services/...';
-      if (window.UTH_CURRENT_USER?.email && endpointEl.value.trim() === window.UTH_CURRENT_USER.email) {
-        endpointEl.value = '';
-      }
-    }
+  document.getElementById('subType')?.addEventListener('change', () => {
+    syncSubscribeEndpointLock();
   });
 
   // User Incident Report Form Handler & Screenshot / Conditional Wi-Fi Location
@@ -2058,17 +2046,43 @@ function openDayEventsModal(dateStr) {
 // ══════════════════════════════════════════════════════════════
 //  MODAL: SUBSCRIBE FOR NOTIFICATIONS
 // ══════════════════════════════════════════════════════════════
+function syncSubscribeEndpointLock() {
+  const typeEl = document.getElementById('subType');
+  const endpointEl = document.getElementById('subEndpoint');
+  const hintEl = document.getElementById('subEndpointHint');
+  if (!typeEl || !endpointEl) return;
+
+  const ownEmail = (window.UTH_CURRENT_USER?.email || '').trim();
+  if (typeEl.value === 'email') {
+    endpointEl.placeholder = 'vd: annv0123@ut.edu.vn';
+    if (ownEmail !== '') {
+      endpointEl.value = ownEmail;
+      endpointEl.readOnly = true;
+      endpointEl.classList.add('bg-body-secondary');
+      if (hintEl) hintEl.textContent = 'Mặc định sử dụng và cố định theo email tài khoản đang đăng nhập của bạn.';
+    } else {
+      endpointEl.readOnly = false;
+      endpointEl.classList.remove('bg-body-secondary');
+      if (hintEl) hintEl.textContent = 'Nhập địa chỉ email của bạn để nhận thông báo tự động.';
+    }
+  } else {
+    endpointEl.readOnly = false;
+    endpointEl.classList.remove('bg-body-secondary');
+    endpointEl.placeholder = 'https://hooks.slack.com/services/...';
+    if (ownEmail !== '' && endpointEl.value.trim() === ownEmail) {
+      endpointEl.value = '';
+    }
+    if (hintEl) hintEl.textContent = 'Nhập liên kết Slack Incoming Webhook của bạn.';
+  }
+}
+
 function openSubscribeModal(prefillService = '') {
   document.getElementById('subFeedback').innerHTML = '';
   const typeEl = document.getElementById('subType');
-  const endpointEl = document.getElementById('subEndpoint');
-  if (typeEl && endpointEl) {
-    if (typeEl.value === 'email') {
-      endpointEl.value = (window.UTH_CURRENT_USER?.email || '').trim();
-    } else {
-      endpointEl.value = '';
-    }
+  if (typeEl) {
+    typeEl.value = 'email';
   }
+  syncSubscribeEndpointLock();
   if (prefillService) {
     document.getElementById('subNote').textContent = `Đăng ký tự động nhận thông báo sự cố cho dịch vụ: ${prefillService}`;
   } else {
@@ -2106,7 +2120,11 @@ async function handleSubscribe(e) {
         extraHtml = `<div class="mt-2 pt-2 border-top"><a href="${escHtml(json.verification_url)}" target="_blank" class="btn btn-sm btn-success w-100 text-white"><i class="fa-solid fa-envelope-circle-check me-1"></i>Xác nhận Email ngay (Liên kết kích hoạt)</a></div>`;
       }
       feedback.innerHTML = `<div class="alert alert-success py-2 small"><i class="fa-solid fa-circle-check me-1"></i>${escHtml(json.message || '')}${extraHtml}</div>`;
-      document.getElementById('subEndpoint').value = '';
+      if (type === 'email' && (window.UTH_CURRENT_USER?.email || '').trim() !== '') {
+        syncSubscribeEndpointLock();
+      } else {
+        document.getElementById('subEndpoint').value = '';
+      }
     } else {
       feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escHtml(json.error || 'Lỗi đăng ký.')}</div>`;
     }

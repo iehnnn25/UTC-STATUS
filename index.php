@@ -507,21 +507,6 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                 </button>
               </li>
               <li>
-                <button type="button" class="dropdown-item py-2" onclick="openMyReportsModal()">
-                  <i class="fa-solid fa-clipboard-list me-2 text-warning"></i>Báo cáo đã gửi của tôi
-                </button>
-              </li>
-              <li>
-                <button type="button" class="dropdown-item py-2" onclick="openDownloadAppModal()">
-                  <i class="fa-solid fa-mobile-screen-button me-2 text-teal"></i>Tải ứng dụng di động (Android &amp; iOS)
-                </button>
-              </li>
-              <li>
-                <button type="button" class="dropdown-item py-2" onclick="openSubscribeModal()">
-                  <i class="fa-regular fa-envelope me-2 text-success"></i>Đăng ký tự động nhận thông báo
-                </button>
-              </li>
-              <li>
                 <button type="button" class="dropdown-item py-2" onclick="openChangePasswordModal()">
                   <i class="fa-solid fa-key me-2 text-secondary"></i>Đổi mật khẩu
                 </button>
@@ -998,9 +983,18 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               </select>
             </div>
             <div class="mb-3">
-              <label class="form-label small fw-600">Địa chỉ Email hoặc liên kết Slack:</label>
-              <input type="text" id="subEndpoint" class="form-control" placeholder="vd: annv0123@ut.edu.vn"
+              <label class="form-label small fw-600" for="subEndpoint">Địa chỉ Email hoặc liên kết Slack:</label>
+              <input type="text" id="subEndpoint"
+                class="form-control<?= $currentUserEmail !== '' ? ' bg-body-secondary' : '' ?>"
+                value="<?= htmlspecialchars($currentUserEmail, ENT_QUOTES, 'UTF-8') ?>"
+                placeholder="vd: annv0123@ut.edu.vn"
+                <?= $currentUserEmail !== '' ? 'readonly' : '' ?>
                 required />
+              <div id="subEndpointHint" class="form-text small text-muted mt-1">
+                <?= $currentUserEmail !== ''
+                  ? 'Mặc định sử dụng và cố định theo email tài khoản đang đăng nhập của bạn.'
+                  : 'Nhập địa chỉ email của bạn để nhận thông báo tự động.' ?>
+              </div>
             </div>
             <div id="subFeedback"></div>
           </div>
@@ -1548,7 +1542,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.6"></script>
+  <script src="assets/js/app.js?v=4.7"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=3.1"></script>
   <script>

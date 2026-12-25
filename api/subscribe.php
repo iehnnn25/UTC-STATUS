@@ -13,6 +13,12 @@ require_once __DIR__ . '/../config/smtp_mailer.php';
  */
 function sendSubscriptionVerifyEmail(string $toEmail, string $verifyUrl): array
 {
+    $baseUrlForLogo = detectAppBaseUrl();
+    $logoUrl = htmlspecialchars(
+        (str_starts_with($baseUrlForLogo, 'https://') ? $baseUrlForLogo : 'https://www.uthstatus.id.vn') . '/assets/img/uth-email-avatar.png',
+        ENT_QUOTES,
+        'UTF-8'
+    );
     $safeEmail = htmlspecialchars($toEmail, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeUrl   = htmlspecialchars($verifyUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $subject   = '[UTH STATUS] Xác nhận đăng ký tự động nhận thông báo';
@@ -22,9 +28,18 @@ function sendSubscriptionVerifyEmail(string $toEmail, string $verifyUrl): array
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
   <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
-    <div style="background:#00696b;color:#ffffff;padding:18px 24px;">
-      <div style="font-size:18px;font-weight:700;">UTH STATUS</div>
-      <div style="font-size:13px;opacity:0.9;">Cổng Đăng Ký Tự Động Nhận Thông Báo — ĐH GTVT TP.HCM</div>
+    <div style="background:#00696b;color:#ffffff;padding:16px 24px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="padding-right:12px;vertical-align:middle;">
+            <img src="{$logoUrl}" alt="UTH" width="42" height="42" style="display:block;width:42px;height:42px;border-radius:50%;background:#ffffff;object-fit:contain;" />
+          </td>
+          <td style="vertical-align:middle;">
+            <div style="font-size:18px;font-weight:700;line-height:1.2;">UTH STATUS</div>
+            <div style="font-size:12px;opacity:0.92;margin-top:2px;">Cổng Đăng Ký Tự Động Nhận Thông Báo — ĐH GTVT TP.HCM</div>
+          </td>
+        </tr>
+      </table>
     </div>
     <div style="padding:24px;">
       <p style="margin:0 0 12px 0;font-size:14px;">Xin chào,</p>
@@ -71,7 +86,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 // ── Đọc và giải mã dữ liệu đầu vào ──────────────────────────
 $rawInput = file_get_contents('php://input');
-$data = json_decode($rawInput, true);
+$data = is_string($rawInput) && trim($rawInput) !== '' ? json_decode($rawInput, true) : null;
+if (!is_array($data) && !empty($_POST)) {
+    $data = $_POST;
+}
 
 if (!is_array($data)) {
     jsonOut(400, ['error' => 'Dữ liệu JSON không hợp lệ.']);
@@ -85,23 +103,47 @@ if (!in_array($type, ['email', 'slack'], true)) {
     jsonOut(400, ['error' => 'Loại thông báo không hợp lệ. Chỉ chấp nhận email hoặc slack.']);
 }
 
-if ($endpoint === '') {
-    jsonOut(400, ['error' => 'Vui lòng cung cấp địa chỉ email hoặc URL Slack Webhook.']);
-}
-
-if ($type === 'email') {
-    if (!filter_var($endpoint, FILTER_VALIDATE_EMAIL)) {
-        jsonOut(400, ['error' => 'Địa chỉ email không đúng định dạng.']);
-    }
-} elseif ($type === 'slack') {
-    if (!filter_var($endpoint, FILTER_VALIDATE_URL) || !str_starts_with($endpoint, 'https://hooks.slack.com/')) {
-        jsonOut(400, ['error' => 'Webhook URL Slack phải bắt đầu bằng https://hooks.slack.com/']);
-    }
-}
-
 try {
     $pdo = Database::getInstance();
     $pdo->exec("SET NAMES utf8mb4");
+
+    // Nếu đăng ký bằng Email, bắt buộc sử dụng chính email của tài khoản đang đăng nhập
+    if ($type === 'email') {
+        $accountEmail = '';
+        $sessionUserId = (int) ($_SESSION['admin_id'] ?? 0);
+        if ($sessionUserId > 0) {
+            $uStmt = $pdo->prepare('SELECT email FROM users WHERE id = :id LIMIT 1');
+            $uStmt->execute([':id' => $sessionUserId]);
+            $fetchedEmail = trim((string) ($uStmt->fetchColumn() ?: ''));
+            if ($fetchedEmail !== '' && filter_var($fetchedEmail, FILTER_VALIDATE_EMAIL)) {
+                $accountEmail = $fetchedEmail;
+            }
+        }
+
+        if ($accountEmail !== '') {
+            if ($endpoint === '') {
+                $endpoint = $accountEmail;
+            } elseif (strtolower($endpoint) !== strtolower($accountEmail)) {
+                jsonOut(403, [
+                    'error' => "Bạn chỉ có thể đăng ký nhận thông báo bằng email của chính tài khoản đang đăng nhập ({$accountEmail})."
+                ]);
+            }
+        }
+    }
+
+    if ($endpoint === '') {
+        jsonOut(400, ['error' => 'Vui lòng cung cấp địa chỉ email hoặc URL Slack Webhook.']);
+    }
+
+    if ($type === 'email') {
+        if (!filter_var($endpoint, FILTER_VALIDATE_EMAIL)) {
+            jsonOut(400, ['error' => 'Địa chỉ email không đúng định dạng.']);
+        }
+    } elseif ($type === 'slack') {
+        if (!filter_var($endpoint, FILTER_VALIDATE_URL) || !str_starts_with($endpoint, 'https://hooks.slack.com/')) {
+            jsonOut(400, ['error' => 'Webhook URL Slack phải bắt đầu bằng https://hooks.slack.com/']);
+        }
+    }
 
     // Kiểm tra xem endpoint đã tồn tại trong CSDL chưa
     $stmtCheck = $pdo->prepare('SELECT id, verified, token FROM subscriptions WHERE endpoint = :ep LIMIT 1');
@@ -178,7 +220,7 @@ try {
             'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
              VALUES (:uid, :uname, "subscribe", "subscription", :sid, :details, :ip, NOW())'
         );
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
         $stmtLog->execute([
             ':uid' => isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null,
             ':uname' => $actorUsername !== '' ? $actorUsername : 'Student',

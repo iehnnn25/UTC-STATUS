@@ -577,4 +577,70 @@ class QaFixesTest extends TestCase
         $this->assertStringContainsString('HTTP_X_FORWARDED_PROTO', $logoutSrc);
         $this->assertStringContainsString("'secure'   => \$isSecure", $logoutSrc);
     }
+
+    public function testStudentDropdownTrimmedAndSubscribeLockedToOwnEmail(): void
+    {
+        $studentRow = $this->pdo->query(
+            "SELECT id, username, full_name, email
+             FROM users
+             WHERE role = 'student' AND status = 'active' AND email IS NOT NULL AND email != ''
+             ORDER BY id ASC LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertTrue(is_array($studentRow) && !empty($studentRow['email']), 'Cần ít nhất 1 tài khoản student có email.');
+
+        $stuId    = (int) $studentRow['id'];
+        $stuEmail = trim((string) $studentRow['email']);
+        $sess = [
+            'admin_id'       => $stuId,
+            'admin_name'     => (string) ($studentRow['full_name'] ?: $studentRow['username']),
+            'admin_username' => (string) $studentRow['username'],
+            'admin_role'     => 'student',
+        ];
+
+        // 1. Kiểm tra dropdown avatar trên index.php chỉ giữ Thông báo, Đổi mật khẩu, Đăng xuất
+        $html = $this->callEndpoint('index.php', [], [], $sess, 'GET')['stdout'];
+        $this->assertTrue((bool) preg_match('/<ul class="dropdown-menu dropdown-menu-end[\s\S]*?<\/ul>/', $html, $m), 'Phải tìm thấy dropdown menu avatar.');
+        $dropdownHtml = $m[0];
+        $this->assertStringContainsString('openNotificationsModal()', $dropdownHtml);
+        $this->assertStringContainsString('openChangePasswordModal()', $dropdownHtml);
+        $this->assertStringContainsString('admin/logout.php', $dropdownHtml);
+        $this->assertFalse(str_contains($dropdownHtml, 'openMyReportsModal()'), 'Không còn nút Báo cáo đã gửi trong dropdown avatar');
+        $this->assertFalse(str_contains($dropdownHtml, 'openDownloadAppModal()'), 'Không còn nút Tải ứng dụng trong dropdown avatar');
+        $this->assertFalse(str_contains($dropdownHtml, 'openSubscribeModal()'), 'Không còn nút Đăng ký nhận thông báo trong dropdown avatar');
+
+        // 2. Ô email đăng ký nhận thông báo được điền sẵn và readonly đúng bằng email tài khoản
+        $this->assertTrue((bool) preg_match('/<input[^>]*id="subEndpoint"[^>]*>/', $html, $im), 'Phải có ô #subEndpoint');
+        $this->assertStringContainsString('value="' . htmlspecialchars($stuEmail, ENT_QUOTES, 'UTF-8') . '"', $im[0]);
+        $this->assertStringContainsString('readonly', $im[0]);
+
+        // 3. API subscribe.php chặn đăng ký email người khác (403) và cho phép đăng ký email chính mình (200)
+        $origSub = $this->pdo->prepare('SELECT id FROM subscriptions WHERE endpoint = :ep LIMIT 1');
+        $origSub->execute([':ep' => $stuEmail]);
+        $existedBefore = (bool) $origSub->fetchColumn();
+
+        $origDisable = getenv('UTH_MAIL_DISABLE_SMTP');
+        putenv('UTH_MAIL_DISABLE_SMTP=1');
+        try {
+            $otherRes = $this->callEndpoint('api/subscribe.php', [], [
+                'type'     => 'email',
+                'endpoint' => 'someone.else.qa@ut.edu.vn',
+            ], $sess, 'POST');
+            $this->assertSame(403, $otherRes['http_code']);
+            $this->assertStringContainsString('email của chính tài khoản', (string) ($otherRes['json']['error'] ?? ''));
+
+            $ownRes = $this->callEndpoint('api/subscribe.php', [], [
+                'type'     => 'email',
+                'endpoint' => $stuEmail,
+            ], $sess, 'POST');
+            $this->assertSame(200, $ownRes['http_code']);
+            $this->assertTrue((bool) ($ownRes['json']['success'] ?? false));
+        } finally {
+            putenv($origDisable === false ? 'UTH_MAIL_DISABLE_SMTP' : "UTH_MAIL_DISABLE_SMTP={$origDisable}");
+            if (!$existedBefore) {
+                $this->pdo->prepare('DELETE FROM subscriptions WHERE endpoint = :ep')->execute([':ep' => $stuEmail]);
+            }
+            $this->pdo->prepare('DELETE FROM activity_logs WHERE action = "subscribe" AND user_id = :uid AND details LIKE :pat')
+                ->execute([':uid' => $stuId, ':pat' => '%' . $stuEmail . '%']);
+        }
+    }
 }
