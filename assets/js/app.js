@@ -122,32 +122,38 @@ document.addEventListener('DOMContentLoaded', () => {
     syncSubscribeEndpointLock();
   });
 
-  // User Incident Report Form Handler & Screenshot / Conditional Wi-Fi Location
+  // User Incident Report Form Handler & Auto-grow Textarea & Multi-Screenshot / Conditional Wi-Fi Location
   document.getElementById('formUserReport')?.addEventListener('submit', handleUserReportSubmit);
   document.getElementById('repServiceId')?.addEventListener('change', syncReportLocationVisibility);
   document.getElementById('btnRemoveRepScreenshot')?.addEventListener('click', resetReportScreenshot);
+  document.getElementById('repDesc')?.addEventListener('input', (e) => autoGrowTextarea(e.target));
+  document.getElementById('repDesc')?.addEventListener('paste', (e) => {
+    setTimeout(() => autoGrowTextarea(e.target), 0);
+  });
   document.getElementById('repScreenshot')?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) {
-      resetReportScreenshot();
-      return;
-    }
-    await handleReportScreenshotFile(file);
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    await handleReportScreenshotFiles(files);
+    e.target.value = '';
   });
   document.getElementById('modalUserReport')?.addEventListener('paste', async (e) => {
     const items = e.clipboardData?.items || [];
+    const pastedImages = [];
     for (const item of items) {
       if (item.type && item.type.startsWith('image/')) {
         const blob = item.getAsFile();
-        if (blob) {
-          e.preventDefault();
-          await handleReportScreenshotFile(blob);
-          break;
-        }
+        if (blob) pastedImages.push(blob);
       }
+    }
+    if (pastedImages.length > 0) {
+      e.preventDefault();
+      await handleReportScreenshotFiles(pastedImages);
     }
   });
   document.getElementById('modalUserReport')?.addEventListener('show.bs.modal', prepareUserReportModalState);
+  document.getElementById('modalUserReport')?.addEventListener('shown.bs.modal', () => {
+    autoGrowTextarea(document.getElementById('repDesc'));
+  });
 
   // Theme Switcher
   initThemeSwitcher();
@@ -1177,7 +1183,17 @@ function renderUptimeIncidentTimeline(severityKey) {
 // ══════════════════════════════════════════════════════════════
 //  3. MODAL: USER INCIDENT REPORTING (TRIAGE FORM)
 // ══════════════════════════════════════════════════════════════
+const MAX_REPORT_SCREENSHOTS = 5;
+let repScreenshots = [];
 let repScreenshotDataUrl = '';
+
+function autoGrowTextarea(el) {
+  if (!el) return;
+  el.style.resize = 'none';
+  el.style.overflowY = 'hidden';
+  el.style.height = 'auto';
+  el.style.height = Math.max(el.scrollHeight, 86) + 'px';
+}
 
 function syncReportLocationVisibility() {
   const selectEl   = document.getElementById('repServiceId');
@@ -1200,27 +1216,45 @@ function syncReportLocationVisibility() {
 }
 
 function resetReportScreenshot() {
+  repScreenshots = [];
   repScreenshotDataUrl = '';
   const fileEl = document.getElementById('repScreenshot');
-  const wrapEl = document.getElementById('repScreenshotPreviewWrap');
-  const imgEl  = document.getElementById('repScreenshotPreview');
   if (fileEl) fileEl.value = '';
-  if (imgEl) imgEl.removeAttribute('src');
-  if (wrapEl) wrapEl.classList.add('d-none');
+  renderReportScreenshotPreviews();
 }
 
-function setReportScreenshotPreview(dataUrl) {
-  repScreenshotDataUrl = dataUrl || '';
-  const wrapEl = document.getElementById('repScreenshotPreviewWrap');
-  const imgEl  = document.getElementById('repScreenshotPreview');
-  if (!wrapEl || !imgEl) return;
-  if (repScreenshotDataUrl) {
-    imgEl.src = repScreenshotDataUrl;
-    wrapEl.classList.remove('d-none');
-  } else {
-    imgEl.removeAttribute('src');
-    wrapEl.classList.add('d-none');
+function removeReportScreenshotAt(index) {
+  if (index >= 0 && index < repScreenshots.length) {
+    repScreenshots.splice(index, 1);
   }
+  repScreenshotDataUrl = repScreenshots[0] || '';
+  renderReportScreenshotPreviews();
+}
+
+function renderReportScreenshotPreviews() {
+  const wrapEl  = document.getElementById('repScreenshotPreviewWrap');
+  const gridEl  = document.getElementById('repScreenshotPreviewGrid');
+  const badgeEl = document.getElementById('repScreenshotCountBadge');
+  if (!wrapEl || !gridEl) return;
+
+  repScreenshotDataUrl = repScreenshots[0] || '';
+  if (badgeEl) badgeEl.textContent = `${repScreenshots.length}/${MAX_REPORT_SCREENSHOTS}`;
+
+  if (!repScreenshots.length) {
+    gridEl.innerHTML = '';
+    wrapEl.classList.add('d-none');
+    return;
+  }
+
+  gridEl.innerHTML = repScreenshots.map((src, idx) => `
+    <div class="col-6 col-sm-4">
+      <div class="position-relative border rounded bg-white p-1 h-100 d-flex align-items-center justify-content-center" style="min-height: 92px;">
+        <img src="${src}" alt="Ảnh lỗi ${idx + 1}" class="img-fluid rounded" style="max-height: 110px; width: 100%; object-fit: cover;" />
+        <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 rounded-circle d-inline-flex align-items-center justify-content-center p-0" style="width: 22px; height: 22px; font-size: 12px; line-height: 1;" onclick="removeReportScreenshotAt(${idx})" title="Xóa ảnh ${idx + 1}" aria-label="Xóa ảnh ${idx + 1}">&times;</button>
+      </div>
+    </div>
+  `).join('');
+  wrapEl.classList.remove('d-none');
 }
 
 function readBlobAsDataUrl(file) {
@@ -1264,28 +1298,39 @@ async function compressScreenshotToDataUrl(file) {
   });
 }
 
-async function handleReportScreenshotFile(file) {
+async function handleReportScreenshotFiles(files) {
   const feedback = document.getElementById('repFeedback');
-  if (!file || !file.type || !file.type.startsWith('image/')) {
-    if (feedback) {
-      feedback.innerHTML = '<div class="alert alert-warning py-2 small">Vui lòng chỉ chọn tệp hình ảnh (PNG, JPG, WEBP).</div>';
+  const warnings = [];
+
+  for (const file of files) {
+    if (repScreenshots.length >= MAX_REPORT_SCREENSHOTS) {
+      warnings.push(`Chỉ được đính kèm tối đa ${MAX_REPORT_SCREENSHOTS} ảnh chụp màn hình.`);
+      break;
     }
-    resetReportScreenshot();
-    return;
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    if (feedback) {
-      feedback.innerHTML = '<div class="alert alert-warning py-2 small">Ảnh chụp màn hình vượt quá 5MB, vui lòng chọn ảnh nhẹ hơn.</div>';
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+      warnings.push('Đã bỏ qua tệp không phải hình ảnh (chỉ hỗ trợ PNG, JPG, WEBP, GIF).');
+      continue;
     }
-    resetReportScreenshot();
-    return;
+    if (file.size > 5 * 1024 * 1024) {
+      warnings.push(`Ảnh "${file.name || 'dán từ clipboard'}" vượt quá 5MB.`);
+      continue;
+    }
+
+    try {
+      const compressedUrl = await compressScreenshotToDataUrl(file);
+      if (compressedUrl) {
+        repScreenshots.push(compressedUrl);
+      }
+    } catch {
+      warnings.push(`Không thể đọc ảnh "${file.name || 'dán từ clipboard'}".`);
+    }
   }
 
-  try {
-    const compressedUrl = await compressScreenshotToDataUrl(file);
-    setReportScreenshotPreview(compressedUrl);
-  } catch {
-    resetReportScreenshot();
+  renderReportScreenshotPreviews();
+  if (feedback && warnings.length > 0) {
+    feedback.innerHTML = `<div class="alert alert-warning py-2 small mb-2">${warnings.map(escHtml).join('<br>')}</div>`;
+  } else if (feedback && feedback.querySelector('.alert-warning')) {
+    feedback.replaceChildren();
   }
 }
 
@@ -1332,6 +1377,7 @@ function prepareUserReportModalState() {
 
   resetReportScreenshot();
   syncReportLocationVisibility();
+  autoGrowTextarea(document.getElementById('repDesc'));
 }
 
 function openUserReportingModal() {
@@ -1376,7 +1422,8 @@ async function handleUserReportSubmit(e) {
     severity:        sevEl.value,
     title:           titleEl.value.trim(),
     description:     descEl.value.trim(),
-    screenshot_data: repScreenshotDataUrl || null
+    screenshots:     repScreenshots.slice(0, MAX_REPORT_SCREENSHOTS),
+    screenshot_data: repScreenshots[0] || null
   };
 
   if (!payload.reporter_name || !payload.reporter_email || !payload.title || !payload.description || (isLocRequired && !locationVal)) {
@@ -1410,6 +1457,7 @@ async function handleUserReportSubmit(e) {
       document.getElementById('formUserReport').reset();
       resetReportScreenshot();
       syncReportLocationVisibility();
+      autoGrowTextarea(document.getElementById('repDesc'));
       document.getElementById('repFields').hidden = true;
       btn.hidden = true;
       refreshNotificationsAndMyReports();
@@ -2564,9 +2612,19 @@ function renderMyReportsList() {
            <div style="white-space: pre-line;">${escHtml(r.admin_note)}</div>
          </div>`
       : '';
-    const shotHtml = (r.has_screenshot && r.screenshot_data && String(r.screenshot_data).startsWith('data:image/'))
+    const repShotList = Array.isArray(r.screenshots) && r.screenshots.length
+      ? r.screenshots.filter((u) => typeof u === 'string' && u.startsWith('data:image/'))
+      : (r.has_screenshot && r.screenshot_data && String(r.screenshot_data).startsWith('data:image/') ? [r.screenshot_data] : []);
+    const shotHtml = repShotList.length
       ? `<div class="mt-2">
-           <img src="${r.screenshot_data}" alt="Ảnh chụp báo cáo #${r.id}" class="img-fluid rounded border" style="max-height: 160px; object-fit: contain;" />
+           <div class="small text-muted mb-1"><i class="fa-regular fa-images me-1"></i>${repShotList.length} ảnh đính kèm:</div>
+           <div class="row g-2">
+             ${repShotList.map((src, idx) => `
+               <div class="${repShotList.length === 1 ? 'col-12 col-sm-6' : 'col-6 col-sm-4'}">
+                 <img src="${src}" alt="Ảnh chụp báo cáo #${r.id} (${idx + 1})" class="img-fluid rounded border bg-light" style="max-height: 150px; width: 100%; object-fit: cover;" />
+               </div>
+             `).join('')}
+           </div>
          </div>`
       : '';
 

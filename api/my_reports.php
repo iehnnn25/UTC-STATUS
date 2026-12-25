@@ -173,6 +173,7 @@ try {
         $createdAt = (string) ($row['created_at'] ?? '');
         $updatedAt = (string) ($row['updated_at'] ?? $createdAt);
 
+        $rowScreenshots = decodeIncidentScreenshotsFromStorage($row['screenshot_data'] ?? null);
         $reports[] = [
             'id'                   => $rid,
             'fifo_rank'            => $isUnresolved ? ($fifoRanks[$rid] ?? '-') : '-',
@@ -186,8 +187,10 @@ try {
             'location'             => (string) ($row['location'] ?? 'Hệ thống trực tuyến'),
             'title'                => (string) ($row['title'] ?? ''),
             'description'          => (string) ($row['description'] ?? ''),
-            'screenshot_data'      => $row['screenshot_data'] ?? null,
-            'has_screenshot'       => !empty($row['screenshot_data']),
+            'screenshot_data'      => $rowScreenshots[0] ?? null,
+            'screenshots'          => $rowScreenshots,
+            'screenshot_count'     => count($rowScreenshots),
+            'has_screenshot'       => !empty($rowScreenshots),
             'severity'             => (string) ($row['severity'] ?? 'medium'),
             'severity_label'       => $svMeta['label'],
             'severity_badge_class' => $svMeta['badge_class'],

@@ -853,4 +853,83 @@ class QaFixesTest extends TestCase
         $this->assertStringContainsString('Phía nhà trường sẽ', $indexSrc);
         $this->assertFalse(str_contains($indexSrc, 'Đội ngũ IT Trung tâm CNTT'), 'Đã đổi Đội ngũ IT Trung tâm CNTT sang Phía nhà trường');
     }
+
+    public function testReportModalAutoGrowTextareaAndMultipleScreenshots(): void
+    {
+        require_once __DIR__ . '/../../config/incident_media.php';
+        ensureIncidentReportScreenshotColumn($this->pdo);
+
+        $root = dirname(__DIR__, 2);
+        $indexSrc = (string) file_get_contents($root . '/index.php');
+        $this->assertStringContainsString('resize: none; overflow-y: hidden;', $indexSrc);
+        $this->assertStringContainsString('id="repScreenshot" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif" multiple', $indexSrc);
+
+        $appJs = (string) file_get_contents($root . '/assets/js/app.js');
+        $this->assertStringContainsString('function autoGrowTextarea(', $appJs);
+        $this->assertStringContainsString('const MAX_REPORT_SCREENSHOTS = 5;', $appJs);
+
+        $tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+
+        // 1. Helpers unit checks
+        $this->assertSame([], decodeIncidentScreenshotsFromStorage(null));
+        $this->assertSame(1, count(decodeIncidentScreenshotsFromStorage(encodeIncidentScreenshotsForStorage([$tinyPng]))));
+        $encoded3 = encodeIncidentScreenshotsForStorage([$tinyPng, $tinyPng, $tinyPng]);
+        $this->assertTrue(is_string($encoded3) && str_starts_with($encoded3, '['));
+        $this->assertSame(3, count(decodeIncidentScreenshotsFromStorage($encoded3)));
+        $this->assertSame(5, count(sanitizeIncidentScreenshots(array_fill(0, 7, $tinyPng))));
+
+        // 2. API rejects > 5 images (HTTP 422) and accepts 3 images (HTTP 201)
+        $stuRow = $this->pdo->query(
+            "SELECT id, username, full_name, email FROM users WHERE role = 'student' AND status = 'active' AND email IS NOT NULL AND email != '' ORDER BY id ASC LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertTrue(is_array($stuRow));
+        $stuSess = [
+            'admin_id'       => (int) $stuRow['id'],
+            'admin_name'     => (string) ($stuRow['full_name'] ?: $stuRow['username']),
+            'admin_username' => (string) $stuRow['username'],
+            'admin_role'     => 'student',
+        ];
+
+        $tooManyRes = $this->callEndpoint('api/report_incident.php', [], [
+            'reporter_name'  => 'SV',
+            'reporter_email' => (string) $stuRow['email'],
+            'title'          => 'QA Too Many Screenshots',
+            'description'    => 'Test vượt quá giới hạn 5 ảnh.',
+            'screenshots'    => array_fill(0, 6, $tinyPng),
+        ], $stuSess, 'POST');
+        $this->assertSame(422, $tooManyRes['http_code']);
+
+        $reportId = 0;
+        try {
+            $okRes = $this->callEndpoint('api/report_incident.php', [], [
+                'reporter_name'  => 'SV',
+                'reporter_email' => (string) $stuRow['email'],
+                'title'          => 'QA Multi Screenshot Report',
+                'description'    => "Dòng 1\nDòng 2\nDòng 3",
+                'screenshots'    => [$tinyPng, $tinyPng, $tinyPng],
+            ], $stuSess, 'POST');
+            $this->assertSame(201, $okRes['http_code']);
+            $this->assertSame(3, (int) ($okRes['json']['screenshot_count'] ?? 0));
+            $reportId = (int) ($okRes['json']['report_id'] ?? 0);
+            $this->assertTrue($reportId > 0);
+
+            $adminSess = ['admin_id' => 1, 'admin_name' => 'Admin', 'admin_role' => 'admin'];
+            $queueRes = $this->callEndpoint('api/incident_queue.php', [], [], $adminSess, 'GET');
+            $foundQ = array_values(array_filter($queueRes['json']['incidents'] ?? [], fn($it) => (int) ($it['id'] ?? 0) === $reportId));
+            $this->assertSame(1, count($foundQ));
+            $this->assertSame(3, (int) ($foundQ[0]['screenshot_count'] ?? 0));
+            $this->assertSame(3, count($foundQ[0]['screenshots'] ?? []));
+
+            $myRes = $this->callEndpoint('api/my_reports.php', [], [], $stuSess, 'GET');
+            $foundM = array_values(array_filter($myRes['json']['reports'] ?? [], fn($it) => (int) ($it['id'] ?? 0) === $reportId));
+            $this->assertSame(1, count($foundM));
+            $this->assertSame(3, (int) ($foundM[0]['screenshot_count'] ?? 0));
+            $this->assertSame(3, count($foundM[0]['screenshots'] ?? []));
+        } finally {
+            if ($reportId > 0) {
+                $this->pdo->prepare('DELETE FROM incident_reports WHERE id = :id')->execute([':id' => $reportId]);
+                $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "incident_report" AND target_id = :id')->execute([':id' => $reportId]);
+            }
+        }
+    }
 }

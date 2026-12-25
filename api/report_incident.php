@@ -67,15 +67,46 @@ $title         = trim($body['title'] ?? '');
 $description   = trim($body['description'] ?? '');
 $serviceId     = !empty($body['service_id']) ? (int) $body['service_id'] : null;
 $severity      = trim($body['severity'] ?? 'medium');
-$rawShot       = isset($body['screenshot_data']) ? (string) $body['screenshot_data'] : '';
-if ($rawShot === '' && !empty($_FILES['screenshot']['tmp_name']) && is_uploaded_file($_FILES['screenshot']['tmp_name'])) {
+$rawShotList = $body['screenshots'] ?? $body['screenshot_list'] ?? null;
+$rawShot     = isset($body['screenshot_data']) ? (string) $body['screenshot_data'] : '';
+$uploadedShots = [];
+
+if (!empty($_FILES['screenshots']['tmp_name']) && is_array($_FILES['screenshots']['tmp_name'])) {
+    foreach ($_FILES['screenshots']['tmp_name'] as $idx => $tmpPath) {
+        if ($tmpPath !== '' && is_uploaded_file($tmpPath)) {
+            $fileBytes = @file_get_contents($tmpPath);
+            $finfoMime = function_exists('mime_content_type') ? (string) @mime_content_type($tmpPath) : 'image/png';
+            if (is_string($fileBytes) && $fileBytes !== '' && str_starts_with(strtolower($finfoMime), 'image/')) {
+                $uploadedShots[] = 'data:' . $finfoMime . ';base64,' . base64_encode($fileBytes);
+            }
+        }
+    }
+} elseif (!empty($_FILES['screenshot']['tmp_name']) && is_uploaded_file($_FILES['screenshot']['tmp_name'])) {
     $fileBytes = @file_get_contents($_FILES['screenshot']['tmp_name']);
     $finfoMime = function_exists('mime_content_type') ? (string) @mime_content_type($_FILES['screenshot']['tmp_name']) : 'image/png';
     if (is_string($fileBytes) && $fileBytes !== '' && str_starts_with(strtolower($finfoMime), 'image/')) {
-        $rawShot = 'data:' . $finfoMime . ';base64,' . base64_encode($fileBytes);
+        $uploadedShots[] = 'data:' . $finfoMime . ';base64,' . base64_encode($fileBytes);
     }
 }
-$screenshotData = sanitizeIncidentScreenshotData($rawShot);
+
+$rawCount = 0;
+if (is_array($rawShotList)) {
+    $rawCount = count($rawShotList);
+} elseif (!empty($uploadedShots)) {
+    $rawCount = count($uploadedShots);
+    $rawShotList = $uploadedShots;
+}
+if ($rawCount > INCIDENT_SCREENSHOT_MAX_COUNT) {
+    http_response_code(422);
+    echo json_encode([
+        'success' => false,
+        'error'   => 'Chỉ được đính kèm tối đa ' . INCIDENT_SCREENSHOT_MAX_COUNT . ' ảnh chụp màn hình cho mỗi báo cáo.'
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$screenshots    = sanitizeIncidentScreenshots($rawShotList, $rawShot);
+$screenshotData = encodeIncidentScreenshotsForStorage($screenshots);
 
 $allowedSeverities = ['low', 'medium', 'high', 'critical'];
 if (!in_array($severity, $allowedSeverities, true)) {
@@ -166,11 +197,12 @@ try {
 
     http_response_code(201);
     echo json_encode([
-        'success'      => true,
-        'report_id'    => $reportId,
-        'message'      => "Cảm ơn bạn đã báo cáo sự cố! Báo cáo mã [#{$reportId}] đã được tiếp nhận và chuyển đến đội ngũ IT trực vận hành.",
-        'service_name' => $serviceName,
-        'status'       => 'pending'
+        'success'          => true,
+        'report_id'        => $reportId,
+        'screenshot_count' => count($screenshots),
+        'message'          => "Cảm ơn bạn đã báo cáo sự cố! Báo cáo mã [#{$reportId}] đã được tiếp nhận và chuyển đến đội ngũ IT trực vận hành.",
+        'service_name'     => $serviceName,
+        'status'           => 'pending'
     ], JSON_UNESCAPED_UNICODE);
 
 } catch (Throwable $e) {

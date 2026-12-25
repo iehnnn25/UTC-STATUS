@@ -137,6 +137,7 @@ if ($method === 'GET') {
             $diffMins = max(0, (int) round(($now - $createdAtTs) / 60));
             $waitTimeStr = $diffMins < 60 ? "{$diffMins} phút trước" : (int) floor($diffMins / 60) . 'h ' . ($diffMins % 60) . 'm trước';
 
+            $rowScreenshots = decodeIncidentScreenshotsFromStorage($row['screenshot_data'] ?? null);
             $items[] = [
                 'id'                   => (int) $row['id'],
                 'fifo_rank'            => $rankDisplay,
@@ -150,8 +151,10 @@ if ($method === 'GET') {
                 'location'             => (string) ($row['location'] ?? 'Khuôn viên trường'),
                 'title'                => (string) $row['title'],
                 'description'          => (string) $row['description'],
-                'screenshot_data'      => $row['screenshot_data'] ?? null,
-                'has_screenshot'       => !empty($row['screenshot_data']),
+                'screenshot_data'      => $rowScreenshots[0] ?? null,
+                'screenshots'          => $rowScreenshots,
+                'screenshot_count'     => count($rowScreenshots),
+                'has_screenshot'       => !empty($rowScreenshots),
                 'severity'             => (string) $row['severity'],
                 'severity_label'       => $severityLabel,
                 'severity_badge_class' => $severityBadgeClass,

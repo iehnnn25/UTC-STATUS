@@ -1213,23 +1213,24 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
 
             <div class="mb-3">
-              <label class="form-label small fw-600">Mô tả chi tiết hiện tượng / Mã lỗi (nếu có) <span
+              <label for="repDesc" class="form-label small fw-600">Mô tả chi tiết hiện tượng / Mã lỗi (nếu có) <span
                   class="text-danger">*</span></label>
               <textarea id="repDesc" class="form-control" rows="3"
+                style="resize: none; overflow-y: hidden;"
                 placeholder="Mô tả cụ thể thời điểm xảy ra lỗi, đường link và mã lỗi xuất hiện trên màn hình (có thể dán ảnh chụp Ctrl+V trực tiếp)..."
                 required></textarea>
             </div>
 
             <div class="mb-2">
-              <label for="repScreenshot" class="form-label small fw-600">Ảnh chụp màn hình lỗi (tuỳ chọn)</label>
-              <input type="file" id="repScreenshot" class="form-control form-control-sm" accept="image/*" />
-              <div class="form-text small text-muted">Hỗ trợ chọn file ảnh hoặc nhấn <code>Ctrl+V</code> để dán ảnh chụp màn hình vào khung báo cáo.</div>
+              <label for="repScreenshot" class="form-label small fw-600">Ảnh chụp màn hình lỗi <span class="text-muted fw-normal">(tùy chọn, tối đa 5 ảnh)</span></label>
+              <input type="file" id="repScreenshot" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif" multiple />
+              <div class="form-text small text-muted">Có thể chọn cùng lúc nhiều ảnh (hoặc chọn thêm nhiều lần) hay nhấn <code>Ctrl+V</code> để dán ảnh chụp màn hình vào khung báo cáo (tối đa <strong>5 ảnh</strong>, mỗi ảnh ≤ 5MB).</div>
               <div id="repScreenshotPreviewWrap" class="mt-2 d-none border rounded p-2 bg-light">
-                <div class="d-flex align-items-center justify-content-between mb-1">
-                  <span class="small fw-600 text-success"><i class="fa-regular fa-image me-1"></i>Ảnh chụp màn hình đính kèm</span>
-                  <button type="button" id="btnRemoveRepScreenshot" class="btn btn-xs btn-outline-danger">Xóa ảnh</button>
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                  <span class="small fw-600 text-success"><i class="fa-regular fa-images me-1"></i>Ảnh chụp màn hình đính kèm <span id="repScreenshotCountBadge" class="badge bg-success-subtle text-success border border-success-subtle ms-1">0/5</span></span>
+                  <button type="button" id="btnRemoveRepScreenshot" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.75rem;">Xóa tất cả</button>
                 </div>
-                <img id="repScreenshotPreview" src="" alt="Xem trước ảnh chụp màn hình sự cố" class="img-fluid rounded border" style="max-height: 180px; object-fit: contain;" />
+                <div id="repScreenshotPreviewGrid" class="row g-2"></div>
               </div>
             </div>
 
@@ -1556,7 +1557,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=5.0"></script>
+  <script src="assets/js/app.js?v=5.1"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=3.3"></script>
   <script>

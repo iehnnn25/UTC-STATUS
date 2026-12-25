@@ -4140,10 +4140,14 @@ $aiSettings = loadAiSettings();
                         <div class="small text-secondary mb-1" style="max-width: 320px; line-height: 1.4;">
                           <?= nl2br(htmlspecialchars($rep['description'])) ?>
                         </div>
-                        <?php if (!empty($rep['screenshot_data'])): ?>
+                        <?php
+                          $repShots = decodeIncidentScreenshotsFromStorage($rep['screenshot_data'] ?? null);
+                          $repShotCount = count($repShots);
+                        ?>
+                        <?php if ($repShotCount > 0): ?>
                           <div class="mt-1 mb-1">
                             <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size: 0.74rem;" onclick="openViewFifoModal(<?= (int)$rep['id'] ?>)">
-                              <i class="fa-regular fa-image me-1"></i>Có ảnh chụp màn hình
+                              <i class="fa-regular <?= $repShotCount > 1 ? 'fa-images' : 'fa-image' ?> me-1"></i><?= $repShotCount > 1 ? "Có {$repShotCount} ảnh chụp màn hình" : 'Có ảnh chụp màn hình' ?>
                             </button>
                           </div>
                         <?php endif; ?>
@@ -5275,10 +5279,8 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
           </div>
 
           <div id="fifoDetailScreenshotWrap" class="d-none">
-            <label class="form-label small fw-700 text-muted text-uppercase">Ảnh chụp màn hình đính kèm</label>
-            <div class="border rounded p-2 bg-light text-center">
-              <img id="fifoDetailScreenshotImg" src="" alt="Ảnh chụp màn hình lỗi" class="img-fluid rounded" style="max-height: 440px;" />
-            </div>
+            <label class="form-label small fw-700 text-muted text-uppercase">Ảnh chụp màn hình đính kèm <span id="fifoDetailScreenshotCount" class="badge bg-info-subtle text-info-emphasis ms-1"></span></label>
+            <div id="fifoDetailScreenshotGrid" class="row g-2 border rounded p-2 bg-light"></div>
           </div>
           <div id="fifoDetailNoScreenshot" class="text-muted small fst-italic">
             <i class="fa-regular fa-image me-1"></i>Sinh viên không đính kèm ảnh chụp màn hình cho báo cáo này.
@@ -5699,6 +5701,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     $fifoDetailsPayload = [];
     foreach ($fifoIncidents as $rep) {
         $fid = (int) $rep['id'];
+        $repShots = decodeIncidentScreenshotsFromStorage($rep['screenshot_data'] ?? null);
         $fifoDetailsPayload[$fid] = [
             'id'              => $fid,
             'title'           => (string) ($rep['title'] ?? ''),
@@ -5712,7 +5715,8 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             'severity'        => (string) ($rep['severity'] ?? 'medium'),
             'admin_note'      => (string) ($rep['admin_note'] ?? ''),
             'created_at'      => date('H:i:s - d/m/Y', strtotime((string) $rep['created_at'])),
-            'screenshot_data' => (string) ($rep['screenshot_data'] ?? ''),
+            'screenshot_data' => $repShots[0] ?? '',
+            'screenshots'     => $repShots,
         ];
     }
   ?>
@@ -5751,14 +5755,32 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     }
 
     const shotWrap = document.getElementById('fifoDetailScreenshotWrap');
-    const shotImg = document.getElementById('fifoDetailScreenshotImg');
+    const shotGrid = document.getElementById('fifoDetailScreenshotGrid');
+    const shotCountEl = document.getElementById('fifoDetailScreenshotCount');
     const noShot = document.getElementById('fifoDetailNoScreenshot');
-    if (item.screenshot_data) {
-      shotImg.src = item.screenshot_data;
+    const shots = Array.isArray(item.screenshots) && item.screenshots.length
+      ? item.screenshots
+      : (item.screenshot_data ? [item.screenshot_data] : []);
+    if (shots.length > 0 && shotGrid) {
+      shotGrid.innerHTML = '';
+      if (shotCountEl) shotCountEl.textContent = shots.length + ' ảnh';
+      shots.forEach((src, idx) => {
+        const col = document.createElement('div');
+        col.className = shots.length === 1 ? 'col-12 text-center' : 'col-12 col-sm-6 text-center';
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = 'Ảnh chụp màn hình lỗi ' + (idx + 1);
+        img.className = 'img-fluid rounded border bg-white';
+        img.style.maxHeight = shots.length === 1 ? '440px' : '260px';
+        img.style.objectFit = 'contain';
+        col.appendChild(img);
+        shotGrid.appendChild(col);
+      });
       shotWrap.classList.remove('d-none');
       noShot.classList.add('d-none');
     } else {
-      shotImg.src = '';
+      if (shotGrid) shotGrid.innerHTML = '';
+      if (shotCountEl) shotCountEl.textContent = '';
       shotWrap.classList.add('d-none');
       noShot.classList.remove('d-none');
     }
