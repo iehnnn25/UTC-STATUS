@@ -1,0 +1,57 @@
+\chapter{TỔNG QUAN ĐỀ TÀI}
+
+\section{Đặt vấn đề}
+Tại Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh (UTH), số lượng sinh viên và giảng viên truy cập đồng thời vào các hệ thống số như \textit{LMS (Moodle)}, \textit{Cổng đăng ký học phần}, \textit{Cổng thông tin sinh viên}, \textit{Học phí trực tuyến}, \textit{Thư viện số} và \textit{Wi-Fi eduroam} là rất lớn, đặc biệt vào các đợt cao điểm đăng ký tín chỉ hoặc thi trực tuyến.
+
+Khi một dịch vụ gặp trục trặc bất ngờ hoặc cần tạm dừng để nâng cấp bảo trì, người dùng thường không nắm được nguyên nhân, phạm vi ảnh hưởng hay thời gian khắc phục dự kiến. Hệ quả là sinh viên phải liên hệ nhiều kênh rời rạc, gây trùng lặp phản ánh và tăng áp lực cho Trung tâm Ứng dụng CNTT. Do đó, việc xây dựng một cổng theo dõi trạng thái dịch vụ tập trung (\textbf{UTH STATUS}) mang tính cấp thiết và thực tiễn cao.
+
+\section{Mục tiêu đề tài}
+Nhóm thực hiện đặt ra 5 mục tiêu trọng tâm cho hệ thống \textbf{UTH STATUS}:
+\begin{enumerate}
+  \item \textbf{Minh bạch hóa trạng thái hệ thống:} Cung cấp bảng điều khiển trực quan hiển thị tình trạng hoạt động tức thời và lịch sử uptime 90 ngày của toàn bộ các dịch vụ CNTT trọng yếu.
+  \item \textbf{Đảm bảo tính khép kín và xác thực sinh viên UTH:} Yêu cầu đăng nhập toàn hệ thống; sinh viên tự đăng ký tài khoản theo đúng quy tắc email nhà trường (\texttt{@ut.edu.vn}) có xác thực OTP 6 chữ số qua email.
+  \item \textbf{Điều phối sự cố \& cảnh báo tự động:} Tiếp nhận phản ánh sự cố từ sinh viên theo hàng đợi FIFO, đồng bộ tự động trạng thái dịch vụ và gửi thông báo tới người đăng ký qua Email / Slack.
+  \item \textbf{Kiểm soát truy cập khi bảo trì toàn hệ thống:} Cung cấp công cụ cho phép Quản trị viên khóa nhanh đường link công khai (HTTP 503) khi hệ thống đang bảo trì mà vẫn bảo toàn đường truy cập dành riêng cho Admin.
+  \item \textbf{Đóng gói, triển khai thực tế và kiểm thử toàn diện:} Vận hành trực tuyến qua HTTPS trên nền tảng Railway + MySQL, đi kèm bộ kiểm thử tự động Unit Test và Feature Test bao phủ toàn bộ luồng nghiệp vụ.
+\end{enumerate}
+
+\section{Phạm vi giám sát và đối tượng sử dụng}
+Hệ thống theo dõi trực tiếp \textbf{9 dịch vụ CNTT} thuộc 3 nhóm hạ tầng chính:
+\begin{itemize}
+  \item \textbf{Hạ tầng Mạng:} Wi-Fi eduroam khuôn viên trường.
+  \item \textbf{Phần mềm \& Ứng dụng:} LMS (Moodle), Cổng thông tin sinh viên, Đăng ký học phần, Học phí trực tuyến, Thư viện số, Website trường.
+  \item \textbf{Hệ thống Email \& Giao tiếp:} Email sinh viên, Microsoft Teams.
+\end{itemize}
+
+Hệ thống phân tách rõ \textbf{ba vai trò} người dùng theo cơ chế RBAC (\texttt{config/permissions.php}):
+\begin{itemize}
+  \item \textbf{Sinh viên (\texttt{student}):} Tra cứu trạng thái tức thời, xem lịch bảo trì sắp tới, đăng ký nhận thông báo (xác nhận double opt-in qua email), gửi báo cáo sự cố kèm tối đa 5 ảnh vào hàng đợi FIFO, theo dõi \textit{Báo cáo đã gửi}, tự đổi mật khẩu và trò chuyện với \textbf{Trợ lý UTH}.
+  \item \textbf{Phòng ban IT (\texttt{it\_staff}):} Đăng nhập thẳng vào Cổng Báo Tin Phòng Ban IT (\texttt{it\_notify.php}, miễn khóa bảo trì HTTP 503) để gửi thông báo sự cố/bảo trì/hoàn thành và cập nhật tiến độ khắc phục đồng bộ 2 chiều sang Admin và Sinh viên.
+  \item \textbf{Quản trị viên (\texttt{admin}):} Toàn quyền CRUD nhóm và dịch vụ, công bố/cập nhật sự cố, lên lịch bảo trì, bật/tắt khóa bảo trì đường link web (HTTP 503), xử lý hàng đợi FIFO và gửi \textbf{Phản hồi nhanh}, quản trị kênh Phòng IT, tài khoản/yêu cầu cấp lại mật khẩu, cấu hình Trợ lý UTH và theo dõi Audit Log.
+\end{itemize}
+
+\section{Thông tin triển khai thực tế và tài khoản kiểm thử}
+
+Bảng~\ref{tab:deploy_info} tổng hợp các địa chỉ truy cập công khai và tài khoản phục vụ nghiệm thu hệ thống trên môi trường thực tế.
+
+\begin{table}[H]
+\centering
+\caption{Thông tin địa chỉ triển khai và tài khoản kiểm thử hệ thống UTH STATUS}
+\label{tab:deploy_info}
+\begin{tabularx}{\textwidth}{p{4.8cm}X}
+\toprule
+\textbf{Hạng mục} & \textbf{Giá trị thực tế} \\
+\midrule
+Tên miền chính thức (HTTPS) & \url{https://www.uthstatus.id.vn} (301 từ \texttt{uthstatus.id.vn}) \\
+Tên miền dự phòng (Railway) & \url{https://uth.up.railway.app} \\
+Endpoint Healthcheck & \url{https://www.uthstatus.id.vn/health.php} (HTTP 200 JSON) \\
+Cổng Phòng ban IT & \url{https://www.uthstatus.id.vn/it_notify.php} \\
+Cổng tải ứng dụng di động & \url{https://www.uthstatus.id.vn/download_app.php} \\
+Cổng Quản trị khi khóa bảo trì & \url{https://www.uthstatus.id.vn/admin/login.php?admin_access=1} \\
+Kho lưu trữ mã nguồn & \url{https://github.com/iehnnn25/UTC-STATUS} (nhánh \texttt{main}) \\
+Tài khoản Sinh viên kiểm thử & \texttt{sinhvien} / \texttt{SinhVien@123} \\
+Tài khoản Phòng IT kiểm thử & \texttt{phongit} / \texttt{PhongIT@123} \\
+Tài khoản Admin kiểm thử & \texttt{admin} / \texttt{Admin@123} \\
+\bottomrule
+\end{tabularx}
+\end{table}

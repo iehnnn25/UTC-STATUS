@@ -1,0 +1,99 @@
+\chapter{PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG}
+
+\section{Kiến trúc tổng thể hệ thống}
+Hệ thống \textbf{UTH STATUS} vận hành theo mô hình ứng dụng web đa tầng đóng gói trong container Docker trên hạ tầng Railway. Hình~\ref{fig:system_arch} minh họa luồng kết nối giữa người dùng, máy chủ ứng dụng PHP/Apache, cơ sở dữ liệu MySQL và các dịch vụ tích hợp ngoài qua giao thức HTTPS.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=1.1cm and 1.2cm,
+  box/.style={draw=uthteal, fill=uthtealbg, rounded corners=5pt, text width=3.4cm, align=center, minimum height=1.2cm, font=\small},
+  extbox/.style={draw=uthslate, fill=codebg, rounded corners=5pt, text width=3.4cm, align=center, minimum height=1.1cm, font=\small},
+  arrow/.style={-{Stealth[length=2.5mm]}, thick, color=uthtealdark}
+]
+  \node[box] (users) {\textbf{Người dùng (Web/Mobile)}\\Sinh viên, Phòng IT \& Admin};
+  \node[box, right=1.2cm of users] (railway) {\textbf{iNET DNS \& Railway Edge}\\HTTPS (\texttt{www.uthstatus.id.vn})\\301 từ \texttt{uthstatus.id.vn}};
+  \node[box, right=1.2cm of railway] (app) {\textbf{Container PHP 8.2 + Apache}\\RBAC 3 vai trò, Auth OTP,\\Maintenance Lock, API};
+
+  \node[extbox, below=1.3cm of app, xshift=-3.6cm] (mysql) {\textbf{MySQL 8 (InnoDB)}\\19 bảng dữ liệu\\(\texttt{MYSQL\_URL})};
+  \node[extbox, below=1.3cm of app] (relay) {\textbf{Resend HTTPS API}\\Gửi email xác thực từ\\\texttt{thongbao@uthstatus.id.vn}};
+  \node[extbox, below=1.3cm of app, xshift=3.6cm] (gemini) {\textbf{Trợ lý UTH (LLM Agent)}\\Gemini 3.5 Flash-Lite / 3.8 Flash\\\& \texttt{smart\_offline}};
+
+  \draw[arrow] (users) -- (railway);
+  \draw[arrow] (railway) -- (app);
+  \draw[arrow] (app) -- node[left, font=\scriptsize] {PDO SSL} (mysql);
+  \draw[arrow] (app) -- node[right, font=\scriptsize] {HTTPS POST} (relay);
+  \draw[arrow] (app) -- node[right, font=\scriptsize] {REST} (gemini);
+\end{tikzpicture}
+\caption{Kiến trúc triển khai và giao tiếp của hệ thống UTH STATUS}
+\label{fig:system_arch}
+\end{figure}
+
+\section{Thiết kế Cơ sở dữ liệu (19 bảng MySQL)}
+Cơ sở dữ liệu \texttt{status\_page\_db} (hoặc \texttt{railway} trên cloud) sử dụng bộ mã \texttt{utf8mb4\_unicode\_ci} và engine InnoDB để hỗ trợ toàn vẹn khóa ngoại và giao dịch an toàn. Bảng~\ref{tab:db_schema} liệt kê đầy đủ 19 bảng của hệ thống.
+
+\begin{longtable}{c p{4.2cm} p{9.6cm}}
+\caption{Danh mục 19 bảng cơ sở dữ liệu hệ thống UTH STATUS}
+\label{tab:db_schema} \\
+\toprule
+\textbf{STT} & \textbf{Tên bảng} & \textbf{Mục đích lưu trữ và quan hệ chính} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{STT} & \textbf{Tên bảng} & \textbf{Mục đích lưu trữ và quan hệ chính} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r}{\textit{(Xem tiếp trang sau)}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+1 & \texttt{users} & Lưu tài khoản Quản trị (\texttt{admin}) và Sinh viên (\texttt{student}), trạng thái khóa (\texttt{active}/\texttt{locked}) và \texttt{remember\_token}. \\
+2 & \texttt{login\_attempts} & Lưu dấu vết đăng nhập sai theo hàm băm định danh + IP để thực thi giới hạn Brute-Force 5 lần/5 phút. \\
+3 & \texttt{service\_groups} & Phân nhóm các dịch vụ CNTT (Hạ tầng Mạng, Phần mềm \& Ứng dụng, Email \& Giao tiếp). \\
+4 & \texttt{services} & Danh sách 9 dịch vụ giám sát, trạng thái hiện hành (\texttt{operational}, \texttt{degraded}, \texttt{partial\_outage}, \texttt{major\_outage}, \texttt{maintenance}) và \texttt{check\_url}. \\
+5 & \texttt{service\_daily\_uptime} & Lưu tỷ lệ uptime từng ngày trong chuỗi 90 ngày gần nhất của mỗi dịch vụ. \\
+6 & \texttt{incidents} & Thông tin sự cố công bố: tiêu đề, mức độ (\texttt{minor}/\texttt{major}/\texttt{critical}), tiến trình xử lý và mốc thời gian. \\
+7 & \texttt{incident\_services} & Bảng liên kết nhiều--nhiều giữa sự cố và các dịch vụ bị ảnh hưởng. \\
+8 & \texttt{incident\_updates} & Dòng thời gian cập nhật tiến trình điều tra và khắc phục sự cố. \\
+9 & \texttt{maintenances} & Kế hoạch bảo trì (\texttt{scheduled}, \texttt{in\_progress}, \texttt{completed}, \texttt{cancelled}), thời gian bắt đầu và dự kiến xong. \\
+10 & \texttt{maintenance\_services} & Bảng liên kết nhiều--nhiều giữa lịch bảo trì và dịch vụ chịu ảnh hưởng. \\
+11 & \texttt{subscriptions} & Danh sách đăng ký nhận cảnh báo qua Email hoặc Slack Webhook kèm token xác minh 64 ký tự. \\
+12 & \texttt{activity\_logs} & Nhật ký kiểm toán (Audit Log) toàn bộ thao tác đăng nhập, CRUD, gửi thông báo và bật/tắt khóa bảo trì. \\
+13 & \texttt{service\_status\_history} & Lịch sử chuyển đổi trạng thái của từng dịch vụ kèm người thao tác và lý do. \\
+14 & \texttt{incident\_reports} & Hàng đợi sự cố FIFO từ sinh viên (định danh khóa theo TK, mức độ ưu tiên, \texttt{screenshot\_data} hỗ trợ Data URI hoặc JSON mảng tối đa 5 ảnh và ghi chú phản hồi nhanh của Admin). \\
+15 & \texttt{password\_reset\_requests} & Lưu lịch sử yêu cầu nhờ Quản trị viên cấp lại mật khẩu thủ công khi sinh viên mất quyền truy cập email OTP. \\
+16 & \texttt{auth\_otps} & Lưu mã OTP 6 chữ số dạng băm SHA-256 cho đăng ký sinh viên và đặt lại mật khẩu, giới hạn số lần nhập sai và thời gian hết hạn. \\
+17 & \texttt{site\_settings} & Lưu cấu hình toàn cục của cổng web dưới dạng JSON (khóa bảo trì 503, lời nhắn, khóa kênh IT). \\
+18 & \texttt{it\_channel\_announcements} & Lưu bản tin Sự cố / Bảo trì / Khôi phục gửi từ Phòng ban IT, liên kết 2 chiều với \texttt{incidents}, \texttt{maintenances} và tiến độ xử lý \texttt{it\_progress\_status}. \\
+19 & \texttt{mobile\_api\_tokens} & Lưu Bearer token băm SHA-256 phục vụ xác thực an toàn cho ứng dụng Android Native và iOS. \\
+\end{longtable}
+
+\section{Đặc tả các API JSON chính}
+Toàn bộ các API trong thư mục \texttt{api/} được bảo vệ bởi \texttt{api/auth\_guard.php} hoặc hàm kiểm tra \texttt{enforceApiMaintenanceLock()} để tự động trả về mã HTTP 503 khi chế độ khóa bảo trì đang bật. Bảng~\ref{tab:api_endpoints} tóm tắt các endpoint tiêu biểu.
+
+\begin{table}[H]
+\centering
+\caption{Danh sách các API JSON và điểm cuối hệ thống}
+\label{tab:api_endpoints}
+\begin{tabularx}{\textwidth}{p{4.3cm} c p{2.8cm} X}
+\toprule
+\textbf{Endpoint} & \textbf{Method} & \textbf{Phân quyền} & \textbf{Chức năng chính} \\
+\midrule
+\texttt{/health.php} & GET & Công khai & Trả về \texttt{HTTP 200} phục vụ Railway container healthcheck \\
+\texttt{/api/status.php} & GET & Đã đăng nhập & Trả tổng quan trạng thái, 9 dịch vụ, sự cố, lịch bảo trì \& lịch tháng \\
+\texttt{/api/incidents.php} & GET & Đã đăng nhập & Lọc danh sách sự cố và timeline xử lý chi tiết \\
+\texttt{/api/maintenances.php} & GET & Đã đăng nhập & Trả danh sách bảo trì sắp tới, đang chạy và đã hoàn thành \\
+\texttt{/api/uptime.php} & GET & Đã đăng nhập & Cung cấp dữ liệu lịch sử SLA 90 ngày theo dịch vụ \\
+\texttt{/api/report\_incident.php} & POST & Đã đăng nhập & Tiếp nhận báo cáo sự cố (khóa định danh SV từ DB, tối đa 5 ảnh) \\
+\texttt{/api/my\_reports.php} & GET & Đã đăng nhập & Trả danh sách báo cáo đã gửi của SV \& thông báo trung tâm chuông \\
+\texttt{/api/incident\_queue.php} & GET/POST & Admin xử lý POST & Truy vấn hàng đợi FIFO, cập nhật tiến độ \& gửi Phản hồi nhanh \\
+\texttt{/api/it\_channel.php} & GET/POST & Webhook/IT/Admin & Tiếp nhận tin Phòng ban IT (\texttt{X-IT-Channel-Key}) \& đồng bộ 2 chiều \\
+\texttt{/api/change\_password.php} & POST & Đã đăng nhập & Tự đổi mật khẩu (kiểm tra chính sách mật khẩu mạnh 6 điều kiện) \\
+\texttt{/api/health\_check.php} & GET/POST & Admin kích hoạt & Kiểm tra phản hồi HTTP/độ trễ các \texttt{check\_url} dịch vụ \\
+\texttt{/api/subscribe.php} & POST & Đã đăng nhập & Đăng ký nhận thông báo cố định email TK (double opt-in qua email) \\
+\texttt{/api/ai\_chat.php} & GET/POST & Theo phiên & Giao tiếp Trợ lý UTH (Gemini 3.5 Flash-Lite / \texttt{smart\_offline}) \\
+\texttt{/api/mobile\_auth.php} & GET/POST & Công khai/Token & Xác thực Bearer token, OTP đăng ký \& quên MK cho ứng dụng di động \\
+\bottomrule
+\end{tabularx}
+\end{table}

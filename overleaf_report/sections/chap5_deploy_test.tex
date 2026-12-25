@@ -1,0 +1,83 @@
+\chapter{TRIỂN KHAI CLOUD VÀ KIỂM THỬ HỆ THỐNG}
+
+\section{Đóng gói Docker và triển khai trên Railway}
+Hệ thống được đóng gói bằng \texttt{Dockerfile} dựa trên image chính thức \texttt{php:8.2-apache}, cài đặt mở rộng \texttt{pdo\_mysql}, \texttt{mysqli}, \texttt{mbstring}, kích hoạt \texttt{mod\_rewrite}, \texttt{mod\_headers} và cấu hình bảo mật Apache. Mã cấu hình \texttt{Dockerfile} được trình bày trong Đoạn mã~\ref{lst:dockerfile}.
+
+\begin{lstlisting}[caption={Nội dung Dockerfile đóng gói UTH STATUS trên Railway},label={lst:dockerfile}]
+FROM php:8.2-apache
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libonig-dev \
+    libcurl4-openssl-dev \
+    ca-certificates \
+    && docker-php-ext-install pdo_mysql mysqli mbstring \
+    && a2enmod rewrite headers \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /var/www/html
+COPY . /var/www/html
+
+COPY docker/apache-security.conf /etc/apache2/conf-available/uth-security.conf
+RUN a2enconf uth-security \
+    && sed -i 's/\r$//' /var/www/html/docker/entrypoint.sh \
+    && chmod +x /var/www/html/docker/entrypoint.sh \
+    && mkdir -p /var/www/html/storage \
+    && chown -R www-data:www-data /var/www/html/storage
+
+EXPOSE 80
+ENTRYPOINT ["/var/www/html/docker/entrypoint.sh"]
+\end{lstlisting}
+
+Khi container khởi động, tập lệnh \texttt{docker/entrypoint.sh} tự động gắn cổng lắng nghe \texttt{PORT} của Railway vào Apache, đồng bộ thư mục \texttt{storage/}, và chạy \texttt{php docker/bootstrap\_db.php} để kiểm tra kết nối MySQL (\texttt{MYSQL\_URL}), tự động nạp \texttt{database/schema.sql} và \texttt{database/seed\_uth.php} ở lần khởi chạy đầu tiên.
+
+\section{Kết quả bộ kiểm thử tự động CLI (\texttt{run\_tests.php})}
+Nhóm xây dựng bộ kiểm thử tự động trong thư mục \texttt{tests/} gồm \textbf{8 bộ Unit Test} (32 test) và \textbf{14 bộ Feature Test} (73 test) thực thi trên PHP 8.2.12 + MySQL InnoDB. Kết quả chạy toàn bộ kiểm thử trước khi phát hành đạt \textbf{105 / 105 ca kiểm thử thành công (100\%)}, với \textbf{943 assertions} và \textbf{0 thất bại} (Bảng~\ref{tab:test_results}).
+
+\begin{longtable}{c l p{3.4cm} c c}
+\caption{Kết quả thực thi 22 bộ kiểm thử tự động (105/105 PASS, 943 Assertions)}
+\label{tab:test_results} \\
+\toprule
+\textbf{STT} & \textbf{Tên bộ kiểm thử} & \textbf{Nhóm} & \textbf{Số test} & \textbf{Kết quả} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{STT} & \textbf{Tên bộ kiểm thử} & \textbf{Nhóm} & \textbf{Số test} & \textbf{Kết quả} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1 & \texttt{AuthAndRbacTest} & Unit Test & 4 & 4 / 4 PASS \\
+2 & \texttt{AuthOtpTest} & Unit Test & 9 & 9 / 9 PASS \\
+3 & \texttt{LoginRateLimitTest} & Unit Test & 4 & 4 / 4 PASS \\
+4 & \texttt{MailerAndSubscriptionTest} & Unit Test & 3 & 3 / 3 PASS \\
+5 & \texttt{MaintenanceLockUnitTest} & Unit Test & 2 & 2 / 2 PASS \\
+6 & \texttt{NotificationDispatcherTest} & Unit Test & 5 & 5 / 5 PASS \\
+7 & \texttt{ServiceStatusTest} & Unit Test & 3 & 3 / 3 PASS \\
+8 & \texttt{SystemMetricsTest} & Unit Test & 2 & 2 / 2 PASS \\
+9 & \texttt{AdminLinksTest} & Feature Test & 4 & 4 / 4 PASS \\
+10 & \texttt{AiAgentTest} & Feature Test & 3 & 3 / 3 PASS \\
+11 & \texttt{AiChatApiTest} & Feature Test & 9 & 9 / 9 PASS \\
+12 & \texttt{ApiStatusTest} & Feature Test & 3 & 3 / 3 PASS \\
+13 & \texttt{FifoIncidentQueueTest} & Feature Test & 3 & 3 / 3 PASS \\
+14 & \texttt{FrontendConsistencyTest} & Feature Test & 12 & 12 / 12 PASS \\
+15 & \texttt{IncidentsApiTest} & Feature Test & 2 & 2 / 2 PASS \\
+16 & \texttt{ItChannelAndDownloadTest} & Feature Test & 6 & 6 / 6 PASS \\
+17 & \texttt{LoginRateLimitTest} & Feature Test & 1 & 1 / 1 PASS \\
+18 & \texttt{MaintenanceLockTest} & Feature Test & 2 & 2 / 2 PASS \\
+19 & \texttt{MaintenancesApiTest} & Feature Test & 3 & 3 / 3 PASS \\
+20 & \texttt{MobileApiTest} & Feature Test & 3 & 3 / 3 PASS \\
+21 & \texttt{QaFixesTest} & Feature Test & 16 & 16 / 16 PASS \\
+22 & \texttt{StudentOtpAuthTest} & Feature Test & 6 & 6 / 6 PASS \\
+\midrule
+\multicolumn{3}{l}{\textbf{Tổng cộng toàn bộ hệ thống}} & \textbf{105} & \textbf{105 / 105 PASS (943 assertions)} \\
+\end{longtable}
+
+\section{Kiểm chứng thực tế trên môi trường Production}
+Bên cạnh bộ test tự động cục bộ, hệ thống đã được kiểm tra trực tiếp trên tên miền chính thức \url{https://www.uthstatus.id.vn} và ghi nhận các kết quả:
+\begin{itemize}
+  \item \textbf{Khởi tạo CSDL \& Healthcheck:} Container khởi động sạch, \texttt{GET /health.php} trả HTTP 200 JSON \texttt{\{"status":"ok","service":"uth-status"\}}.
+  \item \textbf{Xác thực OTP qua Resend HTTPS API:} Tên miền \texttt{uthstatus.id.vn} đạt trạng thái \textit{Verified} trên Resend (DNS Only trên iNET OneShield); email OTP từ \texttt{UTH STATUS <thongbao@uthstatus.id.vn>} vào thẳng Hộp thư đến Gmail.
+  \item \textbf{Chính sách mật khẩu mạnh \& Double Opt-in:} Form đăng ký chặn mật khẩu yếu ngay phía client và server; modal đăng ký nhận thông báo gửi email có nút \textit{Xác nhận đăng ký} và không trả trực tiếp link kích hoạt.
+  \item \textbf{Báo cáo sự cố đa ảnh \& Phản hồi nhanh:} Ô mô tả tự giãn mượt từ 86px (3 dòng) đến 204px (8 dòng) không có tay cầm kéo hay thanh cuộn; hỗ trợ chọn/dán tối đa 5 ảnh; modal \textit{Phản hồi nhanh} gửi email và cập nhật đúng vào mục \textit{Báo cáo đã gửi} của sinh viên.
+  \item \textbf{Trợ lý UTH (Gemini LLM thật) \& Điều hướng hash Admin:} \texttt{/api/ai\_chat.php} phản hồi HTTP 200 với \texttt{provider: gemini\_agent}, \texttt{model: gemini-3.5-flash-lite} và \texttt{tool\_traces}; mở thẳng \texttt{/admin/index.php\#tab-fifo-incidents} chỉ hiển thị duy nhất pane Hàng đợi FIFO.
+\end{itemize}

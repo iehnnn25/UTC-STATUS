@@ -1,0 +1,46 @@
+\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+
+\section{Kết quả đạt được}
+Sau thời gian nghiên cứu và triển khai thực tế, Nhóm 3 đã hoàn thành đầy đủ các mục tiêu đề ra cho hệ thống \textbf{UTH STATUS}:
+\begin{itemize}
+  \item Xây dựng hoàn chỉnh cổng theo dõi trạng thái 9 dịch vụ CNTT của UTH theo thời gian thực với mô hình RBAC 3 vai trò (\texttt{student}, \texttt{it\_staff}, \texttt{admin}) và cổng Phòng ban IT 2 cột đồng bộ 2 chiều.
+  \item Tích hợp gửi email OTP/thông báo qua \textbf{Resend HTTPS API} từ tên miền riêng \texttt{@uthstatus.id.vn}, chính sách mật khẩu mạnh 6 điều kiện kèm checklist trực quan, đăng ký nhận thông báo \textbf{Double Opt-in} và chức năng dự phòng \textbf{nhờ Quản trị viên cấp lại mật khẩu} tự cuộn mượt.
+  \item Hoàn thiện biểu mẫu báo cáo sự cố FIFO khóa định danh sinh viên, ô mô tả tự động giãn theo dòng, đính kèm tối đa \textbf{5 ảnh chụp màn hình}, chức năng \textbf{Phản hồi nhanh} của Admin và chế độ \textbf{Khóa đường link web khi bảo trì (HTTP 503)}.
+  \item Nâng cấp \textbf{Trợ lý UTH} sử dụng \textbf{Gemini 3.5 Flash-Lite / 3.8 Flash} thật (14 công cụ RBAC + xác nhận HMAC-SHA256) và bổ sung cổng tải ứng dụng Android Native / iOS WebClip.
+  \item Triển khai ổn định 24/7 qua HTTPS trên tên miền chính thức \url{https://www.uthstatus.id.vn} (Railway + Docker + MySQL) và vượt qua 100\% bộ kiểm thử tự động (\textbf{105/105 test}, \textbf{943 assertions}).
+\end{itemize}
+
+\section{Hạn chế và định hướng phát triển}
+Mặc dù hệ thống đã đáp ứng tốt yêu cầu nghiệp vụ cốt lõi, nhóm nhận thấy một số hướng mở rộng có thể tiếp tục hoàn thiện trong các phiên bản tiếp theo:
+\begin{itemize}
+  \item Tích hợp đăng nhập một lần (SSO / OAuth2) trực tiếp với tài khoản Microsoft 365 hoặc Google Workspace của sinh viên UTH.
+  \item Thiết lập trình quét Health Check chạy nền tự động theo chu kỳ cố định (Cron / Worker) để cảnh báo sự cố trước khi có phản ánh từ người dùng.
+  \item Mở rộng biểu đồ phân tích thời gian phản hồi (Latency) chi tiết theo từng khung giờ trong ngày.
+\end{itemize}
+
+\clearpage
+\begin{thebibliography}{9}
+\addcontentsline{toc}{chapter}{TÀI LIỆU THAM KHẢO}
+
+\bibitem{php82}
+The PHP Group, \textit{PHP 8.2 Documentation -- PDO, Password Hashing and Session Security}, \url{https://www.php.net/manual/en/}, 2026.
+
+\bibitem{mysql8}
+Oracle Corporation, \textit{MySQL 8.0 Reference Manual -- InnoDB Storage Engine and Transactions}, \url{https://dev.mysql.com/doc/}, 2026.
+
+\bibitem{railway}
+Railway Corp., \textit{Railway Documentation -- Deploying Dockerfiles and Managed MySQL Services}, \url{https://docs.railway.com/}, 2026.
+
+\bibitem{docker}
+Docker Inc., \textit{Docker Official Documentation -- Best Practices for Writing Dockerfiles}, \url{https://docs.docker.com/}, 2026.
+
+\bibitem{bootstrap5}
+Bootstrap Authors, \textit{Bootstrap 5.3 Documentation -- Layout, Components and Forms}, \url{https://getbootstrap.com/docs/5.3/}, 2026.
+
+\bibitem{chartjs}
+Chart.js Contributors, \textit{Chart.js Documentation -- Interactive HTML5 Canvas Charts}, \url{https://www.chartjs.org/docs/}, 2026.
+
+\bibitem{ieee830}
+IEEE Computer Society, \textit{IEEE Std 830 / ISO/IEC/IEEE 29148 -- Systems and Software Engineering: Requirements Engineering}, 2018.
+
+\end{thebibliography}

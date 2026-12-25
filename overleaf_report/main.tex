@@ -1,0 +1,129 @@
+\documentclass[12pt,a4paper,oneside]{report}
+
+% --- Mã hóa & Ngôn ngữ Tiếng Việt (tương thích 100% pdfLaTeX trên Overleaf) ---
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{tgtermes}
+\usepackage{tgheros}
+\usepackage{tgcursor}
+
+% --- Căn lề, Giãn dòng & Đoạn văn ---
+\usepackage[top=2.5cm,bottom=2.5cm,left=3.0cm,right=2.0cm,headheight=16pt]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0.8cm}
+
+% --- Màu sắc & Đồ họa ---
+\usepackage{xcolor}
+\definecolor{uthteal}{HTML}{00696B}
+\definecolor{uthtealdark}{HTML}{004F52}
+\definecolor{uthtealbg}{HTML}{F0FDFA}
+\definecolor{uthamber}{HTML}{D97706}
+\definecolor{uthslate}{HTML}{334155}
+\definecolor{uthborder}{HTML}{CBD5E1}
+\definecolor{codebg}{HTML}{F8FAFC}
+
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf,skip=6pt]{caption}
+
+% --- Bảng biểu ---
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\renewcommand{\arraystretch}{1.25}
+
+% --- Sơ đồ TikZ & Khối mã nguồn ---
+\usepackage{tikz}
+\usetikzlibrary{babel,shapes.geometric,arrows.meta,positioning,calc,fit}
+
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{uthborder},
+  breaklines=true,
+  breakatwhitespace=true,
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{uthslate},
+  xleftmargin=12pt,
+  framexleftmargin=8pt
+}
+
+% --- Tiêu đề Chương & Đầu/Chân trang ---
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\LARGE\bfseries\color{uthtealdark}}
+  {\MakeUppercase{\chaptername}\ \thechapter}{8pt}{\LARGE}
+\titlespacing*{\chapter}{0pt}{-15pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries\color{uthteal}}{\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{uthslate}}{\thesubsection}{0.8em}{}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{uthslate}\textit{Báo cáo Đồ án Học kỳ Doanh nghiệp — Hệ thống UTH STATUS}}
+\fancyhead[R]{\small\color{uthteal}\textbf{UTH -- Nhóm 3}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% --- Siêu liên kết & Mục lục tiếng Việt ---
+\usepackage[hidelinks,unicode=true]{hyperref}
+\hypersetup{
+  pdftitle={Báo cáo Hệ thống UTH STATUS},
+  pdfauthor={Nhóm 3 - UTH},
+  pdfsubject={Học kỳ Doanh nghiệp},
+  colorlinks=true,
+  linkcolor=uthtealdark,
+  urlcolor=uthteal
+}
+
+\addto\captionsvietnamese{%
+  \renewcommand{\chaptername}{Chương}%
+  \renewcommand{\contentsname}{MỤC LỤC}%
+  \renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}%
+  \renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+}
+
+\begin{document}
+
+% Trang bìa
+\input{sections/cover}
+
+% Phần đầu đánh số La Mã
+\pagenumbering{roman}
+\input{sections/frontmatter}
+
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+
+% Nội dung chính đánh số Ả Rập
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{sections/chap1_overview}
+\input{sections/chap2_tech}
+\input{sections/chap3_design}
+\input{sections/chap4_features}
+\input{sections/chap5_deploy_test}
+\input{sections/chap6_conclusion}
+
+\end{document}

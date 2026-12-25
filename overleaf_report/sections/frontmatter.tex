@@ -1,0 +1,51 @@
+\chapter*{LỜI CẢM ƠN}
+\addcontentsline{toc}{chapter}{LỜI CẢM ƠN}
+
+Trong suốt quá trình thực hiện đề tài \textbf{``Xây dựng và triển khai Hệ thống giám sát trạng thái dịch vụ CNTT trực tuyến (UTH STATUS)''} thuộc học phần Học kỳ Doanh nghiệp, Nhóm 3 xin gửi lời cảm ơn chân thành đến Quý Thầy/Cô Khoa/Viện Công nghệ Thông tin và Điện, Điện tử -- Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh đã tận tình giảng dạy, định hướng kiến thức nền tảng về kỹ nghệ phần mềm, cơ sở dữ liệu và quy trình phát triển ứng dụng thực tế.
+
+Đặc biệt, nhóm xin cảm ơn Giảng viên hướng dẫn đã luôn theo sát, góp ý chi tiết từng giai đoạn từ đặc tả yêu cầu, chỉnh sửa giao diện người dùng (UI/UX), bổ sung luồng xác thực OTP thực tế đến triển khai trực tuyến trên nền tảng đám mây để sản phẩm đạt chất lượng hoàn thiện nhất.
+
+Do quỹ thời gian và kinh nghiệm thực tế còn hạn chế, báo cáo khó tránh khỏi những thiếu sót nhất định. Nhóm rất mong nhận được sự đóng góp ý kiến từ Quý Thầy/Cô để tiếp tục cải thiện hệ thống tốt hơn trong tương lai.
+
+\clearpage
+\chapter*{TÓM TẮT ĐỀ TÀI}
+\addcontentsline{toc}{chapter}{TÓM TẮT ĐỀ TÀI}
+
+Trong môi trường đại học hiện đại, các dịch vụ công nghệ thông tin (CNTT) như LMS (Moodle), Cổng thông tin sinh viên, Đăng ký học phần, Học phí trực tuyến, Thư viện số hay mạng Wi-Fi eduroam đóng vai trò xương sống trong hoạt động dạy, học và quản lý. Tuy nhiên, khi xảy ra sự cố gián đoạn hoặc bảo trì định kỳ, sinh viên thường thiếu một kênh tập trung để tra cứu tình trạng chính thức, dẫn đến quá tải cho bộ phận hỗ trợ kỹ thuật.
+
+Đề tài \textbf{UTH STATUS} giải quyết trực tiếp bài toán trên thông qua việc xây dựng một cổng thông tin khép kín (Private Status Page) ứng dụng kiến trúc web chuẩn PHP 8.2 + MySQL (InnoDB), tích hợp đầy đủ:
+\begin{itemize}
+  \item \textbf{Theo dõi trạng thái thời gian thực:} Giám sát 9 dịch vụ CNTT trọng yếu của UTH với biểu đồ SLA Uptime 90 ngày hợp nhất, lịch sự cố/bảo trì theo tháng và tự động làm mới mỗi 30 giây.
+  \item \textbf{Xác thực an toàn, Mật khẩu mạnh \& Email tên miền riêng:} Hỗ trợ đăng ký theo cấu trúc email trường (\texttt{<tên><chữ cái đầu họ đệm><4 số cuối MSSV>@ut.edu.vn}), chính sách mật khẩu mạnh 6 điều kiện kèm checklist trực quan, xác thực OTP 6 chữ số gửi qua \textbf{Resend HTTPS API} từ địa chỉ \texttt{UTH STATUS <thongbao@uthstatus.id.vn>}, khôi phục mật khẩu bằng OTP hoặc yêu cầu Quản trị viên cấp lại.
+  \item \textbf{Đăng ký nhận thông báo Double Opt-in:} Cố định email theo tài khoản đang đăng nhập và xác nhận kích hoạt thông qua nút \textbf{``Xác nhận đăng ký''} trong email.
+  \item \textbf{Báo cáo sự cố FIFO, Đa ảnh \& Phản hồi nhanh:} Sinh viên gửi báo cáo khóa chặt định danh tài khoản, ô mô tả tự giãn theo dòng và đính kèm tối đa \textbf{5 ảnh chụp màn hình}; Quản trị viên xử lý tuần tự hoặc gửi \textbf{Phản hồi nhanh} (4 mẫu câu có sẵn) khi lỗi xuất phát từ phía sinh viên mà không công bố sự cố toàn hệ thống.
+  \item \textbf{Cổng Phòng ban IT đồng bộ 2 chiều:} Tài khoản \texttt{it\_staff} đăng nhập trực tiếp vào \texttt{it\_notify.php} (bố cục 2 cột) để gửi tin sự cố/bảo trì và cập nhật trạng thái khắc phục tự động đồng bộ sang Admin và Sinh viên.
+  \item \textbf{Trợ lý UTH (Gemini 3.5 Flash-Lite / 3.8 Flash):} Tích hợp Function Calling thật với 14 công cụ phân quyền RBAC (xác nhận thao tác ghi bằng chữ ký HMAC-SHA256) và bộ hội thoại dự phòng \texttt{smart\_offline}.
+  \item \textbf{Triển khai thực tế 24/7 trên Railway \& Tên miền riêng:} Đóng gói Docker (\texttt{php:8.2-apache}), công khai HTTPS tại \url{https://www.uthstatus.id.vn} (chuyển hướng 301 từ \texttt{uthstatus.id.vn}) và vượt qua toàn bộ \textbf{105/105} bài kiểm thử tự động (\textbf{943 assertions}).
+\end{itemize}
+
+\clearpage
+\chapter*{DANH MỤC TỪ VIẾT TẮT}
+\addcontentsline{toc}{chapter}{DANH MỤC TỪ VIẾT TẮT}
+
+\noindent
+\begin{tabularx}{\textwidth}{p{3.2cm}p{4.8cm}X}
+\toprule
+\textbf{Từ viết tắt} & \textbf{Thuật ngữ tiếng Anh} & \textbf{Diễn giải tiếng Việt} \\
+\midrule
+API & Application Programming Interface & Giao diện lập trình ứng dụng trao đổi dữ liệu JSON \\
+CRUD & Create, Read, Update, Delete & Bốn thao tác quản trị dữ liệu cơ bản \\
+CSRF & Cross-Site Request Forgery & Kỹ thuật bảo vệ biểu mẫu tránh giả mạo yêu cầu liên trang \\
+CSDL & Database & Cơ sở dữ liệu quan hệ (MySQL / InnoDB) \\
+FIFO & First In, First Out & Cơ chế hàng đợi ưu tiên vào trước xử lý trước \\
+HTTPS & Hypertext Transfer Protocol Secure & Giao thức truyền tải web có mã hóa SSL/TLS \\
+OTP & One-Time Password & Mật khẩu dùng một lần gồm 6 chữ số xác thực qua email \\
+PDO & PHP Data Objects & Lớp trừu tượng truy vấn cơ sở dữ liệu an toàn trong PHP \\
+RBAC & Role-Based Access Control & Kiểm soát truy cập theo 3 vai trò (Admin / IT Staff / Student) \\
+HMAC & Hash-based Message Authentication Code & Chữ ký SHA-256 xác thực thẻ thao tác ghi của Trợ lý UTH \\
+PWA & Progressive Web App & Ứng dụng web cài đặt lên màn hình chính điện thoại (Android/iOS) \\
+SLA & Service Level Agreement & Cam kết chất lượng \& tỷ lệ sẵn sàng của dịch vụ (\%) \\
+SMTP & Simple Mail Transfer Protocol & Giao thức gửi thư điện tử tiêu chuẩn \\
+UTH & University of Transport Ho Chi Minh City & Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh \\
+\bottomrule
+\end{tabularx}

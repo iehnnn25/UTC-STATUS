@@ -1,0 +1,87 @@
+% ====================================================================
+% TRANG BÌA BÁO CÁO — CHỈNH SỬA THÔNG TIN LỚP, GVHD & THÀNH VIÊN TẠI ĐÂY
+% ====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{singlespacing}
+
+% Khung viền trang bìa kép
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=2pt, color=uthtealdark]
+    ($(current page.north west)+(1.6cm,-1.6cm)$) rectangle
+    ($(current page.south east)+(-1.6cm,1.6cm)$);
+  \draw[line width=0.6pt, color=uthteal]
+    ($(current page.north west)+(1.8cm,-1.8cm)$) rectangle
+    ($(current page.south east)+(-1.8cm,1.8cm)$);
+\end{tikzpicture}
+
+\begin{center}
+  {\fontsize{13}{15}\selectfont\textbf{BỘ XÂY DỰNG}}\\[3pt]
+  {\fontsize{14}{17}\selectfont\textbf{\color{uthtealdark}TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP. HỒ CHÍ MINH}}\\[3pt]
+  {\fontsize{12}{14}\selectfont\textbf{VIỆN CÔNG NGHỆ THÔNG TIN VÀ ĐIỆN, ĐIỆN TỬ}}\\[5pt]
+  \textcolor{uthteal}{\rule{6.5cm}{1.2pt}}
+
+  \vspace{0.75cm}
+  {\fontsize{14}{17}\selectfont\textbf{BÁO CÁO ĐỒ ÁN HỌC KỲ DOANH NGHIỆP}}
+
+  \vspace{0.4cm}
+  \begin{tikzpicture}
+    \node[
+      draw=uthteal,
+      fill=uthtealbg,
+      rounded corners=6pt,
+      line width=1.2pt,
+      inner sep=10pt,
+      text width=13.4cm,
+      align=center
+    ] {
+      {\fontsize{15}{20}\selectfont\textbf{\color{uthtealdark}XÂY DỰNG VÀ TRIỂN KHAI HỆ THỐNG GIÁM SÁT\\TRẠNG THÁI DỊCH VỤ CNTT TRỰC TUYẾN (UTH STATUS)}}
+    };
+  \end{tikzpicture}
+\end{center}
+
+\vspace{0.55cm}
+
+% Khối thông tin dễ chỉnh sửa trên Overleaf
+\noindent\small
+\begin{tabular}{@{}p{4.6cm}p{9.8cm}@{}}
+  \textbf{Học phần / Đợt thực hiện:} & Học kỳ Doanh nghiệp (HK9) -- Năm học 2026 \\
+  \textbf{Giảng viên hướng dẫn:} & \textit{[Điền Họ và tên Giảng viên hướng dẫn]} \\
+  \textbf{Lớp học phần:} & \textit{[Điền mã lớp học phần]} \\
+  \textbf{Nhóm thực hiện:} & \textbf{Nhóm 3} \\
+  \textbf{Liên kết sản phẩm (Live):} & \url{https://www.uthstatus.id.vn} \\
+  \textbf{Tên miền dự phòng (Railway):} & \url{https://uth.up.railway.app} \\
+  \textbf{Mã nguồn (GitHub):} & \url{https://github.com/iehnnn25/UTC-STATUS} \\
+\end{tabular}
+
+\vspace{0.4cm}
+\noindent\textbf{Danh sách thành viên thực hiện:}
+\vspace{0.15cm}
+
+\noindent\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|c|l|c|X|}
+  \hline
+  \textbf{STT} & \textbf{Họ và tên sinh viên} & \textbf{MSSV} & \textbf{Phân công chính} \\
+  \hline
+  1 & \textit{[Thành viên 1 -- Nhóm trưởng]} & \textit{[MSSV 1]} & Quản trị, Auth/OTP, Deploy \& Kiểm thử \\
+  \hline
+  2 & \textit{[Thành viên 2]} & \textit{[MSSV 2]} & Hàng đợi sự cố FIFO, Phản hồi nhanh \& Trợ lý UTH \\
+  \hline
+  3 & \textit{[Thành viên 3]} & \textit{[MSSV 3]} & Giao diện Teal-Pearl, Uptime \& Lịch tháng \\
+  \hline
+  4 & \textit{[Thành viên 4]} & \textit{[MSSV 4]} & Cơ sở dữ liệu MySQL, API RESTful \& Cổng Phòng IT \\
+  \hline
+  5 & \textit{[Thành viên 5]} & \textit{[MSSV 5]} & Ứng dụng di động, Kiểm thử tự động \& Báo cáo \\
+  \hline
+\end{tabularx}
+\renewcommand{\arraystretch}{1.25}
+\normalsize
+
+\vfill
+\begin{center}
+  {\fontsize{12}{15}\selectfont\textbf{TP. HỒ CHÍ MINH, THÁNG 12 NĂM 2026}}
+\end{center}
+
+\end{singlespacing}
+\end{titlepage}

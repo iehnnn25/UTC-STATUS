@@ -1,0 +1,37 @@
+\chapter{CÔNG NGHỆ SỬ DỤNG VÀ CƠ CHẾ BẢO MẬT}
+
+\section{Ngăn xếp công nghệ (Technology Stack)}
+Hệ thống được xây dựng theo hướng gọn nhẹ, dễ triển khai cả trên môi trường máy chủ cục bộ (XAMPP) lẫn hạ tầng đám mây (Docker + Railway) mà không phụ thuộc vào framework nặng. Chi tiết các thành phần công nghệ được trình bày trong Bảng~\ref{tab:tech_stack}.
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp công nghệ sử dụng trong hệ thống UTH STATUS}
+\label{tab:tech_stack}
+\begin{tabularx}{\textwidth}{p{3.5cm}p{4.5cm}X}
+\toprule
+\textbf{Tầng kiến trúc} & \textbf{Công nghệ} & \textbf{Vai trò trong hệ thống} \\
+\midrule
+Backend & PHP 8.2 (Strict Types) & Xử lý nghiệp vụ SSR, RESTful API JSON, xác thực OTP, điều phối sự cố và khóa bảo trì \\
+Truy vấn CSDL & PDO + Prepared Statements & Kết nối MySQL Singleton, tự động phân tích \texttt{MYSQL\_URL} và hỗ trợ SSL/TLS trên cloud \\
+Cơ sở dữ liệu & MySQL 8 / InnoDB & Lưu trữ 17 bảng dữ liệu chuẩn \texttt{utf8mb4\_unicode\_ci} với toàn vẹn khóa ngoại \\
+Frontend & HTML5, CSS3, Bootstrap 5.3, Chart.js & Giao diện Teal-Pearl sáng/tối, SVG Donut, biểu đồ SLA 90 ngày, lịch tháng, PWA \\
+Email giao dịch & Resend HTTPS API (\texttt{@uthstatus.id.vn}) & Gửi OTP, xác nhận đăng ký double opt-in \& phản hồi nhanh (dự phòng Relay/SMTP/Log) \\
+Trợ lý UTH & Gemini 3.5 Flash-Lite / 3.8 Flash & Function Calling 14 công cụ RBAC kết hợp động cơ hội thoại \texttt{smart\_offline} \\
+Di động & Kotlin Jetpack Compose \& iOS WebClip & Ứng dụng Android Native APK và hồ sơ \texttt{.mobileconfig} cho iPhone/iPad \\
+Đóng gói \& Cloud & Docker (\texttt{php:8.2-apache}), Railway, iNET DNS & Tự động build, bootstrap CSDL, tên miền \texttt{www.uthstatus.id.vn} HTTPS 24/7 \\
+Kiểm thử & PHP CLI Test Runner tùy biến & Thực thi tự động \textbf{105} ca kiểm thử Unit \& Feature (\textbf{943 assertions}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Các lớp bảo mật tích hợp}
+Để đáp ứng yêu cầu vận hành một cổng thông tin nội bộ an toàn cho sinh viên và quản trị viên, hệ thống áp dụng đồng thời nhiều lớp phòng vệ:
+\begin{itemize}
+  \item \textbf{Chống SQL Injection:} 100\% truy vấn dữ liệu đầu vào sử dụng PDO Prepared Statements với tham số ràng buộc, tắt chế độ mô phỏng chuẩn bị (\texttt{ATTR\_EMULATE\_PREPARES => false}).
+  \item \textbf{Chống CSRF và XSS:} Toàn bộ biểu mẫu POST trong \texttt{admin/login.php} và \texttt{admin/index.php} bắt buộc kiểm tra token bằng hàm \texttt{hash\_equals()}; mọi dữ liệu xuất ra HTML được mã hóa qua \texttt{htmlspecialchars(..., ENT\_QUOTES, 'UTF-8')}.
+  \item \textbf{Mã hóa mật khẩu \& OTP:} Mật khẩu người dùng băm bằng \texttt{password\_hash(..., PASSWORD\_DEFAULT)}; mã OTP 6 chữ số không lưu dạng rõ mà chỉ lưu giá trị băm SHA-256 (\texttt{hash\_hmac} theo mục đích và email) với thời hạn 5 phút, giới hạn tối đa 5 lần nhập sai và thời gian chờ gửi lại 60 giây.
+  \item \textbf{Chống Brute-Force (Rate Limiting):} Theo dõi số lần đăng nhập sai theo cặp định danh + địa chỉ IP trong bảng \texttt{login\_attempts}; tự động khóa tạm thời 5 phút nếu nhập sai quá 5 lần trong cửa sổ 15 phút.
+  \item \textbf{Chính sách mật khẩu mạnh \& Xác nhận Double Opt-in:} Mật khẩu mới phải đạt đủ 6 điều kiện (\texttt{config/password\_policy.php}: 8--128 ký tự, chữ hoa, chữ thường, chữ số, ký tự đặc biệt, không khoảng trắng); email đăng ký nhận thông báo bắt buộc xác nhận qua nút bấm trong email và cố định theo email tài khoản.
+  \item \textbf{Chữ ký HMAC-SHA256 \& Khóa định danh:} Mọi thao tác ghi của Quản trị viên qua Trợ lý UTH yêu cầu thẻ xác nhận ký HMAC-SHA256; biểu mẫu báo cáo sự cố khóa chặt định danh sinh viên từ CSDL ở cả client và server.
+  \item \textbf{Gia cố máy chủ web Apache \& IP thực sau Proxy:} Tập tin \texttt{docker/apache-security.conf} chặn truy cập trực tiếp vào \texttt{config/}, \texttt{database/}, \texttt{storage/}, \texttt{tests/}, \texttt{.git/} và \texttt{run\_tests.php}; hàm \texttt{getClientIpAddress()} ưu tiên IP thực từ reverse proxy.
+\end{itemize}

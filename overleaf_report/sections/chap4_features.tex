@@ -1,0 +1,145 @@
+\chapter{CÀI ĐẶT CHỨC NĂNG VÀ KẾT QUẢ GIAO DIỆN}
+
+\section{Cổng xác thực và chuẩn hóa Email Sinh viên UTH}
+Trang đăng nhập \texttt{admin/login.php} được thiết kế toàn màn hình với ảnh khuôn viên Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh, bố cục hai cột hài hòa kết hợp bảng tin \textit{Lịch bảo trì sắp tới} và \textit{Thông báo \& Sự cố} đồng bộ trực tiếp từ MySQL ở góc dưới bên trái.
+
+Nhằm đảm bảo đúng định danh sinh viên UTH khi đăng ký tài khoản mới (tab \textbf{Đăng ký SV}), hệ thống xây dựng mô-đun \texttt{config/student\_email.php} và đoạn mã gợi ý thời gian thực phía trình duyệt theo quy tắc:
+\begin{center}
+  \texttt{<tên><chữ cái đầu họ và tên đệm><4 số cuối MSSV>@ut.edu.vn}
+\end{center}
+Ví dụ: Sinh viên \textbf{Nguyễn Văn An}, MSSV \texttt{2251120123} $\rightarrow$ email tương ứng là \texttt{annv0123@ut.edu.vn}. Khi người dùng nhập Họ tên và Mã số sinh viên, ô nhập Email sinh viên UTH một dòng tự động điền địa chỉ chuẩn đồng thời cho phép chỉnh sửa thủ công; phía máy chủ kiểm tra lại qua hàm \texttt{validateUthStudentEmail()} trước khi phát hành mã OTP. Hình~\ref{fig:login_live} minh họa cổng xác thực thực tế trên môi trường live.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth]{fig_01_login_live.png}
+\caption{Giao diện cổng xác thực hợp nhất Teal-Pearl tại \texttt{https://www.uthstatus.id.vn} với logo \texttt{UTH STATUS} đóng khung trắng bo tròn}
+\label{fig:login_live}
+\end{figure}
+
+\section{Chính sách mật khẩu mạnh, OTP Resend \& Double Opt-in}
+Hệ thống áp dụng đồng bộ \textbf{chính sách mật khẩu mạnh 6 điều kiện} (\texttt{config/password\_policy.php}) trên đăng ký, quên mật khẩu, đổi mật khẩu và API di động: tối thiểu 8 ký tự, chữ in hoa (\texttt{A-Z}), chữ in thường (\texttt{a-z}), chữ số (\texttt{0-9}), ký tự đặc biệt và không chứa khoảng trắng. Biểu mẫu đăng ký hiển thị checklist 2 cột cập nhật trực tiếp theo từng ký tự (Hình~\ref{fig:register_pwd_rules}). Ngoài ra, mục dự phòng quên email OTP đổi nhãn thành \textbf{``Không vào được Email nhận OTP? Nhờ Quản trị viên cấp lại mật khẩu''} và tự động cuộn mượt xuống trọn bộ biểu mẫu khi người dùng nhấn mở.
+
+Email OTP và thông báo giao dịch được gửi trực tiếp từ tên miền đã xác minh \texttt{UTH STATUS <thongbao@uthstatus.id.vn>} qua \textbf{Resend HTTPS API} (dự phòng sang Google Apps Script Relay / SMTP / Log). Riêng luồng đăng ký nhận thông báo áp dụng \textbf{Double Opt-in}: cố định email theo tài khoản đang đăng nhập và chỉ kích hoạt khi sinh viên nhấn nút \textbf{``Xác nhận đăng ký''} trong email gửi về hộp thư Gmail.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_06_register_pwd_rules.png}
+\caption{Biểu mẫu đăng ký sinh viên kèm checklist kiểm tra mật khẩu mạnh 6 điều kiện theo thời gian thực}
+\label{fig:register_pwd_rules}
+\end{figure}
+
+\section{Quy trình xác thực OTP qua Email (Đăng ký \& Quên mật khẩu)}
+Để tránh lộ tài khoản hoặc đăng ký giả mạo, cả hai luồng \textbf{Đăng ký SV} và \textbf{Quên mật khẩu} đều bắt buộc xác thực mã OTP 6 chữ số (Hình~\ref{fig:otp_flow}). Trong môi trường triển khai cloud Railway (nơi cổng SMTP 587 bị chặn outbound), hệ thống định tuyến gửi thư qua \textbf{Google Apps Script HTTPS Mail Relay} (\texttt{sendEmailViaHttpRelay()} trong \texttt{config/smtp\_mailer.php}), phản hồi trạng thái \texttt{\{"ok":true\}} qua cổng 443 mà không bị timeout.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=0.8cm and 1.0cm,
+  stepbox/.style={draw=uthteal, fill=uthtealbg, rounded corners=4pt, text width=3.1cm, align=center, minimum height=1.0cm, font=\footnotesize},
+  arrow/.style={-{Stealth[length=2.2mm]}, thick, color=uthtealdark}
+]
+  \node[stepbox] (s1) {\textbf{1. Nhập thông tin}\\Họ tên, MSSV,\\Email \texttt{@ut.edu.vn}};
+  \node[stepbox, right=0.8cm of s1] (s2) {\textbf{2. Sinh OTP SHA-256}\\Lưu bảng \texttt{auth\_otps}\\(TTL 5 phút, tối đa 5 lần)};
+  \node[stepbox, right=0.8cm of s2] (s3) {\textbf{3. Gửi HTTPS Relay}\\Web App Google Apps Script\\trả JSON \texttt{ok: true}};
+  \node[stepbox, right=0.8cm of s3] (s4) {\textbf{4. Xác nhận 6 số}\\Kích hoạt SV / Đặt lại\\mật khẩu thành công};
+
+  \draw[arrow] (s1) -- (s2);
+  \draw[arrow] (s2) -- (s3);
+  \draw[arrow] (s3) -- (s4);
+\end{tikzpicture}
+\caption{Quy trình phát hành và kiểm chứng mã OTP 6 chữ số qua HTTPS Relay}
+\label{fig:otp_flow}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_04_forgot_otp.png}
+\caption{Giao diện tab Quên mật khẩu xác thực qua OTP 6 chữ số gửi về email}
+\label{fig:forgot_otp}
+\end{figure}
+
+\section{Cổng theo dõi dịch vụ dành cho Sinh viên}
+Sau khi đăng nhập bằng tài khoản sinh viên (\texttt{sinhvien}), hệ thống chuyển hướng về \texttt{index.php} (Hình~\ref{fig:student_portal}). Thanh điều hướng bên trái được tinh gọn chỉ giữ 4 mục thiết yếu: \textit{Trạng thái tức thời}, \textit{Lịch bảo trì}, \textit{Thông báo \& Đăng ký} và \textit{Báo cáo sự cố}; ẩn toàn bộ mục lịch sử nội bộ, chỉ huy sự cố và khu vực quản trị. Các thẻ KPI cập nhật tự động mỗi 30 giây song song với Trợ lý ảo AI UTH ở góc dưới bên phải.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth]{fig_02_student_portal.png}
+\caption{Giao diện cổng theo dõi trạng thái dịch vụ và lịch tháng của Sinh viên}
+\label{fig:student_portal}
+\end{figure}
+
+\section{Bảng điều khiển Quản trị viên (Admin Dashboard)}
+Khu vực quản trị tại \texttt{admin/index.php} cung cấp 10 phân hệ quản lý thống nhất (Hình~\ref{fig:admin_dashboard}):
+\begin{itemize}
+  \item Thay đổi trạng thái tức thời của từng dịch vụ và ghi nhận tự động vào \texttt{service\_status\_history}.
+  \item Tạo, chỉnh sửa, thêm mốc tiến trình sự cố và tự phục hồi trạng thái dịch vụ khi sự cố chuyển sang \texttt{resolved}.
+  \item Bộ lọc tìm kiếm thời gian thực theo từ khóa, mức độ, trạng thái và xuất dữ liệu CSV cho Sự cố, Lịch bảo trì, Tài khoản/Đăng ký và Nhật ký Audit.
+  \item Tiếp nhận và xử lý danh sách sự cố sinh viên gửi lên theo cơ chế hàng đợi FIFO.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth]{fig_03_admin_dashboard.png}
+\caption{Bảng điều khiển Quản trị viên quản lý danh sách 9 dịch vụ và chỉ số SLA}
+\label{fig:admin_dashboard}
+\end{figure}
+
+\section{Chế độ Khóa đường link web khi bảo trì hệ thống}
+Khi có đợt nâng cấp hệ thống lớn hoặc bảo trì khẩn cấp, Quản trị viên có thể bật \textbf{Chế độ khóa đường link web} ngay tại tab \textit{Lịch bảo trì} trong \texttt{admin/index.php} (hoặc tích chọn khóa ngay trong modal tạo lịch bảo trì mới, hoặc cấu hình tự động khóa khi có lịch đang ở trạng thái \texttt{in\_progress}).
+
+Cơ chế hoạt động của mô-đun \texttt{config/maintenance\_lock.php}:
+\begin{enumerate}
+  \item Lưu cấu hình vào bảng \texttt{site\_settings} với khóa \texttt{maintenance\_lock\_config} (gồm \texttt{manual\_lock}, \texttt{auto\_lock\_on\_in\_progress}, \texttt{maintenance\_id} và lời nhắn tùy chỉnh).
+  \item Khi trạng thái khóa đang kích hoạt, mọi truy cập từ khách vãng lai, sinh viên, \texttt{verify.php}, \texttt{unsubscribe.php} và toàn bộ API JSON đều nhận mã phản hồi \textbf{HTTP 503 (Service Unavailable)} kèm màn hình thông báo bảo trì hiển thị tên kế hoạch, dịch vụ ảnh hưởng, thời gian dự kiến hoàn tất và bộ đếm ngược thời gian thực (Hình~\ref{fig:maintenance_lock}).
+  \item Endpoint \texttt{/health.php} vẫn trả về \textbf{HTTP 200} để bộ giám sát của Railway không khởi động lại container nhầm lẫn, đồng thời Quản trị viên vẫn có thể đăng nhập qua đường dẫn \texttt{/admin/login.php?admin\_access=1} (trong khi tài khoản sinh viên vẫn bị từ chối đăng nhập trong thời gian bảo trì).
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig_05_maintenance_lock.png}
+\caption{Trang thông báo HTTP 503 hiển thị khi Quản trị viên kích hoạt khóa bảo trì đường link web}
+\label{fig:maintenance_lock}
+\end{figure}
+
+\section{Báo cáo sự cố đa ảnh, Phản hồi nhanh Admin \& Cổng Phòng ban IT}
+Biểu mẫu \textit{Tiếp Nhận Báo Cáo Sự Cố} của sinh viên được tinh chỉnh chặt chẽ về định danh và trải nghiệm nhập liệu (Hình~\ref{fig:report_multi_img}):
+\begin{itemize}
+  \item Khóa cứng 3 ô \textbf{Họ và tên}, \textbf{Email liên hệ} và \textbf{Mã sinh viên} (\texttt{readonly}, đối chiếu lại từ bảng \texttt{users} phía server).
+  \item Lược bỏ tay cầm kéo dãn ở ô mô tả chi tiết (\texttt{resize: none; overflow-y: hidden;}) và thay bằng cơ chế \textbf{tự động giãn chiều cao theo dòng}.
+  \item Hỗ trợ đính kèm \textbf{tối đa 5 ảnh chụp màn hình} (chọn nhiều file cùng lúc hoặc nhấn \texttt{Ctrl+V} nhiều lần), hiển thị lưới xem trước, xóa từng ảnh và đồng bộ đầy đủ sang \textit{Báo cáo đã gửi} (SV) lẫn chi tiết FIFO (Admin).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{fig_09_report_multi_img.png}
+\caption{Modal \textit{Tiếp Nhận Báo Cáo Sự Cố} với ô mô tả tự giãn 8 dòng (không tay cầm kéo) và chọn nhiều ảnh (tối đa 5 ảnh)}
+\label{fig:report_multi_img}
+\end{figure}
+
+Phía Quản trị viên được bổ sung chức năng \textbf{Phản hồi nhanh} (Hình~\ref{fig:quick_reply}) kèm 4 mẫu trả lời sẵn (lỗi trình duyệt/cache, Wi-Fi thiết bị, đăng nhập, nhờ gửi ảnh) để giải đáp trực tiếp cho sinh viên qua email và mục \textit{Báo cáo đã gửi} mà không cần công bố sự cố toàn hệ thống.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig_08_quick_reply.png}
+\caption{Modal \textit{Phản Hồi Nhanh Cho Sinh Viên} trên bảng Hàng đợi FIFO của Quản trị viên}
+\label{fig:quick_reply}
+\end{figure}
+
+Đồng thời, \textbf{Cổng Báo Tin Phòng Ban IT} (\texttt{it\_notify.php}, Hình~\ref{fig:it_portal}) vận hành theo bố cục 2 cột song song: cột trái gửi thông báo sự cố/bảo trì về Admin, cột phải hiển thị các sự cố đã được Admin duyệt để nhân sự IT bấm \textit{Tiếp nhận / Giải quyết} đồng bộ 2 chiều sang hệ thống.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_10_it_portal.png}
+\caption{Cổng Báo Tin Phòng Ban IT 2 cột đồng bộ trạng thái 2 chiều với Admin Dashboard}
+\label{fig:it_portal}
+\end{figure}
+
+\section{Trợ lý UTH tích hợp Gemini 3.5 Flash-Lite thật}
+Trợ lý \textbf{Trợ lý UTH} sử dụng kiến trúc Google Gemini Function Calling trực tiếp (mặc định \texttt{gemini-3.5-flash-lite}, dự phòng \texttt{gemini-3.8-flash} $\rightarrow$ \texttt{gemini-2.5-flash} $\rightarrow$ \texttt{gemini-2.5-pro} $\rightarrow$ \texttt{smart\_offline} hội thoại tự nhiên). Toàn bộ 14 công cụ được phân quyền chặt theo vai trò và mọi thao tác ghi của Admin đều được bảo vệ bằng thẻ xác nhận chữ ký HMAC-SHA256. Hình~\ref{fig:gemini_live} minh họa phản hồi thực tế từ \texttt{provider: gemini\_agent} (\texttt{model: gemini-3.5-flash-lite}) trên môi trường live.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig_07_gemini_live.png}
+\caption{Trợ lý UTH trả lời tự nhiên bằng Gemini 3.5 Flash-Lite thật kèm \texttt{tool\_traces} truy vấn MySQL trực tiếp}
+\label{fig:gemini_live}
+\end{figure}
