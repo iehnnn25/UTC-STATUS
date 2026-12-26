@@ -490,8 +490,14 @@ function renderStatusSummary(data) {
 //  RENDER 2 METRIC CARDS
 // ══════════════════════════════════════════════════════════════
 function renderMetricCards(data) {
+  const incCount = Number(data.summary.active_incidents_count || 0);
+  const maintCount = Number(data.summary.upcoming_maintenances_count || 0);
   const incNum = document.getElementById('metricIncidentsCount');
-  if (incNum) incNum.textContent = data.summary.active_incidents_count;
+  if (incNum) incNum.textContent = incCount;
+  const incCard = document.getElementById('cardIncidentAction');
+  if (incCard) incCard.classList.toggle('has-alert', incCount > 0);
+  const maintCard = document.getElementById('cardMaintenanceAction');
+  if (maintCard) maintCard.classList.toggle('has-alert', maintCount > 0);
 
   const maintNum = document.getElementById('metricMaintenancesCount');
   if (maintNum) maintNum.textContent = data.summary.upcoming_maintenances_count;
@@ -551,19 +557,23 @@ function renderCalendar() {
 
         let dotsHtml = '';
         let tagHtml = '';
+        let cellTitle = '';
         if (hasIncidents && hasMaints) {
           dotsHtml = '<span class="cal-dot cal-dot-incident"></span><span class="cal-dot cal-dot-maint"></span>';
-          tagHtml = `<span class="uth-cal-tag is-incident">${eventData.incidents} SC · ${eventData.maintenances} BT</span>`;
+          tagHtml = `<span class="uth-cal-tag is-incident">${eventData.incidents}+${eventData.maintenances}</span>`;
+          cellTitle = `${eventData.incidents} sự cố, ${eventData.maintenances} bảo trì`;
         } else if (hasIncidents) {
           dotsHtml = '<span class="cal-dot cal-dot-incident"></span>';
-          tagHtml = `<span class="uth-cal-tag is-incident">${eventData.incidents} sự cố</span>`;
+          tagHtml = `<span class="uth-cal-tag is-incident">${eventData.incidents}</span>`;
+          cellTitle = `${eventData.incidents} sự cố`;
         } else if (hasMaints) {
           dotsHtml = '<span class="cal-dot cal-dot-maint"></span>';
-          tagHtml = `<span class="uth-cal-tag is-maint">${eventData.maintenances} bảo trì</span>`;
+          tagHtml = `<span class="uth-cal-tag is-maint">${eventData.maintenances}</span>`;
+          cellTitle = `${eventData.maintenances} bảo trì`;
         }
 
         html += `
-          <td class="${classes}" data-date="${dateStr}" onclick="openDayEventsModal('${dateStr}')">
+          <td class="${classes}" data-date="${dateStr}"${cellTitle ? ` title="${escHtml(cellTitle)}"` : ''} onclick="openDayEventsModal('${dateStr}')">
             <span class="uth-cal-day-num">${dayCount}</span>
             ${hasEvents ? `<div class="uth-cal-events-mini"><div class="uth-cal-dots-row">${dotsHtml}</div>${tagHtml}</div>` : ''}
           </td>`;

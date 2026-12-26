@@ -1,0 +1,261 @@
+/**
+ * UTH STATUS – Bố Cục Gọn Gàng Cho Trang Sinh Viên (Light & Dark Mode)
+ * Giữ nguyên 100% chức năng, chỉ tinh giản khoảng cách, KPI, thẻ dịch vụ, lịch & chống đè nút Trợ lý UTH.
+ */
+
+/* 1. Khung chính & khoảng trống đáy tránh nút nổi Trợ lý UTH đè lên lịch / thẻ cuối */
+.uth-topbar {
+  height: 58px !important;
+  min-height: 58px !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+.uth-workspace {
+  padding: 14px 22px 86px 22px !important;
+}
+
+/* 2. Sidebar 1 dòng gọn gàng */
+.uth-sidebar .uth-nav-item {
+  padding: 9px 12px !important;
+  font-size: 0.87rem !important;
+}
+.uth-sidebar .uth-nav-item-left span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 3. Dải trạng thái tổng mảnh gọn (ẩn số lặp trên desktop vì đã có 4 thẻ KPI ngay bên dưới) */
+.uth-status-header-strip {
+  padding: 0 2px !important;
+  margin-bottom: 10px !important;
+  min-height: 30px;
+}
+.uth-status-live-pill {
+  padding: 4px 12px !important;
+  font-size: 0.8rem !important;
+}
+@media (min-width: 992px) {
+  .uth-status-meta-inline > span:nth-child(1),
+  .uth-status-meta-inline > span:nth-child(2),
+  .uth-status-meta-inline > span:nth-child(3) {
+    display: none !important;
+  }
+}
+
+/* 4. 4 thẻ KPI gọn hơn ~35%, đồng bộ viền trung tính — chỉ tô đỏ/vàng khi có sự cố/bảo trì (> 0) */
+.uth-kpi-grid {
+  gap: 12px !important;
+  margin-bottom: 14px !important;
+}
+
+.uth-kpi-card {
+  min-height: 92px !important;
+  padding: 14px 16px !important;
+  border-top: 1px solid var(--border-color, #e2e8f0) !important;
+  border: 1px solid var(--border-color, #e2e8f0) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  justify-content: space-between !important;
+}
+
+.uth-kpi-card:hover {
+  border-color: rgba(15, 110, 102, 0.45) !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+}
+
+.uth-kpi-card .uth-dual-donut,
+.uth-kpi-card .uth-sparkline-wrap,
+.uth-kpi-card .uth-kpi-sub {
+  display: none !important;
+}
+
+.uth-kpi-card .uth-kpi-number {
+  font-size: 1.7rem !important;
+  line-height: 1.1 !important;
+  margin-bottom: 3px !important;
+  color: var(--text-primary, #0f172a) !important;
+}
+
+.uth-kpi-card .uth-kpi-label {
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  color: var(--text-secondary, #64748b) !important;
+}
+
+.uth-kpi-card .uth-kpi-cta {
+  margin-top: 8px !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  color: var(--teal-primary, #0f6e66) !important;
+}
+
+/* Trạng thái 0: icon badge & số dịu trung tính, không báo đỏ giả */
+.uth-kpi-card.kpi-incident:not(.has-alert) .uth-kpi-icon-badge,
+.uth-kpi-card.kpi-maintenance:not(.has-alert) .uth-kpi-icon-badge {
+  background: rgba(100, 116, 139, 0.1) !important;
+  color: #64748b !important;
+  border-color: transparent !important;
+}
+
+/* Trạng thái > 0: nổi bật rõ ràng */
+.uth-kpi-card.kpi-incident.has-alert {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  border-top: 3px solid #ef4444 !important;
+}
+.uth-kpi-card.kpi-incident.has-alert .uth-kpi-number {
+  color: #dc2626 !important;
+}
+.uth-kpi-card.kpi-incident.has-alert .uth-kpi-cta {
+  color: #dc2626 !important;
+}
+.uth-kpi-card.kpi-maintenance.has-alert {
+  border-color: rgba(245, 158, 11, 0.5) !important;
+  border-top: 3px solid #f59e0b !important;
+}
+.uth-kpi-card.kpi-maintenance.has-alert .uth-kpi-number {
+  color: #d97706 !important;
+}
+.uth-kpi-card.kpi-maintenance.has-alert .uth-kpi-cta {
+  color: #d97706 !important;
+}
+
+/* 5. Lưới dịch vụ & Panel gọn, thấy được 6–9 dịch vụ ngay màn hình đầu tiên */
+.uth-content-grid {
+  gap: 14px !important;
+}
+
+.uth-panel-card {
+  padding: 16px 18px !important;
+  border-radius: 14px !important;
+}
+
+.uth-panel-header {
+  margin-bottom: 12px !important;
+}
+
+.uth-panel-title {
+  font-size: 1rem !important;
+}
+
+.uth-panel-subtitle {
+  font-size: 0.78rem !important;
+}
+
+.uth-services-list {
+  gap: 10px !important;
+}
+
+.uth-service-card {
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  gap: 6px !important;
+}
+
+.uth-service-name {
+  font-size: 0.9rem !important;
+}
+
+.uth-service-desc {
+  font-size: 0.78rem !important;
+  line-height: 1.35 !important;
+  margin-bottom: 2px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.uth-service-card-foot {
+  padding-top: 6px !important;
+  font-size: 0.74rem !important;
+}
+
+.uth-status-pill {
+  padding: 3px 9px !important;
+  font-size: 0.72rem !important;
+}
+
+/* 6. Lịch tháng gọn sắc nét — chấm màu + số nhỏ, KHÔNG bị cụt "1 SC • 1..." & KHÔNG bị nút Trợ lý UTH che */
+.uth-calendar-table th {
+  padding: 6px 2px !important;
+  font-size: 0.72rem !important;
+}
+
+.uth-calendar-table td.calendar-day-cell {
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 4px 2px !important;
+  vertical-align: top !important;
+}
+
+.uth-cal-day-num {
+  font-size: 0.8rem !important;
+  line-height: 1.15 !important;
+}
+
+.uth-cal-events-mini {
+  margin-top: 3px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+}
+
+.uth-cal-tag {
+  font-size: 0.65rem !important;
+  font-weight: 700 !important;
+  padding: 0 4px !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+  border-radius: 999px !important;
+}
+
+.uth-calendar-legend {
+  margin-top: 8px !important;
+  padding-top: 8px !important;
+  font-size: 0.74rem !important;
+}
+
+/* Dark mode tweaks */
+[data-theme="dark"] .uth-calendar-table td.other-month {
+  color: #64748b !important;
+  opacity: 0.75 !important;
+}
+[data-theme="dark"] .uth-cal-tag.is-incident {
+  background: rgba(239, 68, 68, 0.22) !important;
+  color: #fca5a5 !important;
+}
+[data-theme="dark"] .uth-cal-tag.is-maint {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #fcd34d !important;
+}
+[data-theme="dark"] .uth-kpi-card {
+  border-color: rgba(148, 163, 184, 0.16) !important;
+}
+[data-theme="dark"] .uth-kpi-card .uth-kpi-number {
+  color: #f1f5f9 !important;
+}
+[data-theme="dark"] .uth-kpi-card.kpi-incident.has-alert .uth-kpi-number,
+[data-theme="dark"] .uth-kpi-card.kpi-incident.has-alert .uth-kpi-cta {
+  color: #fca5a5 !important;
+}
+[data-theme="dark"] .uth-kpi-card.kpi-maintenance.has-alert .uth-kpi-number,
+[data-theme="dark"] .uth-kpi-card.kpi-maintenance.has-alert .uth-kpi-cta {
+  color: #fcd34d !important;
+}
+[data-theme="dark"] .uth-kpi-card.kpi-incident:not(.has-alert) .uth-kpi-icon-badge,
+[data-theme="dark"] .uth-kpi-card.kpi-maintenance:not(.has-alert) .uth-kpi-icon-badge {
+  background: rgba(148, 163, 184, 0.12) !important;
+  color: #94a3b8 !important;
+}
+
+/* Đẩy nút nổi Trợ lý UTH gọn nhẹ hơn chút để không lấn khu vực nội dung */
+.ai-chat-launcher,
+#aiChatToggleBtn {
+  bottom: 16px !important;
+  right: 18px !important;
+  padding: 9px 16px !important;
+  font-size: 0.86rem !important;
+}

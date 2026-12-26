@@ -151,6 +151,8 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <link rel="stylesheet" href="assets/css/ai_chat.css?v=3.1" />
   <!-- Modern Dashboard Stylesheet -->
   <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.5" />
+  <!-- Compact Student Layout Override -->
+  <link rel="stylesheet" href="assets/css/uth-compact.css?v=1.0" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');
@@ -334,7 +336,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
               <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
             </svg>
-            <span>Đăng ký tự động nhận thông báo</span>
+            <span>Nhận thông báo</span>
           </span>
         </button>
 
@@ -466,8 +468,8 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <i id="iconThemeToggle" class="fa-regular fa-moon"></i>
           </button>
 
-          <!-- Tải ứng dụng Android & iOS Quick Button -->
-          <button type="button" id="btnNavDownloadApp" class="btn btn-sm btn-outline-teal fw-700 d-inline-flex align-items-center gap-1 rounded-pill px-2 px-sm-3"
+          <!-- Tải ứng dụng Android & iOS Quick Button (chỉ hiện trên mobile/tablet vì desktop đã có ở sidebar) -->
+          <button type="button" id="btnNavDownloadApp" class="btn btn-sm btn-outline-teal fw-700 d-inline-flex d-lg-none align-items-center gap-1 rounded-pill px-2 px-sm-3"
                   title="Tải ứng dụng Android &amp; iOS" aria-label="Tải ứng dụng di động">
             <i class="fa-solid fa-mobile-screen-button"></i>
             <span class="d-none d-sm-inline">Tải ứng dụng</span>
@@ -611,8 +613,8 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
           </div>
 
-          <!-- KPI 3: Sự cố đang xử lý (Coral Red) -->
-          <div id="cardIncidentAction" class="uth-kpi-card kpi-incident is-clickable" role="button" tabindex="0">
+          <!-- KPI 3: Sự cố đang xử lý (chỉ tô đỏ khi > 0) -->
+          <div id="cardIncidentAction" class="uth-kpi-card kpi-incident is-clickable<?= $effectiveActiveIncidentsCount > 0 ? ' has-alert' : '' ?>" role="button" tabindex="0">
             <div class="uth-kpi-top-row">
               <div>
                 <div id="metricIncidentsCount" class="uth-kpi-number"><?= $effectiveActiveIncidentsCount ?></div>
@@ -632,8 +634,8 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
           </div>
 
-          <!-- KPI 4: Bảo trì trong tuần (Amber) -->
-          <div id="cardMaintenanceAction" class="uth-kpi-card kpi-maintenance is-clickable" role="button" tabindex="0">
+          <!-- KPI 4: Bảo trì trong tuần (chỉ tô vàng khi > 0) -->
+          <div id="cardMaintenanceAction" class="uth-kpi-card kpi-maintenance is-clickable<?= $effectiveMaintenanceCount > 0 ? ' has-alert' : '' ?>" role="button" tabindex="0">
             <div class="uth-kpi-top-row">
               <div>
                 <div id="metricMaintenancesCount" class="uth-kpi-number"><?= $effectiveMaintenanceCount ?></div>
@@ -1559,7 +1561,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=5.3"></script>
+  <script src="assets/js/app.js?v=5.4"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=3.3"></script>
   <script>
