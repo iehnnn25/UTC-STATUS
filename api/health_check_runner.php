@@ -2,6 +2,37 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/service_status.php';
+require_once __DIR__ . '/../config/incident_meta.php';
+
+/**
+ * Thử kết nối bắt tay TCP (Layer 4) tới cổng dịch vụ (vd: 443 hoặc 80).
+ * Hữu ích khi trang trường chặn bot HTTP (403/405) hoặc timeout ở tầng HTTP.
+ *
+ * @return array{reachable:bool, port:int, latency_ms:float, error:?string}
+ */
+function runTcpPortProbe(string $host, int $port, float $timeoutSec = 3.0): array
+{
+    $t0 = microtime(true);
+    $errno = 0;
+    $errstr = '';
+    $fp = @fsockopen($host, $port, $errno, $errstr, $timeoutSec);
+    $latencyMs = round((microtime(true) - $t0) * 1000, 1);
+    if (is_resource($fp)) {
+        fclose($fp);
+        return [
+            'reachable'  => true,
+            'port'       => $port,
+            'latency_ms' => $latencyMs,
+            'error'      => null,
+        ];
+    }
+    return [
+        'reachable'  => false,
+        'port'       => $port,
+        'latency_ms' => $latencyMs,
+        'error'      => $errstr !== '' ? "TCP {$port}: {$errstr}" : "TCP {$port} không phản hồi",
+    ];
+}
 
 function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $changedBy): array
 {
@@ -78,11 +109,34 @@ function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $chan
         curl_close($curl);
         $latencyMs = round((microtime(true) - $startedAt) * 1000, 1);
 
-        $isHealthy = $httpCode >= 200 && $httpCode < 400;
-        $observedStatus = $isHealthy
-            ? 'operational'
-            : ($httpCode >= 500 || $httpCode === 0 ? 'major_outage' : 'degraded');
+        $isBotBlocked = in_array($httpCode, [403, 405], true);
+        $tcpProbe = null;
+        $probeMethod = 'http';
+        $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
+
+        if ($httpCode === 0 || $isBotBlocked) {
+            $tcpProbe = runTcpPortProbe((string) $parts['host'], $port, 3.0);
+            $probeMethod = 'http+tcp_fallback';
+        }
+
+        if ($httpCode >= 200 && $httpCode < 400) {
+            $isHealthy = true;
+            $observedStatus = 'operational';
+        } elseif ($isBotBlocked && $tcpProbe !== null && $tcpProbe['reachable']) {
+            // Máy chủ & cổng 443/80 vẫn mở bình thường, chỉ chặn bot HTTP HEAD -> tránh báo sập giả
+            $isHealthy = true;
+            $observedStatus = 'operational';
+        } else {
+            $isHealthy = false;
+            $observedStatus = ($httpCode >= 500 || ($httpCode === 0 && ($tcpProbe === null || !$tcpProbe['reachable'])))
+                ? 'major_outage'
+                : 'degraded';
+        }
         $statusChange = null;
+
+        $reasonNote = ($isBotBlocked && $tcpProbe !== null && $tcpProbe['reachable'])
+            ? "HTTP {$httpCode} (có thể chặn bot), TCP cổng {$port} vẫn mở ({$tcpProbe['latency_ms']}ms)"
+            : "Tự động phát hiện qua Health Check (HTTP {$httpCode}, {$latencyMs}ms)";
 
         if ($autoUpdate) {
             $pdo->beginTransaction();
@@ -91,7 +145,7 @@ function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $chan
                     $pdo,
                     $id,
                     $changedBy,
-                    "Tự động phát hiện qua Health Check (HTTP {$httpCode}, {$latencyMs}ms)",
+                    $reasonNote,
                     $observedStatus
                 );
 
@@ -123,14 +177,19 @@ function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $chan
             'service_id' => $id,
             'name' => $service['name'],
             'check_url' => $url,
+            'probe_method' => $probeMethod,
             'http_code' => $httpCode,
             'latency_ms' => $latencyMs,
+            'tcp_port' => $tcpProbe['port'] ?? null,
+            'tcp_reachable' => $tcpProbe['reachable'] ?? null,
+            'tcp_latency_ms' => $tcpProbe['latency_ms'] ?? null,
+            'bot_blocked_tcp_ok' => ($isBotBlocked && $tcpProbe !== null && $tcpProbe['reachable']),
             'is_healthy' => $isHealthy,
             'current_status' => $service['status'],
             'suggested_status' => $observedStatus,
             'effective_status' => $statusChange['new_status'] ?? $service['status'],
             'status_updated' => $statusChange !== null,
-            'error' => $curlError,
+            'error' => $curlError ?: ($tcpProbe['error'] ?? null),
         ];
     }
 

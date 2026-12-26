@@ -393,6 +393,13 @@ function renderLiveServicesList(services, searchQuery = '') {
     }
     const uptimeStr = uptimeNum.toFixed(1);
     const descText = (svc.description || '').trim() || 'Dịch vụ CNTT trực thuộc Trường ĐH Giao thông Vận tải TP.HCM';
+    const crowd = svc.crowd_signal || {};
+    const hotspotHtml = crowd.is_hotspot
+      ? `<div class="mt-1"><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill" style="font-size:0.72rem;" title="Nhiều sinh viên vừa báo lỗi dù trạng thái chính thức chưa đổi"><i class="fa-solid fa-fire-flame-curved me-1"></i>Đang có ${Number(crowd.recent_affected_count)} phản ánh gần đây</span></div>`
+      : '';
+    const locChipsHtml = Array.isArray(crowd.top_locations) && crowd.top_locations.length
+      ? `<div class="d-flex flex-wrap gap-1 mt-1">${crowd.top_locations.map(l => `<span class="badge bg-teal-soft text-teal border border-teal-subtle" style="font-size:0.7rem;"><i class="fa-solid fa-location-dot me-1"></i>${escHtml(l.location)} (${Number(l.count)})</span>`).join('')}</div>`
+      : '';
 
     return `
       <div class="uth-service-card" role="button" tabindex="0" onclick="openServiceDetailModal(${svc.id})">
@@ -406,6 +413,7 @@ function renderLiveServicesList(services, searchQuery = '') {
           <span class="uth-status-pill ${pillCls}">${pillText}</span>
         </div>
         <p class="uth-service-desc">${escHtml(descText)}</p>
+        ${hotspotHtml}${locChipsHtml}
         <div class="uth-service-card-foot">
           <span class="uth-service-group-tag">${escHtml(svc.group_name || 'Hệ thống chung')}</span>
           <span class="uth-service-uptime-meta">
@@ -1166,9 +1174,11 @@ function renderUptimeIncidentTimeline(severityKey) {
 
         <div class="d-flex flex-wrap gap-3 small text-muted bg-light p-2 rounded-2 mb-2">
           <div><i class="fa-regular fa-calendar-check me-1 text-secondary"></i>Bắt đầu: <strong>${inc.started_at}</strong></div>
+          ${inc.expected_resolved_at && !inc.resolved_at ? `<div><i class="fa-regular fa-clock me-1 text-warning"></i>Dự kiến xong (ETA): <strong class="text-dark">${escHtml(inc.expected_resolved_at)}</strong></div>` : ''}
           ${inc.resolved_at ? `<div><i class="fa-solid fa-flag-checkered me-1 text-success"></i>Đã đóng: <strong>${inc.resolved_at}</strong></div>` : ''}
           ${durationText ? `<div><i class="fa-solid fa-stopwatch me-1 text-primary"></i>Khắc phục sau: <strong class="text-dark">${durationText}</strong></div>` : ''}
         </div>
+        ${inc.workaround_note ? `<div class="small p-2 px-3 rounded-2 mb-2 border border-teal-subtle bg-teal-soft text-dark"><i class="fa-solid fa-lightbulb me-1 text-warning"></i><strong>Hướng dẫn tạm trong lúc chờ:</strong> ${escHtml(inc.workaround_note)}</div>` : ''}
 
         <div class="small mb-2 d-flex align-items-center flex-wrap gap-1">
           <span class="text-secondary fw-600 me-1">Dịch vụ ảnh hưởng:</span>
@@ -2085,7 +2095,9 @@ async function openIncidentsModal() {
               <div class="small text-muted">
                 <i class="fa-solid fa-server me-1"></i>Dịch vụ: <strong>${escHtml(inc.affected_services || 'Tất cả')}</strong>
                 &bull; Bắt đầu: ${inc.started_at}
+                ${inc.expected_resolved_at ? ` &bull; <span class="text-warning-emphasis"><i class="fa-regular fa-clock me-1"></i>ETA: <strong>${escHtml(inc.expected_resolved_at)}</strong></span>` : ''}
               </div>
+              ${inc.workaround_note ? `<div class="small mt-1 p-2 rounded bg-teal-soft border border-teal-subtle text-dark"><i class="fa-solid fa-lightbulb me-1 text-warning"></i><strong>Hướng dẫn tạm:</strong> ${escHtml(inc.workaround_note)}</div>` : ''}
             </div>
             <span class="utc-badge-status ${statusBadge}">${statusLabel}</span>
           </div>

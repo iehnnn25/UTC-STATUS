@@ -41,6 +41,7 @@ require_once __DIR__ . '/../config/maintenance_lock.php';
 require_once __DIR__ . '/../config/account_expiry.php';
 require_once __DIR__ . '/../config/incident_media.php';
 require_once __DIR__ . '/../config/incident_dedup.php';
+require_once __DIR__ . '/../config/incident_meta.php';
 require_once __DIR__ . '/../config/it_channel.php';
 
 $pdo = Database::getInstance();
@@ -424,18 +425,36 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 ) {
                     setFlash('danger', 'Vui lòng nhập tiêu đề, chọn ít nhất 1 dịch vụ bị ảnh hưởng và thông điệp ban đầu.');
                 } else {
+                    $etaAt = parseOptionalEtaDatetime((string) ($_POST['expected_resolved_at'] ?? ''));
+                    $workaround = sanitizeWorkaroundNote((string) ($_POST['workaround_note'] ?? ''));
+                    $hasEtaCols = ensureIncidentEtaWorkaroundColumns($pdo);
                     $pdo->beginTransaction();
 
-                    $stmtInc = $pdo->prepare(
-                        'INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
-                         VALUES (:title, :severity, :status, NOW(), :created_by, NOW(), NOW())'
-                    );
-                    $stmtInc->execute([
-                        ':title'      => $title,
-                        ':severity'   => $severity,
-                        ':status'     => $status,
-                        ':created_by' => $adminId,
-                    ]);
+                    if ($hasEtaCols) {
+                        $stmtInc = $pdo->prepare(
+                            'INSERT INTO incidents (title, severity, status, started_at, expected_resolved_at, workaround_note, created_by, created_at, updated_at)
+                             VALUES (:title, :severity, :status, NOW(), :eta_at, :workaround, :created_by, NOW(), NOW())'
+                        );
+                        $stmtInc->execute([
+                            ':title'      => $title,
+                            ':severity'   => $severity,
+                            ':status'     => $status,
+                            ':eta_at'     => $etaAt,
+                            ':workaround' => $workaround,
+                            ':created_by' => $adminId,
+                        ]);
+                    } else {
+                        $stmtInc = $pdo->prepare(
+                            'INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
+                             VALUES (:title, :severity, :status, NOW(), :created_by, NOW(), NOW())'
+                        );
+                        $stmtInc->execute([
+                            ':title'      => $title,
+                            ':severity'   => $severity,
+                            ':status'     => $status,
+                            ':created_by' => $adminId,
+                        ]);
+                    }
                     $incidentId = (int) $pdo->lastInsertId();
 
                     $stmtRel    = $pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:inc_id, :svc_id)');
@@ -499,6 +518,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 ) {
                     setFlash('danger', 'Vui lòng nhập đầy đủ tiêu đề, mức độ hợp lệ và chọn ít nhất 1 dịch vụ bị ảnh hưởng.');
                 } else {
+                    $etaAt = parseOptionalEtaDatetime((string) ($_POST['expected_resolved_at'] ?? ''));
+                    $workaround = sanitizeWorkaroundNote((string) ($_POST['workaround_note'] ?? ''));
+                    $hasEtaCols = ensureIncidentEtaWorkaroundColumns($pdo);
                     $pdo->beginTransaction();
 
                     $chkStmt = $pdo->prepare('SELECT id, title FROM incidents WHERE id = :id FOR UPDATE');
@@ -511,14 +533,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $oldSvcStmt->execute([':inc_id' => $incidentId]);
                     $oldServiceIds = array_map('intval', $oldSvcStmt->fetchAll(PDO::FETCH_COLUMN));
 
-                    $stmtUpdInc = $pdo->prepare(
-                        'UPDATE incidents SET title = :title, severity = :severity, updated_at = NOW() WHERE id = :id'
-                    );
-                    $stmtUpdInc->execute([
-                        ':title'    => $title,
-                        ':severity' => $severity,
-                        ':id'       => $incidentId,
-                    ]);
+                    if ($hasEtaCols) {
+                        $stmtUpdInc = $pdo->prepare(
+                            'UPDATE incidents SET title = :title, severity = :severity, expected_resolved_at = :eta_at, workaround_note = :workaround, updated_at = NOW() WHERE id = :id'
+                        );
+                        $stmtUpdInc->execute([
+                            ':title'      => $title,
+                            ':severity'   => $severity,
+                            ':eta_at'     => $etaAt,
+                            ':workaround' => $workaround,
+                            ':id'         => $incidentId,
+                        ]);
+                    } else {
+                        $stmtUpdInc = $pdo->prepare(
+                            'UPDATE incidents SET title = :title, severity = :severity, updated_at = NOW() WHERE id = :id'
+                        );
+                        $stmtUpdInc->execute([
+                            ':title'    => $title,
+                            ':severity' => $severity,
+                            ':id'       => $incidentId,
+                        ]);
+                    }
 
                     $pdo->prepare('DELETE FROM incident_services WHERE incident_id = :inc_id')->execute([':inc_id' => $incidentId]);
                     $stmtRel = $pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:inc_id, :svc_id)');
@@ -1831,6 +1866,7 @@ $servicesStmt = $pdo->query(
 $services = $servicesStmt->fetchAll();
 
 // Fetch Incidents with updates
+ensureIncidentEtaWorkaroundColumns($pdo);
 $incidentsStmt = $pdo->query(
     'SELECT i.*, u.username AS creator_name,
             GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ", ") AS affected_services,
@@ -2759,6 +2795,19 @@ $aiSettings = loadAiSettings();
                             </option>
                           <?php endforeach; ?>
                         </select>
+                      </div>
+                      <div class="row g-2 mb-2">
+                        <div class="col-md-5">
+                          <label class="form-label small fw-600">Dự kiến khắc phục (ETA, tùy chọn)</label>
+                          <input type="datetime-local" name="expected_resolved_at" class="form-control"
+                                 value="<?= !empty($inc['expected_resolved_at']) ? date('Y-m-d\TH:i', strtotime((string)$inc['expected_resolved_at'])) : '' ?>" />
+                        </div>
+                        <div class="col-md-7">
+                          <label class="form-label small fw-600">Hướng dẫn xử lý tạm cho SV (tùy chọn)</label>
+                          <input type="text" name="workaround_note" maxlength="500" class="form-control"
+                                 value="<?= htmlspecialchars((string)($inc['workaround_note'] ?? '')) ?>"
+                                 placeholder="VD: Dùng chế độ ẩn danh / chuyển sang mạng 4G tạm thời..." />
+                        </div>
                       </div>
                     </div>
                     <div class="modal-footer border-0">
@@ -5066,6 +5115,16 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div class="mb-3">
               <label class="form-label small fw-600">Thông báo gửi người dùng <span class="text-danger">*</span></label>
               <textarea name="message" class="form-control" rows="3" required placeholder="Đội ngũ kỹ thuật đang kiểm tra xử lý..."></textarea>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-md-5">
+                <label class="form-label small fw-600">Dự kiến khắc phục (ETA, tùy chọn)</label>
+                <input type="datetime-local" name="expected_resolved_at" class="form-control" />
+              </div>
+              <div class="col-md-7">
+                <label class="form-label small fw-600">Hướng dẫn xử lý tạm cho SV (tùy chọn)</label>
+                <input type="text" name="workaround_note" maxlength="500" class="form-control" placeholder="VD: Thử chế độ ẩn danh hoặc chụp minh chứng nếu sát hạn nộp..." />
+              </div>
             </div>
             <input type="hidden" name="notify_subscribers_present" value="1" />
             <div class="form-check">

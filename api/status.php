@@ -18,6 +18,8 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/service_status.php';
 require_once __DIR__ . '/../config/account_expiry.php';
+require_once __DIR__ . '/../config/incident_dedup.php';
+require_once __DIR__ . '/../config/incident_meta.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -93,6 +95,7 @@ try {
 
     // Attach unified 90-day uptime analytics (khớp hoàn toàn với Admin Dashboard)
     $unifiedUptime = computeServicesUptimeAnalytics($pdo, $allServices);
+    $crowdSignals = getServiceCrowdSignals($pdo, 60, 3);
 
     $todayTs = strtotime(date('Y-m-d'));
     foreach ($allServices as &$svc) {
@@ -103,6 +106,12 @@ try {
         $svc['dot_color']    = $info['dot'];
 
         $sid = (int) $svc['id'];
+        $svc['crowd_signal'] = $crowdSignals[$sid] ?? [
+            'open_report_count'     => 0,
+            'recent_affected_count' => 0,
+            'is_hotspot'            => false,
+            'top_locations'         => [],
+        ];
         $bars = [];
         for ($b = 44; $b >= 0; $b--) {
             $d1 = date('Y-m-d', $todayTs - (($b * 2 + 1) * 86400));

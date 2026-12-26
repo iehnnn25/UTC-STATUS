@@ -684,3 +684,86 @@ function getIncidentReportRateLimitWaitSeconds(
     $unlockTs = $oldestTs + ($windowMinutes * 60);
     return max(1, $unlockTs - time());
 }
+
+/**
+ * Tổng hợp tín hiệu phản ánh đám đông ("chống xanh giả") & điểm nóng theo khu vực (Wi-Fi/tòa nhà)
+ * cho từng dịch vụ trong cửa sổ thời gian gần nhất.
+ *
+ * @return array<int,array{open_report_count:int,recent_affected_count:int,is_hotspot:bool,top_locations:array<int,array{location:string,count:int}>}>
+ */
+function getServiceCrowdSignals(PDO $pdo, int $windowMinutes = 60, int $alertThreshold = 3): array
+{
+    ensureIncidentReportSupportersTable($pdo);
+
+    $stmt = $pdo->prepare(
+        "SELECT ir.id, ir.service_id, ir.location, ir.created_at, ir.updated_at,
+                COALESCE(sup.sup_cnt, 0) AS sup_cnt
+         FROM incident_reports ir
+         LEFT JOIN (
+             SELECT report_id, COUNT(*) AS sup_cnt
+             FROM incident_report_supporters
+             GROUP BY report_id
+         ) sup ON sup.report_id = ir.id
+         WHERE ir.status NOT IN ('resolved', 'rejected')
+           AND ir.service_id IS NOT NULL
+           AND (ir.created_at >= DATE_SUB(NOW(), INTERVAL :win1 MINUTE)
+                OR ir.updated_at >= DATE_SUB(NOW(), INTERVAL :win2 MINUTE))"
+    );
+    $win = max(5, $windowMinutes);
+    $stmt->bindValue(':win1', $win, PDO::PARAM_INT);
+    $stmt->bindValue(':win2', $win, PDO::PARAM_INT);
+    $stmt->execute();
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    static $genericLocations = [
+        'he thong truc tuyen',
+        'khuon vien truong',
+        'chua ro',
+        'online',
+        'n a',
+        '',
+    ];
+
+    $signals = [];
+    $locBuckets = [];
+    foreach ($rows as $row) {
+        $sid = (int) ($row['service_id'] ?? 0);
+        if ($sid <= 0) {
+            continue;
+        }
+        $affected = 1 + (int) ($row['sup_cnt'] ?? 0);
+        if (!isset($signals[$sid])) {
+            $signals[$sid] = [
+                'open_report_count'     => 0,
+                'recent_affected_count' => 0,
+                'is_hotspot'            => false,
+                'top_locations'         => [],
+            ];
+        }
+        $signals[$sid]['open_report_count']++;
+        $signals[$sid]['recent_affected_count'] += $affected;
+
+        $locRaw = trim((string) ($row['location'] ?? ''));
+        $locNorm = normalizeIncidentMatchText($locRaw);
+        if ($locRaw !== '' && !in_array($locNorm, $genericLocations, true)) {
+            $locKey = mb_substr($locRaw, 0, 80, 'UTF-8');
+            $locBuckets[$sid][$locKey] = ($locBuckets[$sid][$locKey] ?? 0) + $affected;
+        }
+    }
+
+    foreach ($signals as $sid => &$sig) {
+        $sig['is_hotspot'] = ($sig['recent_affected_count'] >= max(1, $alertThreshold));
+        if (!empty($locBuckets[$sid])) {
+            arsort($locBuckets[$sid]);
+            foreach (array_slice($locBuckets[$sid], 0, 3, true) as $locName => $cnt) {
+                $sig['top_locations'][] = [
+                    'location' => (string) $locName,
+                    'count'    => (int) $cnt,
+                ];
+            }
+        }
+    }
+    unset($sig);
+
+    return $signals;
+}

@@ -391,16 +391,24 @@ function getSystemMetrics(PDO $pdo): array {
     $avgUptime = round((float) $uptimeAnalytics['system_avg_uptime'], 2);
 
     // 3. Sự cố đang hoạt động (Active incidents)
+    if (!function_exists('ensureIncidentEtaWorkaroundColumns')) {
+        require_once __DIR__ . '/incident_meta.php';
+    }
+    $hasEtaCols = ensureIncidentEtaWorkaroundColumns($pdo);
+    $etaSelectSql = $hasEtaCols
+        ? 'i.expected_resolved_at, i.workaround_note,'
+        : 'NULL AS expected_resolved_at, NULL AS workaround_note,';
     $stmtInc = $pdo->query(
-        'SELECT i.id, i.title, i.severity, i.status, i.started_at, i.resolved_at, i.updated_at,
-                GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ", ") AS affected_services,
+        "SELECT i.id, i.title, i.severity, i.status, i.started_at, i.resolved_at, i.updated_at,
+                {$etaSelectSql}
+                GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR \", \") AS affected_services,
                 GROUP_CONCAT(DISTINCT s.id) AS affected_service_ids
          FROM incidents i
          LEFT JOIN incident_services isc ON isc.incident_id = i.id
          LEFT JOIN services s            ON s.id = isc.service_id
-         WHERE i.status != "resolved"
+         WHERE i.status != \"resolved\"
          GROUP BY i.id
-         ORDER BY i.started_at DESC'
+         ORDER BY i.started_at DESC"
     );
     $activeIncidents = $stmtInc->fetchAll(PDO::FETCH_ASSOC);
 

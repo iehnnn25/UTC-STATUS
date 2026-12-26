@@ -2180,6 +2180,13 @@ $publicFeedItems = array_slice($publicFeedItems, 0, 5);
               Hiện chưa có mục nào trong nhóm này.
             </div>
           </div>
+          <div class="mt-2 pt-2 d-flex justify-content-between align-items-center flex-wrap gap-2" style="border-top:1px solid rgba(15,110,102,0.14);">
+            <span style="font-size:0.78rem;color:var(--auth-muted,#475569);">Cần kiểm tra gấp? Không cần đăng nhập.</span>
+            <a href="../status.php" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#0F6E66;color:#fff;font-size:0.78rem;font-weight:700;text-decoration:none;">
+              <span>Xem trực tiếp 9 dịch vụ</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </a>
+          </div>
         </div>
       </section>
 

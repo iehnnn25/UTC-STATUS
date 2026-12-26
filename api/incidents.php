@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/service_status.php';
+require_once __DIR__ . '/../config/incident_meta.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -32,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 try {
     $pdo = Database::getInstance();
+    ensureIncidentEtaWorkaroundColumns($pdo);
 
     // ── Input sanitization ────────────────────────────────────
     $page     = max(1, (int) ($_GET['page']     ?? 1));
@@ -76,7 +78,7 @@ try {
 
     $stmt = $pdo->prepare(
         "SELECT i.id, i.title, i.severity, i.status,
-                i.started_at, i.resolved_at, i.updated_at,
+                i.started_at, i.resolved_at, i.expected_resolved_at, i.workaround_note, i.updated_at,
                 GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ', ') AS affected_services
          FROM incidents i
          LEFT JOIN incident_services isc ON isc.incident_id = i.id

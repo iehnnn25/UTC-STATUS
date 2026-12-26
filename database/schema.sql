@@ -115,6 +115,8 @@ CREATE TABLE IF NOT EXISTS `incidents` (
     `status`      ENUM('investigating','identified','monitoring','resolved') NOT NULL DEFAULT 'investigating',
     `started_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `resolved_at` DATETIME     DEFAULT NULL,
+    `expected_resolved_at` DATETIME DEFAULT NULL COMMENT 'Thời gian dự kiến khắc phục (ETA)',
+    `workaround_note` VARCHAR(500) DEFAULT NULL COMMENT 'Hướng dẫn xử lý tạm cho sinh viên',
     `created_by`  INT          UNSIGNED DEFAULT NULL,
     `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
