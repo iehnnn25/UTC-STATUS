@@ -274,6 +274,27 @@ CREATE TABLE IF NOT EXISTS `incident_reports` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
+-- 13B. INCIDENT_REPORT_SUPPORTERS (Gộp báo cáo trùng / "Tôi cũng gặp lỗi này +1")
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `incident_report_supporters` (
+    `id`              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `report_id`       INT UNSIGNED NOT NULL,
+    `user_id`         INT UNSIGNED DEFAULT NULL,
+    `student_code`    VARCHAR(50) DEFAULT NULL,
+    `supporter_name`  VARCHAR(100) NOT NULL,
+    `supporter_email` VARCHAR(150) NOT NULL,
+    `note`            VARCHAR(255) DEFAULT NULL,
+    `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_irs_report_email` (`report_id`, `supporter_email`),
+    KEY `idx_irs_email` (`supporter_email`),
+    KEY `idx_irs_code` (`student_code`),
+    CONSTRAINT `fk_irs_report`
+        FOREIGN KEY (`report_id`) REFERENCES `incident_reports` (`id`)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
 -- 10. PASSWORD RESET REQUESTS (Yêu cầu cấp lại mật khẩu cho sinh viên)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `password_reset_requests` (

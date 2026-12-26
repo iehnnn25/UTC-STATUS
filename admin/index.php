@@ -40,6 +40,7 @@ require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
 require_once __DIR__ . '/../config/account_expiry.php';
 require_once __DIR__ . '/../config/incident_media.php';
+require_once __DIR__ . '/../config/incident_dedup.php';
 require_once __DIR__ . '/../config/it_channel.php';
 
 $pdo = Database::getInstance();
@@ -1459,19 +1460,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $upStmt->execute([':status' => $newStatus, ':note' => $adminNote, ':id' => $reportId]);
 
                 $emailMsg = '';
-                $reporterEmail = trim((string) ($rep['reporter_email'] ?? ''));
-                if ($newStatus === 'resolved' && $previousStatus !== 'resolved' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
-                    $mailRes = sendFifoResolvedEmail(
-                        $reporterEmail,
-                        (string) ($rep['reporter_name'] ?? 'Sinh viên UTH'),
-                        $reportId,
-                        (string) $rep['title'],
-                        (string) ($rep['service_name'] ?? 'Hệ thống chung'),
-                        $adminNote
-                    );
-                    $emailMsg = !empty($mailRes['ok'])
-                        ? " Đã tự động gửi email thông báo hoàn thành tới {$reporterEmail}."
-                        : " Không thể gửi email tới {$reporterEmail}: " . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . '.';
+                $recipients = getReportAllRecipients($pdo, $reportId);
+                if ($newStatus === 'resolved' && $previousStatus !== 'resolved' && !empty($recipients)) {
+                    $sentCnt = 0;
+                    foreach ($recipients as $rcp) {
+                        $mailRes = sendFifoResolvedEmail(
+                            $rcp['email'],
+                            $rcp['name'],
+                            $reportId,
+                            (string) $rep['title'],
+                            (string) ($rep['service_name'] ?? 'Hệ thống chung'),
+                            $adminNote
+                        );
+                        if (!empty($mailRes['ok'])) {
+                            $sentCnt++;
+                        }
+                    }
+                    $emailMsg = $sentCnt > 0
+                        ? " Đã tự động gửi email thông báo hoàn thành tới {$sentCnt}/" . count($recipients) . ' người bị ảnh hưởng.'
+                        : ' (Chưa gửi được email thông báo hoàn thành.)';
                 }
 
                 logAction($pdo, $adminId, $adminName, 'update_fifo_incident', 'incident_report', $reportId, "Đổi trạng thái sự cố FIFO [#{$reportId}] sang [{$newStatus}] - Ghi chú: {$adminNote}");
@@ -1509,20 +1516,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $upStmt->execute([':status' => $replyStatus, ':note' => $quickReply, ':id' => $reportId]);
 
                 $emailMsg = '';
-                $reporterEmail = trim((string) ($rep['reporter_email'] ?? ''));
-                if (filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
-                    $mailRes = sendFifoQuickReplyEmail(
-                        $reporterEmail,
-                        (string) ($rep['reporter_name'] ?? 'Sinh viên UTH'),
-                        $reportId,
-                        (string) $rep['title'],
-                        (string) ($rep['service_name'] ?? 'Hệ thống chung'),
-                        $quickReply,
-                        $replyStatus
-                    );
-                    $emailMsg = !empty($mailRes['ok'])
-                        ? " Đã gửi email phản hồi tới {$reporterEmail}."
-                        : ' (Chưa gửi được email: ' . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . ')';
+                $recipients = getReportAllRecipients($pdo, $reportId);
+                if (!empty($recipients)) {
+                    $sentCnt = 0;
+                    foreach ($recipients as $rcp) {
+                        $mailRes = sendFifoQuickReplyEmail(
+                            $rcp['email'],
+                            $rcp['name'],
+                            $reportId,
+                            (string) $rep['title'],
+                            (string) ($rep['service_name'] ?? 'Hệ thống chung'),
+                            $quickReply,
+                            $replyStatus
+                        );
+                        if (!empty($mailRes['ok'])) {
+                            $sentCnt++;
+                        }
+                    }
+                    $emailMsg = $sentCnt > 0
+                        ? " Đã gửi email phản hồi tới {$sentCnt}/" . count($recipients) . ' người bị ảnh hưởng.'
+                        : ' (Chưa gửi được email phản hồi.)';
                 }
 
                 logAction($pdo, $adminId, $adminName, 'quick_reply_fifo_incident', 'incident_report', $reportId, "Phản hồi nhanh báo cáo #{$reportId} [{$replyStatus}]: {$quickReply}");
@@ -1962,6 +1975,19 @@ $fifoIncidentsStmt = $pdo->query('
         ir.created_at ASC
 ');
 $fifoIncidents = $fifoIncidentsStmt->fetchAll();
+$fifoReportIds = array_map(static fn($r) => (int) $r['id'], $fifoIncidents);
+$fifoSupporterCounts = getSupporterCountsMap($pdo, $fifoReportIds);
+$fifoSupportersMap = getSupportersMapByReportIds($pdo, $fifoReportIds);
+$pendingAffectedFifo = 0;
+foreach ($fifoIncidents as &$fiRow) {
+    $fSupCnt = $fifoSupporterCounts[(int) $fiRow['id']] ?? 0;
+    $fiRow['supporter_count'] = $fSupCnt;
+    $fiRow['affected_count'] = 1 + $fSupCnt;
+    if (in_array($fiRow['status'], ['pending', 'in_progress', 'triaged', 'confirmed'], true)) {
+        $pendingAffectedFifo += (int) $fiRow['affected_count'];
+    }
+}
+unset($fiRow);
 $pendingFifoCount = count(array_filter($fifoIncidents, fn($r) => in_array($r['status'], ['pending', 'in_progress', 'triaged', 'confirmed'], true)));
 
 // ── 8. Fetch AI Assistant Settings ───────────────────────────────────────────
@@ -4051,6 +4077,11 @@ $aiSettings = loadAiSettings();
               <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportFifoReportsCsv()" title="Xuất danh sách hàng đợi FIFO đang hiển thị ra file Excel (.xls)">
                 <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
               </button>
+              <?php if ($pendingAffectedFifo > $pendingFifoCount): ?>
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-1-5 rounded-pill fw-700" title="Tổng số người bị ảnh hưởng trên các sự cố đang chờ xử lý (đã tránh trùng hàng đợi)">
+                  <i class="fa-solid fa-users me-1"></i><?= $pendingAffectedFifo ?> người đang ảnh hưởng
+                </span>
+              <?php endif; ?>
               <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1-5 rounded-pill fw-700">
                 <i class="fa-solid fa-clock me-1"></i><?= $pendingFifoCount ?> sự cố chờ xử lý
               </span>
@@ -4178,7 +4209,22 @@ $aiSettings = loadAiSettings();
 
                       <!-- Cột 5: Tiêu Đề & Chi Tiết -->
                       <td>
-                        <div class="fw-700 text-dark mb-1"><?= htmlspecialchars($rep['title']) ?></div>
+                        <?php
+                          $repAffectedCnt = (int) ($rep['affected_count'] ?? 1);
+                          $repSupCnt = (int) ($rep['supporter_count'] ?? 0);
+                        ?>
+                        <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+                          <span class="fw-700 text-dark"><?= htmlspecialchars($rep['title']) ?></span>
+                          <?php if ($repAffectedCnt >= 2): ?>
+                            <button type="button"
+                                    class="btn badge border px-2 py-1 <?= $repAffectedCnt >= 5 ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-warning-subtle text-warning-emphasis border-warning-subtle' ?>"
+                                    style="font-size: 0.72rem;"
+                                    onclick="openViewFifoModal(<?= (int)$rep['id'] ?>)"
+                                    title="Bấm xem danh sách <?= $repSupCnt ?> người cùng gặp lỗi này">
+                              <i class="fa-solid fa-users me-1"></i><?= $repAffectedCnt ?> người ảnh hưởng (+<?= $repSupCnt ?>)
+                            </button>
+                          <?php endif; ?>
+                        </div>
                         <div class="small text-secondary mb-1" style="max-width: 320px; line-height: 1.4;">
                           <?= nl2br(htmlspecialchars($rep['description'])) ?>
                         </div>
@@ -5317,6 +5363,27 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div id="fifoDetailAdminNote" class="p-3 rounded border" style="background: var(--green-box-bg); border-color: var(--green-mint-border) !important; white-space: pre-wrap;"></div>
           </div>
 
+          <div id="fifoDetailSupportersWrap" class="mb-3 d-none">
+            <label class="form-label small fw-700 text-warning-emphasis text-uppercase">
+              <i class="fa-solid fa-users me-1"></i>Người cùng gặp lỗi này (<span id="fifoDetailSupportersCount">0</span> người báo cùng • tổng <span id="fifoDetailAffectedTotal">1</span> người bị ảnh hưởng)
+            </label>
+            <div class="table-responsive border rounded bg-white">
+              <table class="table table-sm align-middle mb-0" style="font-size: 0.82rem;">
+                <thead class="table-light">
+                  <tr>
+                    <th>Họ tên</th>
+                    <th>MSSV</th>
+                    <th>Email</th>
+                    <th>Ghi chú thêm</th>
+                    <th>Thời gian</th>
+                  </tr>
+                </thead>
+                <tbody id="fifoDetailSupportersBody"></tbody>
+              </table>
+            </div>
+            <div class="form-text small">Khi bạn bấm <strong>Xử lý → Đã hoàn thành</strong> hoặc <strong>Phản hồi nhanh</strong>, hệ thống tự động gửi email cho người báo gốc và toàn bộ danh sách này.</div>
+          </div>
+
           <div id="fifoDetailScreenshotWrap" class="d-none">
             <label class="form-label small fw-700 text-muted text-uppercase">Ảnh chụp màn hình đính kèm <span id="fifoDetailScreenshotCount" class="badge bg-info-subtle text-info-emphasis ms-1"></span></label>
             <div id="fifoDetailScreenshotGrid" class="row g-2 border rounded p-2 bg-light"></div>
@@ -5754,6 +5821,9 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             'severity'        => (string) ($rep['severity'] ?? 'medium'),
             'admin_note'      => (string) ($rep['admin_note'] ?? ''),
             'created_at'      => date('H:i:s - d/m/Y', strtotime((string) $rep['created_at'])),
+            'supporter_count' => (int) ($rep['supporter_count'] ?? 0),
+            'affected_count'  => (int) ($rep['affected_count'] ?? 1),
+            'supporters'      => $fifoSupportersMap[$fid] ?? [],
             'screenshot_data' => $repShots[0] ?? '',
             'screenshots'     => $repShots,
         ];
@@ -5791,6 +5861,32 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       noteWrap.classList.remove('d-none');
     } else {
       noteWrap.classList.add('d-none');
+    }
+
+    const supWrap = document.getElementById('fifoDetailSupportersWrap');
+    const supBody = document.getElementById('fifoDetailSupportersBody');
+    const supCntEl = document.getElementById('fifoDetailSupportersCount');
+    const affTotalEl = document.getElementById('fifoDetailAffectedTotal');
+    const supporters = Array.isArray(item.supporters) ? item.supporters : [];
+    if (supWrap && supBody) {
+      if (supporters.length > 0) {
+        if (supCntEl) supCntEl.textContent = String(supporters.length);
+        if (affTotalEl) affTotalEl.textContent = String(Number(item.affected_count) || (1 + supporters.length));
+        supBody.innerHTML = '';
+        supporters.forEach((s) => {
+          const tr = document.createElement('tr');
+          [s.supporter_name || '', s.student_code || '—', s.supporter_email || '', s.note || '—', s.created_at_fmt || ''].forEach((val) => {
+            const td = document.createElement('td');
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          supBody.appendChild(tr);
+        });
+        supWrap.classList.remove('d-none');
+      } else {
+        supBody.innerHTML = '';
+        supWrap.classList.add('d-none');
+      }
     }
 
     const shotWrap = document.getElementById('fifoDetailScreenshotWrap');
@@ -6099,13 +6195,14 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
         item.title || '',
         item.severity || '',
         item.status || '',
+        Number(item.affected_count) || 1,
         item.admin_note || '',
         item.created_at || ''
       ]);
 
     downloadCsvFile(
       'Hang_Doi_Su_Co_FIFO_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
-      ['ID', 'Người Báo', 'Mã SV', 'Email', 'Dịch Vụ', 'Vị Trí', 'Tiêu Đề', 'Mức Độ', 'Trạng Thái', 'Ghi Chú IT', 'Thời Gian Gửi'],
+      ['ID', 'Người Báo', 'Mã SV', 'Email', 'Dịch Vụ', 'Vị Trí', 'Tiêu Đề', 'Mức Độ', 'Trạng Thái', 'Số Người Ảnh Hưởng', 'Ghi Chú IT', 'Thời Gian Gửi'],
       rowsToExport
     );
   }

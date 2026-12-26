@@ -10,6 +10,7 @@ require_once __DIR__ . '/auth_guard.php';
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/incident_media.php';
+require_once __DIR__ . '/../config/incident_dedup.php';
 require_once __DIR__ . '/../config/account_expiry.php';
 require_once __DIR__ . '/../config/it_channel.php';
 
@@ -71,6 +72,7 @@ try {
     $pdo->exec('SET NAMES utf8mb4');
     purgeExpiredStudentAccounts($pdo);
     ensureIncidentReportScreenshotColumn($pdo);
+    $hasSupportersTbl = ensureIncidentReportSupportersTable($pdo);
 
     $userId = (int) ($_SESSION['admin_id'] ?? 0);
     $uStmt = $pdo->prepare('SELECT id, username, full_name, email, role FROM users WHERE id = :id LIMIT 1');
@@ -103,7 +105,7 @@ try {
         }
     }
 
-    // Lấy toàn bộ báo cáo gắn với tài khoản đang đăng nhập (email hoặc mã sinh viên)
+    // Lấy toàn bộ báo cáo do sinh viên gửi trực tiếp HOẶC đã bấm "Tôi cũng gặp lỗi này (+1)"
     $clauses = [];
     $params  = [];
     if ($userEmail !== '') {
@@ -113,6 +115,18 @@ try {
     if ($username !== '') {
         $clauses[] = "(ir.student_code IS NOT NULL AND TRIM(ir.student_code) <> '' AND LOWER(TRIM(ir.student_code)) = :ucode)";
         $params[':ucode'] = strtolower($username);
+    }
+    if ($hasSupportersTbl && ($userEmail !== '' || $username !== '')) {
+        $supConds = [];
+        if ($userEmail !== '') {
+            $supConds[] = 'LOWER(TRIM(sup.supporter_email)) = :suemail';
+            $params[':suemail'] = $userEmail;
+        }
+        if ($username !== '') {
+            $supConds[] = "(sup.student_code IS NOT NULL AND TRIM(sup.student_code) <> '' AND LOWER(TRIM(sup.student_code)) = :sucode)";
+            $params[':sucode'] = strtolower($username);
+        }
+        $clauses[] = 'EXISTS (SELECT 1 FROM incident_report_supporters sup WHERE sup.report_id = ir.id AND (' . implode(' OR ', $supConds) . '))';
     }
 
     $rows = [];
@@ -133,6 +147,8 @@ try {
         $stmt->execute($params);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
+
+    $supporterCounts = getSupporterCountsMap($pdo, array_map(static fn($r) => (int) $r['id'], $rows));
 
     $statusFilter = trim((string) ($_GET['status'] ?? 'all'));
     $counts = [
@@ -174,10 +190,17 @@ try {
         $updatedAt = (string) ($row['updated_at'] ?? $createdAt);
 
         $rowScreenshots = decodeIncidentScreenshotsFromStorage($row['screenshot_data'] ?? null);
+        $origEmailRow = strtolower(trim((string) ($row['reporter_email'] ?? '')));
+        $origCodeRow = strtolower(trim((string) ($row['student_code'] ?? '')));
+        $isOwner = ($userEmail !== '' && $origEmailRow === $userEmail) || ($username !== '' && $origCodeRow === strtolower($username));
+        $supCnt = $supporterCounts[$rid] ?? 0;
         $reports[] = [
             'id'                   => $rid,
             'fifo_rank'            => $isUnresolved ? ($fifoRanks[$rid] ?? '-') : '-',
             'is_unresolved'        => $isUnresolved,
+            'is_co_reporter'       => !$isOwner,
+            'supporter_count'      => $supCnt,
+            'affected_count'       => 1 + $supCnt,
             'student_code'         => (string) ($row['student_code'] ?? $username),
             'reporter_name'        => (string) ($row['reporter_name'] ?? ''),
             'reporter_email'       => (string) ($row['reporter_email'] ?? ''),

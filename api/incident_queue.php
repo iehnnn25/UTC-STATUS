@@ -16,6 +16,7 @@ require_once __DIR__ . '/../config/maintenance_lock.php';
 require_once __DIR__ . '/../config/mobile_auth.php';
 require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/incident_media.php';
+require_once __DIR__ . '/../config/incident_dedup.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -70,14 +71,19 @@ if ($method === 'GET') {
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $reportIds = array_map(static fn($r) => (int) $r['id'], $rows);
+        $supporterCounts = getSupporterCountsMap($pdo, $reportIds);
+        $includeSupporters = (($_GET['include_supporters'] ?? '') === '1');
+        $supportersByReport = $includeSupporters ? getSupportersMapByReportIds($pdo, $reportIds) : [];
 
         $fifoRank = 1;
         $items = [];
         $counts = [
-            'total'       => count($rows),
-            'pending'     => 0,
-            'in_progress' => 0,
-            'resolved'    => 0,
+            'total'          => count($rows),
+            'pending'        => 0,
+            'in_progress'    => 0,
+            'resolved'       => 0,
+            'total_affected' => 0,
         ];
 
         $now = time();
@@ -138,10 +144,16 @@ if ($method === 'GET') {
             $waitTimeStr = $diffMins < 60 ? "{$diffMins} phút trước" : (int) floor($diffMins / 60) . 'h ' . ($diffMins % 60) . 'm trước';
 
             $rowScreenshots = decodeIncidentScreenshotsFromStorage($row['screenshot_data'] ?? null);
-            $items[] = [
-                'id'                   => (int) $row['id'],
+            $rid = (int) $row['id'];
+            $supCnt = $supporterCounts[$rid] ?? 0;
+            $affectedCnt = 1 + $supCnt;
+            $counts['total_affected'] += $affectedCnt;
+            $itemRow = [
+                'id'                   => $rid,
                 'fifo_rank'            => $rankDisplay,
                 'is_unresolved'        => $isUnresolved,
+                'supporter_count'      => $supCnt,
+                'affected_count'       => $affectedCnt,
                 'student_code'         => (string) ($row['student_code'] ?? 'N/A'),
                 'reporter_name'        => (string) $row['reporter_name'],
                 'reporter_email'       => (string) $row['reporter_email'],
@@ -167,6 +179,10 @@ if ($method === 'GET') {
                 'created_date'         => date('Y-m-d', $createdAtTs),
                 'wait_time_text'       => $waitTimeStr
             ];
+            if ($includeSupporters) {
+                $itemRow['supporters'] = $supportersByReport[$rid] ?? [];
+            }
+            $items[] = $itemRow;
         }
 
         echo json_encode([
@@ -251,38 +267,52 @@ if ($method === 'POST') {
             ':id'     => $reportId
         ]);
 
-        // Tự động gửi email thông báo cho sinh viên khi Admin phản hồi nhanh hoặc đánh dấu hoàn thành
+        // Tự động gửi email thông báo cho người báo gốc + toàn bộ sinh viên đã bấm "Tôi cũng gặp lỗi này"
         $isQuickReply = !empty($data['quick_reply']);
         $emailSent = false;
+        $notifiedCount = 0;
         $emailNote = '';
-        $reporterEmail = trim((string) ($report['reporter_email'] ?? ''));
-        if ($isQuickReply && $adminNote !== '' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
-            $mailRes = sendFifoQuickReplyEmail(
-                $reporterEmail,
-                (string) ($report['reporter_name'] ?? 'Sinh viên UTH'),
-                $reportId,
-                (string) $report['title'],
-                (string) ($report['service_name'] ?? 'Hệ thống chung'),
-                $adminNote,
-                $newStatus
-            );
-            $emailSent = !empty($mailRes['ok']);
+        $recipients = getReportAllRecipients($pdo, $reportId);
+        if ($isQuickReply && $adminNote !== '' && !empty($recipients)) {
+            $failCount = 0;
+            foreach ($recipients as $rcp) {
+                $mailRes = sendFifoQuickReplyEmail(
+                    $rcp['email'],
+                    $rcp['name'],
+                    $reportId,
+                    (string) $report['title'],
+                    (string) ($report['service_name'] ?? 'Hệ thống chung'),
+                    $adminNote,
+                    $newStatus
+                );
+                if (!empty($mailRes['ok'])) {
+                    $notifiedCount++;
+                } else {
+                    $failCount++;
+                }
+            }
+            $emailSent = ($notifiedCount > 0);
             $emailNote = $emailSent
-                ? " Đã gửi email phản hồi nhanh tới {$reporterEmail}."
-                : ' (Không thể gửi email phản hồi nhanh: ' . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . ')';
-        } elseif ($newStatus === 'resolved' && $previousStatus !== 'resolved' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
-            $mailRes = sendFifoResolvedEmail(
-                $reporterEmail,
-                (string) ($report['reporter_name'] ?? 'Sinh viên UTH'),
-                $reportId,
-                (string) $report['title'],
-                (string) ($report['service_name'] ?? 'Hệ thống chung'),
-                $adminNote
-            );
-            $emailSent = !empty($mailRes['ok']);
+                ? " Đã gửi email phản hồi nhanh tới {$notifiedCount}/" . count($recipients) . ' người bị ảnh hưởng.'
+                : ' (Không thể gửi email phản hồi nhanh tới người báo.)';
+        } elseif ($newStatus === 'resolved' && $previousStatus !== 'resolved' && !empty($recipients)) {
+            foreach ($recipients as $rcp) {
+                $mailRes = sendFifoResolvedEmail(
+                    $rcp['email'],
+                    $rcp['name'],
+                    $reportId,
+                    (string) $report['title'],
+                    (string) ($report['service_name'] ?? 'Hệ thống chung'),
+                    $adminNote
+                );
+                if (!empty($mailRes['ok'])) {
+                    $notifiedCount++;
+                }
+            }
+            $emailSent = ($notifiedCount > 0);
             $emailNote = $emailSent
-                ? " Đã gửi email báo hoàn thành tới {$reporterEmail}."
-                : ' (Không thể gửi email thông báo hoàn thành: ' . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . ')';
+                ? " Đã gửi email báo hoàn thành tới {$notifiedCount}/" . count($recipients) . ' người bị ảnh hưởng.'
+                : ' (Không thể gửi email thông báo hoàn thành tới người báo.)';
         }
 
         // Ghi nhật ký vào activity_logs
@@ -304,9 +334,10 @@ if ($method === 'POST') {
         }
 
         echo json_encode([
-            'success'    => true,
-            'email_sent' => $emailSent,
-            'message'    => "Đã cập nhật trạng thái sự cố #{$reportId} thành công!" . $emailNote
+            'success'        => true,
+            'email_sent'     => $emailSent,
+            'notified_count' => $notifiedCount,
+            'message'        => "Đã cập nhật trạng thái sự cố #{$reportId} thành công!" . $emailNote
         ], JSON_UNESCAPED_UNICODE);
         exit;
 

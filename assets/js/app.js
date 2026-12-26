@@ -122,9 +122,13 @@ document.addEventListener('DOMContentLoaded', () => {
     syncSubscribeEndpointLock();
   });
 
-  // User Incident Report Form Handler & Auto-grow Textarea & Multi-Screenshot / Conditional Wi-Fi Location
+  // User Incident Report Form Handler & Auto-grow Textarea & Multi-Screenshot / Conditional Wi-Fi Location / Duplicate Detection
   document.getElementById('formUserReport')?.addEventListener('submit', handleUserReportSubmit);
-  document.getElementById('repServiceId')?.addEventListener('change', syncReportLocationVisibility);
+  document.getElementById('repServiceId')?.addEventListener('change', () => {
+    syncReportLocationVisibility();
+    scheduleCheckSimilarReports(true);
+  });
+  document.getElementById('repTitle')?.addEventListener('input', () => scheduleCheckSimilarReports(false));
   document.getElementById('btnRemoveRepScreenshot')?.addEventListener('click', resetReportScreenshot);
   document.getElementById('repDesc')?.addEventListener('input', (e) => autoGrowTextarea(e.target));
   document.getElementById('repDesc')?.addEventListener('paste', (e) => {
@@ -1334,6 +1338,197 @@ async function handleReportScreenshotFiles(files) {
   }
 }
 
+let similarCheckTimer = null;
+let similarCheckSeq = 0;
+
+function clearSimilarReportsBox() {
+  if (similarCheckTimer) {
+    clearTimeout(similarCheckTimer);
+    similarCheckTimer = null;
+  }
+  const box = document.getElementById('repSimilarAlertBox');
+  if (box) {
+    box.classList.add('d-none');
+    box.replaceChildren();
+  }
+}
+
+function scheduleCheckSimilarReports(immediate = false) {
+  if (similarCheckTimer) {
+    clearTimeout(similarCheckTimer);
+    similarCheckTimer = null;
+  }
+  const delay = immediate ? 0 : 280;
+  similarCheckTimer = setTimeout(() => {
+    checkSimilarOpenReports();
+  }, delay);
+}
+
+async function checkSimilarOpenReports() {
+  const box = document.getElementById('repSimilarAlertBox');
+  const fieldsEl = document.getElementById('repFields');
+  if (!box || (fieldsEl && fieldsEl.hidden)) return;
+
+  const serviceEl = document.getElementById('repServiceId');
+  const titleEl = document.getElementById('repTitle');
+  const emailEl = document.getElementById('repEmail');
+
+  const serviceId = serviceEl ? serviceEl.value.trim() : '';
+  const titleVal = titleEl ? titleEl.value.trim() : '';
+  const emailVal = emailEl ? emailEl.value.trim() : '';
+
+  if (!serviceId && titleVal.length < 4) {
+    box.classList.add('d-none');
+    box.replaceChildren();
+    return;
+  }
+
+  const seq = ++similarCheckSeq;
+  const params = new URLSearchParams();
+  if (serviceId) params.set('service_id', serviceId);
+  if (titleVal) params.set('title', titleVal);
+  if (emailVal) params.set('email', emailVal);
+
+  try {
+    const res = await fetch(`api/check_similar_reports.php?${params.toString()}`, { cache: 'no-store' });
+    if (seq !== similarCheckSeq || !res.ok) return;
+    const json = await res.json();
+    if (seq !== similarCheckSeq || !json.success) return;
+
+    const activeList = Array.isArray(json.active_incidents) ? json.active_incidents : [];
+    const similarList = Array.isArray(json.similar_reports) ? json.similar_reports : [];
+
+    if (!activeList.length && !similarList.length) {
+      box.classList.add('d-none');
+      box.replaceChildren();
+      return;
+    }
+
+    let html = '';
+
+    if (activeList.length > 0) {
+      html += `
+        <div class="alert alert-danger py-2 px-3 small mb-2">
+          <div class="fw-700 mb-1"><i class="fa-solid fa-bullhorn me-1"></i>Dịch vụ này đang có sự cố chính thức được IT xử lý</div>
+          ${activeList.map((inc) => `
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span>• <strong>${escHtml(inc.title)}</strong> <span class="text-muted">(${escHtml(inc.status_label)})</span></span>
+              ${inc.started_fmt ? `<span class="text-muted" style="font-size:0.75rem;">Từ ${escHtml(inc.started_fmt)}</span>` : ''}
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    if (similarList.length > 0) {
+      html += `
+        <div class="border border-warning-subtle rounded-3 p-3 bg-warning-subtle">
+          <div class="fw-700 small text-dark mb-1">
+            <i class="fa-solid fa-users-viewfinder me-1 text-warning-emphasis"></i>Phát hiện ${similarList.length} báo cáo sự cố tương tự đang mở
+          </div>
+          <div class="small text-muted mb-2">Để tránh trùng lặp hàng đợi FIFO, nếu bạn gặp cùng lỗi hãy bấm <strong>"Tôi cũng gặp lỗi này (+1)"</strong> — hệ thống vẫn gửi thông báo cho bạn khi IT xử lý xong.</div>
+          <div class="d-flex flex-column gap-2">
+            ${similarList.map((r) => {
+              const btnHtml = r.is_original_reporter
+                ? `<span class="badge bg-secondary-subtle text-secondary-emphasis border px-2 py-1">Bạn là người báo</span>`
+                : (r.already_joined
+                    ? `<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fa-solid fa-check me-1"></i>Đã báo cùng</span>`
+                    : `<button type="button" class="btn btn-sm btn-warning fw-700 text-dark text-nowrap" onclick="joinExistingIncidentReport(${Number(r.id)}, this)"><i class="fa-solid fa-hand-point-up me-1"></i>Tôi cũng gặp lỗi này (+1)</button>`);
+              return `
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 rounded-2 bg-white border">
+                  <div class="flex-grow-1" style="min-width: 180px;">
+                    <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+                      <span class="badge bg-dark-subtle text-dark-emphasis">FIFO ${escHtml(r.fifo_rank || '-')}</span>
+                      <span class="badge ${Number(r.affected_count) >= 5 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-info-subtle text-info-emphasis border border-info-subtle'}">
+                        <i class="fa-solid fa-users me-1"></i>${Number(r.affected_count) || 1} người bị ảnh hưởng
+                      </span>
+                      ${r.is_strong_match ? '<span class="badge bg-warning text-dark">Khớp rất cao</span>' : ''}
+                    </div>
+                    <div class="fw-600 small text-dark">${escHtml(r.title)}</div>
+                    <div class="text-muted" style="font-size:0.75rem;">#${Number(r.id)} • ${escHtml(r.service_name)} • ${escHtml(r.created_at_fmt || '')}</div>
+                  </div>
+                  <div>${btnHtml}</div>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+    }
+
+    box.innerHTML = html;
+    box.classList.remove('d-none');
+  } catch {
+    // Im lặng khi kiểm tra nền lỗi mạng
+  }
+}
+
+async function joinExistingIncidentReport(reportId, btnEl) {
+  const feedback = document.getElementById('repFeedback');
+  const nameEl = document.getElementById('repName');
+  const emailEl = document.getElementById('repEmail');
+  const codeEl = document.getElementById('repStudentCode');
+  const descEl = document.getElementById('repDesc');
+  const submitBtn = document.getElementById('btnSubmitReport');
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Đang ghi nhận...';
+  }
+
+  try {
+    const res = await fetch('api/join_incident_report.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        report_id: reportId,
+        supporter_name: nameEl ? nameEl.value.trim() : '',
+        supporter_email: emailEl ? emailEl.value.trim() : '',
+        student_code: codeEl ? codeEl.value.trim() : '',
+        note: descEl ? descEl.value.trim().slice(0, 240) : ''
+      })
+    });
+    const json = await res.json();
+
+    if (res.ok && json.success) {
+      if (feedback) {
+        feedback.innerHTML = `
+          <div class="alert alert-success mt-3 mb-0">
+            <p class="fw-700 mb-2"><i class="fa-solid fa-users me-2"></i>Đã ghi nhận bạn cùng gặp sự cố</p>
+            <p class="small mb-2">${escHtml(json.message || '')}</p>
+            <dl class="row small mb-0">
+              <dt class="col-sm-4">Mã báo cáo gốc</dt><dd class="col-sm-8 fw-700">#${escHtml(json.report_id)} (FIFO ${escHtml(json.fifo_rank || '-')})</dd>
+              <dt class="col-sm-4">Người bị ảnh hưởng</dt><dd class="col-sm-8 fw-700 text-danger">${escHtml(json.affected_count)} người</dd>
+              <dt class="col-sm-4">Dịch vụ</dt><dd class="col-sm-8 mb-0">${escHtml(json.service_name || '')}</dd>
+            </dl>
+          </div>`;
+      }
+      document.getElementById('formUserReport')?.reset();
+      resetReportScreenshot();
+      clearSimilarReportsBox();
+      syncReportLocationVisibility();
+      autoGrowTextarea(document.getElementById('repDesc'));
+      const fieldsEl = document.getElementById('repFields');
+      if (fieldsEl) fieldsEl.hidden = true;
+      if (submitBtn) submitBtn.hidden = true;
+      refreshNotificationsAndMyReports();
+    } else {
+      if (feedback) {
+        feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escHtml(json.error || 'Không thể ghi nhận báo cùng.')}</div>`;
+      }
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = '<i class="fa-solid fa-hand-point-up me-1"></i>Tôi cũng gặp lỗi này (+1)';
+      }
+    }
+  } catch {
+    if (feedback) {
+      feedback.innerHTML = '<div class="alert alert-danger py-2 small">Không thể kết nối đến máy chủ.</div>';
+    }
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = '<i class="fa-solid fa-hand-point-up me-1"></i>Tôi cũng gặp lỗi này (+1)';
+    }
+  }
+}
+
 function prepareUserReportModalState() {
   const fieldsEl = document.getElementById('repFields');
   const btnEl    = document.getElementById('btnSubmitReport');
@@ -1376,6 +1571,7 @@ function prepareUserReportModalState() {
   }
 
   resetReportScreenshot();
+  clearSimilarReportsBox();
   syncReportLocationVisibility();
   autoGrowTextarea(document.getElementById('repDesc'));
 }
@@ -1444,18 +1640,27 @@ async function handleUserReportSubmit(e) {
     const json = await res.json();
 
     if (res.ok && json.success) {
-      const statusLabel = json.status === 'pending' ? 'Chờ xử lý' : json.status;
+      const statusLabel = json.status === 'pending' ? 'Chờ xử lý' : (json.status === 'in_progress' ? 'Đang xử lý' : json.status);
+      const isMerged = Boolean(json.merged);
+      const affectedLine = Number(json.affected_count) > 1
+        ? `<dt class="col-sm-4">Người bị ảnh hưởng</dt><dd class="col-sm-8 fw-700 text-danger">${escHtml(json.affected_count)} người</dd>`
+        : '';
+      const heading = isMerged
+        ? `<p class="fw-700 mb-2"><i class="fa-solid fa-code-merge me-2" aria-hidden="true"></i>Đã gộp vào báo cáo sự cố sẵn có #${escHtml(json.report_id)}</p><p class="small mb-2">${escHtml(json.message || '')}</p>`
+        : `<p class="fw-700 mb-2"><i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>Đã tiếp nhận báo cáo sự cố</p>`;
       feedback.innerHTML = `
-          <div class="alert alert-success mt-3 mb-0">
-          <p class="fw-700 mb-2"><i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>Đã tiếp nhận báo cáo sự cố</p>
+          <div class="alert ${isMerged ? 'alert-info' : 'alert-success'} mt-3 mb-0">
+          ${heading}
           <dl class="row small mb-0">
-            <dt class="col-sm-4">Mã báo cáo</dt><dd class="col-sm-8 fw-700">#${escHtml(json.report_id)}</dd>
+            <dt class="col-sm-4">Mã báo cáo</dt><dd class="col-sm-8 fw-700">#${escHtml(json.report_id)}${json.fifo_rank ? ` (FIFO ${escHtml(json.fifo_rank)})` : ''}</dd>
+            ${affectedLine}
             <dt class="col-sm-4">Trạng thái</dt><dd class="col-sm-8">${escHtml(statusLabel)}</dd>
             <dt class="col-sm-4">Dịch vụ</dt><dd class="col-sm-8 mb-0">${escHtml(json.service_name)}</dd>
           </dl>
         </div>`;
       document.getElementById('formUserReport').reset();
       resetReportScreenshot();
+      clearSimilarReportsBox();
       syncReportLocationVisibility();
       autoGrowTextarea(document.getElementById('repDesc'));
       document.getElementById('repFields').hidden = true;
@@ -2603,6 +2808,12 @@ function renderMyReportsList() {
     const fifoBadge = r.is_unresolved && r.fifo_rank && r.fifo_rank !== '-'
       ? `<span class="badge bg-dark-subtle text-dark-emphasis border">FIFO ${escHtml(r.fifo_rank)}</span>`
       : '';
+    const coRepBadge = r.is_co_reporter
+      ? `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="fa-solid fa-code-merge me-1"></i>Báo cùng</span>`
+      : '';
+    const affectedBadge = Number(r.affected_count) >= 2
+      ? `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="fa-solid fa-users me-1"></i>${Number(r.affected_count)} người ảnh hưởng</span>`
+      : '';
     const noteHtml = r.admin_note
       ? `<div class="mt-2 p-2 px-3 rounded border border-success-subtle bg-success-subtle small">
            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
@@ -2634,6 +2845,8 @@ function renderMyReportsList() {
           <div class="d-flex align-items-center flex-wrap gap-2">
             <span class="fw-800 text-teal">#${escHtml(r.id)}</span>
             ${fifoBadge}
+            ${coRepBadge}
+            ${affectedBadge}
             <span class="badge ${escHtml(r.status_badge_class || 'bg-secondary')}">${escHtml(r.status_label || r.status)}</span>
             <span class="badge ${escHtml(r.severity_badge_class || 'bg-light text-dark')}">Mức độ: ${escHtml(r.severity_label || r.severity)}</span>
           </div>

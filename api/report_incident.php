@@ -13,6 +13,7 @@ header('X-Content-Type-Options: nosniff');
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/incident_media.php';
+require_once __DIR__ . '/../config/incident_dedup.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -134,6 +135,7 @@ if (!filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
 try {
     $pdo = Database::getInstance();
     ensureIncidentReportScreenshotColumn($pdo);
+    ensureIncidentReportSupportersTable($pdo);
 
     // Kiểm tra service_id nếu có
     $serviceName = 'Hệ thống chung';
@@ -146,6 +148,69 @@ try {
         } else {
             $serviceId = null;
         }
+    }
+
+    // ── Tự động gộp báo cáo trùng lặp (cùng dịch vụ, tiêu đề tương đồng trong 24h) ──
+    $forceNew = !empty($body['force_new']);
+    if (!$forceNew) {
+        $mergeTarget = findAutoMergeTarget($pdo, $serviceId, $title, INCIDENT_DEDUP_WINDOW_HOURS);
+        if ($mergeTarget !== null) {
+            $joinRes = addIncidentReportSupporter($pdo, (int) $mergeTarget['id'], [
+                'user_id'      => !empty($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null,
+                'student_code' => $studentCode,
+                'name'         => $reporterName,
+                'email'        => $reporterEmail,
+                'note'         => $description !== '' ? mb_substr($description, 0, 240, 'UTF-8') : '',
+            ]);
+            if (!empty($joinRes['ok'])) {
+                try {
+                    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+                    $log = $pdo->prepare(
+                        'INSERT INTO activity_logs (username, action, target_type, target_id, details, ip_address, created_at)
+                         VALUES (:uname, "auto_merge_incident_report", "incident_report", :tid, :details, :ip, NOW())'
+                    );
+                    $log->execute([
+                        ':uname'   => $reporterName . ' (' . $reporterEmail . ')',
+                        ':tid'     => (int) $joinRes['report_id'],
+                        ':details' => "Tự động gộp báo cáo trùng '{$title}' vào [#{$joinRes['report_id']}] ({$serviceName}) — tổng {$joinRes['affected_count']} người bị ảnh hưởng",
+                        ':ip'      => $ip,
+                    ]);
+                } catch (Throwable $e) {
+                    error_log('[Auto Merge ActivityLog Error] ' . $e->getMessage());
+                }
+
+                http_response_code(200);
+                echo json_encode([
+                    'success'              => true,
+                    'merged'               => true,
+                    'report_id'            => $joinRes['report_id'],
+                    'screenshot_count'     => 0,
+                    'affected_count'       => $joinRes['affected_count'],
+                    'supporter_count'      => $joinRes['supporter_count'],
+                    'fifo_rank'            => $joinRes['fifo_rank'],
+                    'already_joined'       => $joinRes['already_joined'],
+                    'is_original_reporter' => $joinRes['is_original_reporter'],
+                    'service_name'         => $joinRes['service_name'],
+                    'status'               => $joinRes['status'],
+                    'title'                => $joinRes['title'],
+                    'message'              => "Hệ thống phát hiện lỗi tương tự đã được báo ở mã [#{$joinRes['report_id']}]. Đã tự động gộp để tránh trùng hàng đợi FIFO — hiện có {$joinRes['affected_count']} người cùng bị ảnh hưởng.",
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        }
+    }
+
+    // ── Chống spam tạo quá nhiều báo cáo sự cố MỚI riêng biệt ──
+    $waitSecs = getIncidentReportRateLimitWaitSeconds($pdo, $reporterEmail);
+    if ($waitSecs > 0) {
+        $waitMins = (int) ceil($waitSecs / 60);
+        http_response_code(429);
+        echo json_encode([
+            'success'             => false,
+            'retry_after_seconds' => $waitSecs,
+            'error'               => "Bạn đã gửi quá nhiều báo cáo sự cố mới liên tiếp. Vui lòng chờ khoảng {$waitMins} phút hoặc bấm 'Tôi cũng gặp lỗi này (+1)' vào báo cáo đang mở.",
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     $hasScreenshotCol = ensureIncidentReportScreenshotColumn($pdo);
@@ -198,7 +263,10 @@ try {
     http_response_code(201);
     echo json_encode([
         'success'          => true,
+        'merged'           => false,
         'report_id'        => $reportId,
+        'affected_count'   => 1,
+        'supporter_count'  => 0,
         'screenshot_count' => count($screenshots),
         'message'          => "Cảm ơn bạn đã báo cáo sự cố! Báo cáo mã [#{$reportId}] đã được tiếp nhận và chuyển đến đội ngũ IT trực vận hành.",
         'service_name'     => $serviceName,

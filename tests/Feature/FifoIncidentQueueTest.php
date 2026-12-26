@@ -26,7 +26,12 @@ class FifoIncidentQueueTest extends TestCase {
         $this->assertFalse($resInvalid['json']['success'] ?? true);
         $this->assertStringContainsString('Vui lòng điền đầy đủ', $resInvalid['json']['error'] ?? '');
 
-        // 2. Dữ liệu hợp lệ
+        // 2. Dữ liệu hợp lệ (dọn dữ liệu test cũ nếu còn sót để kiểm thử tạo báo cáo mới luôn độc lập)
+        try {
+            $pdo = \Database::getInstance();
+            $pdo->exec("DELETE FROM incident_reports WHERE reporter_email = 'ngoc.test@student.utc.edu.vn'");
+        } catch (\Throwable $e) {
+        }
         $validData = [
             'reporter_name'  => 'Nguyễn Minh Ngọc',
             'student_code'   => 'SV20261109',
