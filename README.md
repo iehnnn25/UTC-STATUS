@@ -7,7 +7,7 @@ Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Sta
 - **Website chính thức:** [https://www.uthstatus.id.vn](https://www.uthstatus.id.vn) *(tên miền gốc `uthstatus.id.vn` chuyển hướng 301 sang `www`)*
 - **Tên miền dự phòng (Railway):** [https://uth.up.railway.app](https://uth.up.railway.app)
 - **Healthcheck container:** `/health.php` (`{"status":"ok","service":"uth-status"}`)
-- **Kiểm thử tự động:** **113/113 PASS** (`1,072 assertions`, 0 lỗi, 24 bộ Unit & Feature)
+- **Kiểm thử tự động:** **115/115 PASS** (`1,096 assertions`, 0 lỗi, 25 bộ Unit & Feature)
 
 ---
 
@@ -61,9 +61,9 @@ UTC-STATUS/
 │   ├── mobile_auth.php         # Auth/OTP/Bearer token cho ứng dụng di động
 │   └── mobile_admin.php        # Quản trị từ ứng dụng di động
 ├── assets/
-│   ├── css/                    # style.css (v4.2), admin.css (v3.5), uth-modern.css (v2.5), ai_chat.css (v3.1)
+│   ├── css/                    # style.css (v4.2), admin.css (v3.5), uth-modern.css (v2.5), uth-compact.css (v1.0), ai_chat.css (v3.1)
 │   ├── img/                    # Logo chính thức UTH STATUS (light/dark SVG), uth-campus.jpg, uth-email-avatar.png
-│   └── js/                     # app.js (v5.3), admin.js (v2.1), ai_chat.js (v3.3)
+│   └── js/                     # app.js (v5.4), admin.js (v2.1), ai_chat.js (v3.3)
 ├── config/
 │   ├── database.php            # PDO Singleton, auto-seed, getClientIpAddress() sau reverse proxy
 │   ├── password_policy.php     # Chính sách mật khẩu mạnh 6 điều kiện (validateStrongPassword)
@@ -83,7 +83,7 @@ UTC-STATUS/
 │   ├── service_status.php      # Tính toán Uptime/SLA 90 ngày hợp nhất & tự động đồng bộ vòng đời lịch bảo trì
 │   ├── login_rate_limit.php    # Chống dò mật khẩu (khóa 5 phút sau 5 lần sai)
 │   └── mobile_auth.php         # Quản lý Bearer token SHA-256
-├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 113/113 PASS
+├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 115/115 PASS
 ├── status.php                  # Trang xem trực tiếp trạng thái 9 dịch vụ công khai (không cần đăng nhập)
 ├── index.php                   # Cổng trạng thái dành cho Sinh viên
 ├── it_notify.php               # Cổng Báo Tin Phòng Ban IT (2 cột đồng bộ 2 chiều)
@@ -123,6 +123,7 @@ UTC-STATUS/
 
 ### Trải nghiệm Sinh viên, Trang Công Khai & Giám sát TCP Dự phòng
 - **Trang công khai không cần đăng nhập (`status.php` & `api/public_status.php`):** Nút **`Xem trực tiếp 9 dịch vụ →`** đặt ngay trên `admin/login.php`; tự làm mới 30 giây, hỗ trợ Sáng/Tối, **không rò rỉ email/MSSV**. (`index.php` và `api/status.php` vẫn giữ nguyên bắt đăng nhập bảo mật.)
+- **Giao diện Sinh viên tinh gọn (`assets/css/uth-compact.css?v=1.0`, `app.js?v=5.4`):** Hiển thị 8/9 dịch vụ ngay màn đầu `1440×900` (mô tả 1 dòng), lược nút `Tải ứng dụng` trùng ở topbar desktop, nhãn sidebar gọn 1 dòng (`Nhận thông báo`), 4 thẻ KPI trung tính chỉ tô đỏ/vàng khi có sự cố/bảo trì (`has-alert` > 0), lịch tháng chấm màu + số nhỏ kèm tooltip (không cắt chữ & **không bị nút `Trợ lý UTH` che ngày 25–26**).
 - **Dự kiến khắc phục (ETA) & Hướng dẫn xử lý tạm (`config/incident_meta.php`):** Cột `expected_resolved_at` và `workaround_note` trên bảng `incidents`, nhập/sửa tại Admin và hiển thị trực tiếp trên `status.php` + cổng Sinh viên.
 - **Chống *"xanh giả"* & Điểm nóng Wi-Fi theo khu vực:** Thẻ dịch vụ tự cảnh báo **`Đang có X phản ánh trong 60 phút qua`** khi có `>= 3` người phản ánh/bấm `+1` dù trạng thái chính thức chưa đổi, kèm chip tòa/phòng học bị báo nhiều nhất.
 - **TCP Port Check dự phòng & Cron Endpoint:** `api/health_check_runner.php` tự thử bắt tay TCP cổng `443`/`80` bằng `fsockopen()` khi HTTP trả `403`/`405` (chặn bot) hoặc timeout. Endpoint `api/health_check_cron.php` khóa mặc định bằng `CRON_TOKEN` (`HTTP 503` khi chưa cấu hình), chỉ tự đổi sang trạng thái lỗi khi thất bại `>= 2` lần liên tiếp.
@@ -140,7 +141,8 @@ UTC-STATUS/
   - *Chỉ Admin:* `list_fifo_queue`, `list_it_announcements`, `get_system_health_report`, `update_service_status`, `resolve_fifo_report`, `quick_reply_fifo_report`, `toggle_maintenance_lock`, `create_maintenance_plan` (mọi thao tác ghi đều có **thẻ xác nhận HMAC-SHA256**).
 
 ### Kênh Phòng ban IT, Tự động Vòng đời Bảo trì & Vận hành Admin
-- **Cổng `it_notify.php` 2 cột (tự động công bố ngay — bỏ chờ Admin duyệt):** Mọi thông báo sự cố (kể cả toàn hệ thống), lịch bảo trì, cảnh báo hoặc xác nhận khôi phục do Phòng ban IT gửi qua `it_notify.php` / `api/it_channel.php` được **tự động phát hành trực tiếp** lên trang Sinh viên & đồng bộ sang `incidents`, `maintenances`, `services` ngay lập tức (vẫn có chống trùng `external_ref` và ghi Audit Log đầy đủ).
+- **Cổng `it_notify.php` 2 cột (tự động công bố ngay — bỏ chờ Admin duyệt):** Mọi thông báo sự cố (kể cả toàn hệ thống), lịch bảo trì, cảnh báo hoặc xác nhận khôi phục do Phòng ban IT gửi qua `it_notify.php` / `api/it_channel.php` được **tự động phát hành trực tiếp** lên trang Sinh viên & đồng bộ sang `incidents`, `maintenances`, `services` ngay lập tức (vẫn có chống trùng `external_ref` và ghi Audit Log đầy đủ). Bổ sung trực tiếp trên `it_notify.php`: ô **`ETA` (`expected_resolved_at`) & `Hướng dẫn xử lý tạm` (`workaround_note`)**, nút **`Sửa nhanh`** & **`Thu hồi`** bản tin gửi nhầm (tự đóng sự cố/hủy bảo trì liên kết, khôi phục dịch vụ và ghi Audit Log), và panel **`Điểm nóng sinh viên phản ánh (2 giờ gần nhất)`** kèm phòng học.
+- **Bảng Hàng đợi FIFO Admin gọn gàng (`#tab-fifo-incidents`):** Gom cột `THAO TÁC` thành nút **`Xử lý`** + **menu bánh răng (`⚙`)** (`strategy: 'fixed'`, đủ 4 mục: *Xem chi tiết*, *Phản hồi nhanh*, *Tạo Sự Cố chính thức*, *Xóa báo cáo*) và thêm dropdown **`#fifoSortSelect`** chuyển nhanh giữa **`FIFO thuần`** ↔ **`Ưu tiên ảnh hưởng (+1 & mức độ)`**.
 - **Tách bạch 2 phạm vi Bảo trì & Tự động vòng đời (`syncScheduledMaintenanceStatuses`):**
   - *Phạm vi 1 — Khóa & bảo trì chính trang web `UTH STATUS`:* Có lịch bắt đầu/kết thúc độc lập, tự khóa HTTP 503 và tự mở khóa khi hết giờ (miễn trừ `admin`, `it_staff` và `/health.php`).
   - *Phạm vi 2 — Lịch thông báo bảo trì các dịch vụ CNTT khác:* Chỉ đăng thông báo & tự chuyển trạng thái `scheduled` → `in_progress` → `completed` theo múi giờ `Asia/Ho_Chi_Minh` (không bao giờ khóa nhầm trang web `UTH STATUS`, đã gỡ nút khóa ổ khóa trên bảng lịch bảo trì dịch vụ).
@@ -173,4 +175,4 @@ UTC-STATUS/
 php run_tests.php
 # hoặc chạy run_tests.bat
 ```
-Kết quả hiện tại: **`113/113 PASS` (`1,072 assertions`, 0 lỗi, 24 bộ Unit & Feature)**.
+Kết quả hiện tại: **`115/115 PASS` (`1,096 assertions`, 0 lỗi, 25 bộ Unit & Feature)**.
