@@ -122,7 +122,7 @@ function getItChannelConfig(PDO $pdo): array
     $fallbackKey = hash('sha256', 'uth-status-it-channel-' . (defined('DB_NAME') ? DB_NAME : 'uth'));
     $defaults = [
         'enabled'              => true,
-        'auto_publish_trusted' => false,
+        'auto_publish_trusted' => true,
         'webhook_key'          => substr($fallbackKey, 0, 32),
     ];
 
@@ -215,7 +215,7 @@ function mapItAnnouncementMeta(array $row): array
         'urgent' => ['label' => 'Khẩn cấp',    'badge' => 'bg-danger text-white'],
     ];
     $stMap = [
-        'new'       => ['label' => 'Chờ Admin xử lý', 'badge' => 'bg-warning text-dark'],
+        'new'       => ['label' => 'Chờ xử lý cũ', 'badge' => 'bg-warning text-dark'],
         'published' => ['label' => 'Đã công bố / Đang mở', 'badge' => 'bg-primary'],
         'archived'  => ['label' => 'Đã hoàn tất / Lưu trữ', 'badge' => 'bg-secondary'],
     ];
@@ -236,9 +236,9 @@ function mapItAnnouncementMeta(array $row): array
     } elseif ($act === 'incident_created') {
         $sm = ['label' => 'Đã công bố Sự cố', 'badge' => 'bg-danger'];
     } elseif ($act === 'maintenance_created') {
-        $sm = ['label' => 'Đã lên Lịch bảo trì', 'badge' => 'bg-warning text-dark'];
+        $sm = ['label' => 'Đã đăng Lịch bảo trì', 'badge' => 'bg-warning text-dark'];
     } elseif (((int) ($row['published_to_students'] ?? 0)) === 1 && $st === 'published') {
-        $sm = ['label' => 'Đã phát hành SV', 'badge' => 'bg-success'];
+        $sm = ['label' => 'Đã công bố tới SV', 'badge' => 'bg-success'];
     }
 
     return [
@@ -458,10 +458,8 @@ function publishIncidentFromItAnnouncement(PDO $pdo, int $announcementId, int $a
     } elseif (!empty($row['service_id'])) {
         $serviceIds = [(int) $row['service_id']];
     }
-    if ($serviceIds === []) {
-        return ['ok' => false, 'error' => 'Vui lòng chọn ít nhất 1 dịch vụ bị ảnh hưởng để công bố sự cố.'];
-    }
 
+    $actorUserId = $adminId > 0 ? $adminId : null;
     $ownsTx = !$pdo->inTransaction();
     if ($ownsTx) {
         $pdo->beginTransaction();
@@ -476,7 +474,7 @@ function publishIncidentFromItAnnouncement(PDO $pdo, int $announcementId, int $a
             ':title' => substr($title, 0, 200),
             ':sev'   => $severity,
             ':st'    => $incStatus,
-            ':cby'   => $adminId,
+            ':cby'   => $actorUserId,
         ]);
         $incidentId = (int) $pdo->lastInsertId();
 
@@ -488,18 +486,20 @@ function publishIncidentFromItAnnouncement(PDO $pdo, int $announcementId, int $a
             ':iid' => $incidentId,
             ':st'  => $incStatus,
             ':msg' => $message,
-            ':cby' => $adminId,
+            ':cby' => $actorUserId,
         ]);
 
-        $insLink = $pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:iid, :sid)');
-        foreach ($serviceIds as $sid) {
-            $insLink->execute([':iid' => $incidentId, ':sid' => $sid]);
-            reconcileServiceStatus(
-                $pdo,
-                $sid,
-                $adminId,
-                "Công bố sự cố #{$incidentId} từ thông báo Phòng IT #{$announcementId}"
-            );
+        if ($serviceIds !== []) {
+            $insLink = $pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:iid, :sid)');
+            foreach ($serviceIds as $sid) {
+                $insLink->execute([':iid' => $incidentId, ':sid' => $sid]);
+                reconcileServiceStatus(
+                    $pdo,
+                    $sid,
+                    $actorUserId,
+                    "Công bố sự cố #{$incidentId} từ thông báo Phòng IT #{$announcementId}"
+                );
+            }
         }
 
         $alsoPublishFeed = !empty($overrides['also_publish_feed']) ? 1 : 0;
@@ -513,7 +513,7 @@ function publishIncidentFromItAnnouncement(PDO $pdo, int $announcementId, int $a
         $upIt->execute([
             ':pub' => $alsoPublishFeed,
             ':iid' => $incidentId,
-            ':pby' => $adminId,
+            ':pby' => $actorUserId,
             ':id'  => $announcementId,
         ]);
 
@@ -527,10 +527,10 @@ function publishIncidentFromItAnnouncement(PDO $pdo, int $announcementId, int $a
                 'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
                  VALUES (:uid, :uname, "it_channel_publish_incident", "incident", :tid, :det, :ip, NOW())'
             )->execute([
-                ':uid'   => $adminId,
-                ':uname' => $adminName,
+                ':uid'   => $actorUserId,
+                ':uname' => substr($adminName, 0, 80),
                 ':tid'   => $incidentId,
-                ':det'   => "Admin công bố sự cố #{$incidentId} từ thông báo Phòng IT #{$announcementId}: {$title}",
+                ':det'   => "Công bố sự cố #{$incidentId} từ thông báo Phòng IT #{$announcementId}: {$title}",
                 ':ip'    => substr((string) $ip, 0, 45),
             ]);
         } catch (Throwable $ignore) {
@@ -590,6 +590,7 @@ function scheduleMaintenanceFromItAnnouncement(PDO $pdo, int $announcementId, in
         $serviceIds = [(int) $row['service_id']];
     }
 
+    $actorUserId = $adminId > 0 ? $adminId : null;
     $ownsTx = !$pdo->inTransaction();
     if ($ownsTx) {
         $pdo->beginTransaction();
@@ -606,20 +607,22 @@ function scheduleMaintenanceFromItAnnouncement(PDO $pdo, int $announcementId, in
             ':st'    => $mStatus,
             ':sched' => $sched,
             ':eend'  => $eend,
-            ':cby'   => $adminId,
+            ':cby'   => $actorUserId,
         ]);
         $maintId = (int) $pdo->lastInsertId();
 
-        $insLink = $pdo->prepare('INSERT INTO maintenance_services (maintenance_id, service_id) VALUES (:mid, :sid)');
-        foreach ($serviceIds as $sid) {
-            $insLink->execute([':mid' => $maintId, ':sid' => $sid]);
-            if ($mStatus === 'in_progress') {
-                reconcileServiceStatus(
-                    $pdo,
-                    $sid,
-                    $adminId,
-                    "Chuyển bảo trì theo lịch #{$maintId} từ thông báo Phòng IT #{$announcementId}"
-                );
+        if ($serviceIds !== []) {
+            $insLink = $pdo->prepare('INSERT INTO maintenance_services (maintenance_id, service_id) VALUES (:mid, :sid)');
+            foreach ($serviceIds as $sid) {
+                $insLink->execute([':mid' => $maintId, ':sid' => $sid]);
+                if ($mStatus === 'in_progress') {
+                    reconcileServiceStatus(
+                        $pdo,
+                        $sid,
+                        $actorUserId,
+                        "Chuyển bảo trì theo lịch #{$maintId} từ thông báo Phòng IT #{$announcementId}"
+                    );
+                }
             }
         }
 
@@ -634,7 +637,7 @@ function scheduleMaintenanceFromItAnnouncement(PDO $pdo, int $announcementId, in
         $upIt->execute([
             ':pub' => $alsoPublishFeed,
             ':mid' => $maintId,
-            ':pby' => $adminId,
+            ':pby' => $actorUserId,
             ':id'  => $announcementId,
         ]);
 
@@ -648,10 +651,10 @@ function scheduleMaintenanceFromItAnnouncement(PDO $pdo, int $announcementId, in
                 'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
                  VALUES (:uid, :uname, "it_channel_schedule_maintenance", "maintenance", :tid, :det, :ip, NOW())'
             )->execute([
-                ':uid'   => $adminId,
-                ':uname' => $adminName,
+                ':uid'   => $actorUserId,
+                ':uname' => substr($adminName, 0, 80),
                 ':tid'   => $maintId,
-                ':det'   => "Admin tạo lịch bảo trì #{$maintId} ({$mStatus}) từ thông báo Phòng IT #{$announcementId}: {$title}",
+                ':det'   => "Tạo lịch bảo trì #{$maintId} ({$mStatus}) từ thông báo Phòng IT #{$announcementId}: {$title}",
                 ':ip'    => substr((string) $ip, 0, 45),
             ]);
         } catch (Throwable $ignore) {
@@ -694,6 +697,7 @@ function restoreNormalFromItAnnouncement(PDO $pdo, int $announcementId, int $adm
         $resolutionNote = 'Phòng ban IT đã xác nhận hoàn tất xử lý. Hệ thống hoạt động bình thường trở lại.';
     }
 
+    $actorUserId = $adminId > 0 ? $adminId : null;
     $ownsTx = !$pdo->inTransaction();
     if ($ownsTx) {
         $pdo->beginTransaction();
@@ -725,7 +729,7 @@ function restoreNormalFromItAnnouncement(PDO $pdo, int $announcementId, int $adm
 
         foreach ($openIncidents as $iid) {
             $updInc->execute([':id' => $iid]);
-            $insIncUpd->execute([':iid' => $iid, ':msg' => $resolutionNote, ':cby' => $adminId]);
+            $insIncUpd->execute([':iid' => $iid, ':msg' => $resolutionNote, ':cby' => $actorUserId]);
             $incSvcStmt->execute([':iid' => $iid]);
             foreach ($incSvcStmt->fetchAll(PDO::FETCH_COLUMN) as $sid) {
                 $affectedServiceIds[] = (int) $sid;
@@ -773,7 +777,7 @@ function restoreNormalFromItAnnouncement(PDO $pdo, int $announcementId, int $adm
             $resRec = reconcileServiceStatus(
                 $pdo,
                 $sid,
-                $adminId,
+                $actorUserId,
                 "Khôi phục bình thường theo báo cáo hoàn thành từ Phòng IT #{$announcementId}",
                 'operational',
                 true
@@ -789,7 +793,7 @@ function restoreNormalFromItAnnouncement(PDO $pdo, int $announcementId, int $adm
              SET status = "archived", published_to_students = 0,
                  action_taken = "restored_operational", processed_by = :pby, updated_at = NOW()
              WHERE id = :id'
-        )->execute([':pby' => $adminId, ':id' => $announcementId]);
+        )->execute([':pby' => $actorUserId, ':id' => $announcementId]);
 
         if ($ownsTx) {
             $pdo->commit();
@@ -801,10 +805,10 @@ function restoreNormalFromItAnnouncement(PDO $pdo, int $announcementId, int $adm
                 'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
                  VALUES (:uid, :uname, "it_channel_restore_normal", "it_channel", :tid, :det, :ip, NOW())'
             )->execute([
-                ':uid'   => $adminId,
-                ':uname' => $adminName,
+                ':uid'   => $actorUserId,
+                ':uname' => substr($adminName, 0, 80),
                 ':tid'   => $announcementId,
-                ':det'   => "Admin khôi phục bình thường từ thông báo Phòng IT #{$announcementId}: đóng " . count($openIncidents) . " sự cố, hoàn tất " . count($openMaintenances) . " lịch bảo trì, khôi phục {$restoredServices} dịch vụ.",
+                ':det'   => "Khôi phục bình thường từ thông báo Phòng IT #{$announcementId}: đóng " . count($openIncidents) . " sự cố, hoàn tất " . count($openMaintenances) . " lịch bảo trì, khôi phục {$restoredServices} dịch vụ.",
                 ':ip'    => substr((string) $ip, 0, 45),
             ]);
         } catch (Throwable $ignore) {
@@ -882,6 +886,112 @@ function mapItProgressStatusLabel(string $status): string
         'cancelled'     => 'Đã hủy',
         default         => $status,
     };
+}
+
+/**
+ * Tiếp nhận thông báo tin cậy từ Phòng ban IT và TỰ ĐỘNG CÔNG BỐ / ÁP DỤNG NGAY (bỏ qua bước chờ Admin duyệt):
+ *  - `outage`      -> Tự động tạo bản ghi `incidents`, cập nhật trạng thái dịch vụ & phát hành lên bảng tin Sinh viên.
+ *  - `maintenance` -> Tự động tạo bản ghi `maintenances` (`scheduled` nếu giờ bắt đầu ở tương lai, `in_progress` nếu đã đến giờ) & phát hành lên bảng tin Sinh viên. KHÔNG khóa trang UTH STATUS.
+ *  - `recovery`    -> Tự động đóng sự cố đang mở, hoàn tất lịch bảo trì & khôi phục dịch vụ về `operational`.
+ *  - `warning`/`notice` -> Tự động phát hành ngay lên bảng tin Sinh viên.
+ *
+ * @return array<string, mixed>
+ */
+function submitAndAutoPublishItAnnouncement(PDO $pdo, array $input, ?int $actorId = null, string $actorName = 'Phòng ban IT UTH'): array
+{
+    $ingestInput = array_merge($input, ['auto_publish' => true]);
+    $ingest = ingestItChannelAnnouncement($pdo, $ingestInput, $actorId, $actorName);
+    if (empty($ingest['ok'])) {
+        return $ingest;
+    }
+
+    $aid = (int) ($ingest['id'] ?? 0);
+    $category = strtolower(trim((string) ($input['category'] ?? 'notice')));
+    $uid = ($actorId !== null && $actorId > 0) ? $actorId : 0;
+
+    if ($category === 'outage') {
+        $pub = publishIncidentFromItAnnouncement($pdo, $aid, $uid, $actorName, [
+            'also_publish_feed' => true,
+        ]);
+        if (!empty($pub['ok'])) {
+            return [
+                'ok'                    => true,
+                'id'                    => $aid,
+                'status'                => 'published',
+                'published_to_students' => true,
+                'deduplicated'          => !empty($ingest['deduplicated']),
+                'auto_action'           => 'incident_created',
+                'incident_id'           => (int) $pub['incident_id'],
+                'service_ids'           => $pub['service_ids'] ?? [],
+            ];
+        }
+        return [
+            'ok'                    => true,
+            'id'                    => $aid,
+            'status'                => 'published',
+            'published_to_students' => true,
+            'deduplicated'          => !empty($ingest['deduplicated']),
+            'auto_action'           => 'published_notice',
+            'warning'               => $pub['error'] ?? null,
+        ];
+    }
+
+    if ($category === 'maintenance') {
+        $schedNorm = normalizeItChannelDatetime($input['scheduled_at'] ?? null);
+        $mStatus = ($schedNorm !== null && strtotime($schedNorm) > time()) ? 'scheduled' : 'in_progress';
+        $mRes = scheduleMaintenanceFromItAnnouncement($pdo, $aid, $uid, $actorName, [
+            'maintenance_status' => $mStatus,
+            'also_publish_feed'  => true,
+        ]);
+        if (!empty($mRes['ok'])) {
+            return [
+                'ok'                    => true,
+                'id'                    => $aid,
+                'status'                => 'published',
+                'published_to_students' => true,
+                'deduplicated'          => !empty($ingest['deduplicated']),
+                'auto_action'           => 'maintenance_created',
+                'maintenance_id'        => (int) $mRes['maintenance_id'],
+                'maintenance_status'    => $mStatus,
+                'service_ids'           => $mRes['service_ids'] ?? [],
+            ];
+        }
+        return [
+            'ok'                    => true,
+            'id'                    => $aid,
+            'status'                => 'published',
+            'published_to_students' => true,
+            'deduplicated'          => !empty($ingest['deduplicated']),
+            'auto_action'           => 'published_notice',
+            'warning'               => $mRes['error'] ?? null,
+        ];
+    }
+
+    if ($category === 'recovery') {
+        $recRes = restoreNormalFromItAnnouncement($pdo, $aid, $uid, $actorName, []);
+        if (!empty($recRes['ok'])) {
+            return [
+                'ok'                     => true,
+                'id'                     => $aid,
+                'status'                 => 'archived',
+                'published_to_students'  => false,
+                'deduplicated'           => !empty($ingest['deduplicated']),
+                'auto_action'            => 'restored_operational',
+                'resolved_incidents'     => (int) ($recRes['resolved_incidents'] ?? 0),
+                'completed_maintenances' => (int) ($recRes['completed_maintenances'] ?? 0),
+                'restored_services'      => (int) ($recRes['restored_services'] ?? 0),
+            ];
+        }
+    }
+
+    return [
+        'ok'                    => true,
+        'id'                    => $aid,
+        'status'                => (string) ($ingest['status'] ?? 'published'),
+        'published_to_students' => true,
+        'deduplicated'          => !empty($ingest['deduplicated']),
+        'auto_action'           => 'published_notice',
+    ];
 }
 
 /**

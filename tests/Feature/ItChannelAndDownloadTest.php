@@ -327,7 +327,7 @@ class ItChannelAndDownloadTest extends TestCase
             $admGuard = $this->callEndpoint('admin/index.php', [], [], $itSession, 'GET');
             $this->assertSame(302, $admGuard['http_code']);
 
-            // 2. Tài khoản it_staff mở it_notify.php & gửi báo sự cố không cần nhập Key
+            // 2. Tài khoản it_staff mở it_notify.php & gửi báo sự cố -> TỰ ĐỘNG CÔNG BỐ NGAY (không cần Admin duyệt)
             $sendRes = $this->callEndpoint('it_notify.php', [], [
                 'csrf_token'  => 'test-it-csrf-token-123',
                 'action'      => 'send_announcement',
@@ -340,32 +340,29 @@ class ItChannelAndDownloadTest extends TestCase
             ], $itSession, 'POST');
             $this->assertSame(200, $sendRes['http_code']);
             $this->assertStringContainsString('QA IT Staff Outage Sync', $sendRes['stdout']);
-            $this->assertStringContainsString('Chờ Admin xử lý', $sendRes['stdout']);
+            $this->assertStringContainsString('Đã công bố NGAY Sự cố #', $sendRes['stdout']);
+            $this->assertStringContainsString('Đã công bố Sự cố', $sendRes['stdout']);
 
-            $stmtFind = $this->pdo->prepare("SELECT id FROM it_channel_announcements WHERE title = 'QA IT Staff Outage Sync' ORDER BY id DESC LIMIT 1");
+            $stmtFind = $this->pdo->prepare("SELECT id, status, published_to_students, action_taken, linked_incident_id FROM it_channel_announcements WHERE title = 'QA IT Staff Outage Sync' ORDER BY id DESC LIMIT 1");
             $stmtFind->execute();
-            $aid = (int) $stmtFind->fetchColumn();
+            $createdAnn = $stmtFind->fetch(PDO::FETCH_ASSOC);
+            $aid = (int) ($createdAnn['id'] ?? 0);
+            $incId = (int) ($createdAnn['linked_incident_id'] ?? 0);
             $this->assertTrue($aid > 0);
-
-            // 3. Admin công bố sự cố từ thông báo của Phòng IT
-            $pubRes = $this->callEndpoint('api/it_channel.php', [], [
-                'action'          => 'publish_incident',
-                'announcement_id' => $aid,
-                'severity'        => 'critical',
-            ], $adminSession, 'POST');
-            $this->assertSame(200, $pubRes['http_code']);
-            $incId = (int) ($pubRes['json']['incident_id'] ?? 0);
-            $this->assertTrue($incId > 0);
+            $this->assertTrue($incId > 0, 'Phòng IT gửi sự cố phải tự động tạo bản ghi incidents ngay mà không cần Admin duyệt.');
+            $this->assertSame('published', $createdAnn['status'] ?? '');
+            $this->assertSame(1, (int) ($createdAnn['published_to_students'] ?? 0));
+            $this->assertSame('incident_created', $createdAnn['action_taken'] ?? '');
 
             $svcDuring = $this->pdo->query("SELECT status FROM services WHERE id = {$serviceId}")->fetchColumn();
             $this->assertSame('major_outage', $svcDuring);
 
-            // 4. Phòng IT xem lại danh sách đã gửi -> thấy trạng thái Sự cố #incId từ Admin
+            // 3. Phòng IT xem lại danh sách đã gửi -> thấy ngay Sự cố #incId đang công bố
             $listView = $this->callEndpoint('it_notify.php', [], [], $itSession, 'GET');
             $this->assertSame(200, $listView['http_code']);
             $this->assertStringContainsString("Sự cố #{$incId}", $listView['stdout']);
 
-            // 5. Phòng IT cập nhật tiến độ sang 'monitoring' -> tự đồng bộ sang incidents
+            // 4. Phòng IT cập nhật tiến độ sang 'monitoring' -> tự đồng bộ sang incidents
             $monRes = $this->callEndpoint('it_notify.php', [], [
                 'csrf_token'      => 'test-it-csrf-token-123',
                 'action'          => 'update_it_progress',
@@ -474,7 +471,7 @@ class ItChannelAndDownloadTest extends TestCase
                 'admin_username' => 'phongit',
                 'admin_role'     => 'it_staff',
             ], 'GET')['stdout'];
-            $this->assertStringContainsString('Sự Cố Đã Được Admin Duyệt', $itHtml);
+            $this->assertStringContainsString('Sự Cố Đang Công Bố', $itHtml);
             $this->assertStringContainsString('modalItResolveIncident', $itHtml);
         } finally {
             if ($incId > 0) {
@@ -485,6 +482,99 @@ class ItChannelAndDownloadTest extends TestCase
             }
             $this->pdo->prepare('DELETE FROM service_status_history WHERE service_id = :sid AND reason LIKE :p')
                 ->execute([':sid' => $serviceId, ':p' => '%Phòng ban IT giải quyết sự cố%']);
+            $this->pdo->prepare("UPDATE services SET status = 'operational', updated_at = NOW() WHERE id = :sid")
+                ->execute([':sid' => $serviceId]);
+        }
+    }
+
+    public function testItDepartmentAutoPublishesGlobalOutageMaintenanceAndRecovery(): void
+    {
+        require_once __DIR__ . '/../../config/it_channel.php';
+        require_once __DIR__ . '/../../config/maintenance_lock.php';
+
+        $cfg = getItChannelConfig($this->pdo);
+        $key = (string) ($cfg['webhook_key'] ?? '');
+        $svcRow = $this->pdo->query("SELECT id FROM services WHERE status = 'operational' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $serviceId = (int) ($svcRow['id'] ?? 1);
+
+        $aIds = [];
+        $incIds = [];
+        $mIds = [];
+        try {
+            // 1. Webhook outage không chọn service_id (Hệ thống chung) & không gửi auto_publish -> vẫn tự động công bố ngay
+            $rOut = $this->callEndpoint('api/it_channel.php', [], [
+                'channel_key' => $key,
+                'category'    => 'outage',
+                'priority'    => 'high',
+                'title'       => 'QA Global Auto Outage',
+                'content'     => 'Sự cố toàn hệ thống tự động công bố ngay.',
+            ], [], 'POST');
+            $this->assertSame(201, $rOut['http_code']);
+            $this->assertSame('incident_created', $rOut['json']['auto_action'] ?? '');
+            $this->assertTrue((bool) ($rOut['json']['published_to_students'] ?? false));
+            $aIds[] = (int) ($rOut['json']['announcement_id'] ?? 0);
+            $incGlobalId = (int) ($rOut['json']['incident_id'] ?? 0);
+            $this->assertTrue($incGlobalId > 0);
+            $incIds[] = $incGlobalId;
+
+            // 2. Maintenance tự tạo lịch scheduled (không khóa cổng UTH STATUS)
+            $rMaint = $this->callEndpoint('api/it_channel.php', [], [
+                'channel_key'  => $key,
+                'category'     => 'maintenance',
+                'priority'     => 'normal',
+                'service_id'   => $serviceId,
+                'title'        => 'QA Auto Service Maint',
+                'content'      => 'Nâng cấp dịch vụ tương lai.',
+                'scheduled_at' => date('Y-m-d H:i:s', time() + 7200),
+                'expected_end' => date('Y-m-d H:i:s', time() + 10800),
+            ], [], 'POST');
+            $this->assertSame(201, $rMaint['http_code']);
+            $this->assertSame('maintenance_created', $rMaint['json']['auto_action'] ?? '');
+            $this->assertSame('scheduled', $rMaint['json']['maintenance_status'] ?? '');
+            $aIds[] = (int) ($rMaint['json']['announcement_id'] ?? 0);
+            $mIds[] = (int) ($rMaint['json']['maintenance_id'] ?? 0);
+            $this->assertFalse(getActiveMaintenanceLockState($this->pdo)['locked'], 'Thông báo bảo trì dịch vụ từ IT không được khóa cổng UTH STATUS.');
+
+            // 3. Recovery tự động đóng sự cố & hoàn tất bảo trì ngay lập tức
+            $rRec = $this->callEndpoint('api/it_channel.php', [], [
+                'channel_key' => $key,
+                'category'    => 'recovery',
+                'priority'    => 'normal',
+                'title'       => 'QA Auto Global Recovery',
+                'content'     => 'Hoàn tất khắc phục sự cố toàn hệ thống.',
+            ], [], 'POST');
+            $this->assertSame(201, $rRec['http_code']);
+            $this->assertSame('restored_operational', $rRec['json']['auto_action'] ?? '');
+            $this->assertTrue((int) ($rRec['json']['resolved_incidents'] ?? 0) >= 1);
+            $this->assertTrue((int) ($rRec['json']['completed_maintenances'] ?? 0) >= 1);
+            $aIds[] = (int) ($rRec['json']['announcement_id'] ?? 0);
+
+            $this->assertSame('resolved', (string) $this->pdo->query("SELECT status FROM incidents WHERE id = {$incGlobalId}")->fetchColumn());
+            $this->assertSame('completed', (string) $this->pdo->query("SELECT status FROM maintenances WHERE id = {$mIds[0]}")->fetchColumn());
+        } finally {
+            foreach ($incIds as $iid) {
+                if ($iid > 0) {
+                    $this->pdo->prepare('DELETE FROM incident_updates WHERE incident_id = :id')->execute([':id' => $iid]);
+                    $this->pdo->prepare('DELETE FROM incident_services WHERE incident_id = :id')->execute([':id' => $iid]);
+                    $this->pdo->prepare('DELETE FROM incidents WHERE id = :id')->execute([':id' => $iid]);
+                    $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "incident" AND target_id = :id')->execute([':id' => $iid]);
+                }
+            }
+            foreach ($mIds as $mid) {
+                if ($mid > 0) {
+                    $this->pdo->prepare('DELETE FROM maintenance_services WHERE maintenance_id = :id')->execute([':id' => $mid]);
+                    $this->pdo->prepare('DELETE FROM maintenances WHERE id = :id')->execute([':id' => $mid]);
+                    $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "maintenance" AND target_id = :id')->execute([':id' => $mid]);
+                }
+            }
+            foreach ($aIds as $aid) {
+                if ($aid > 0) {
+                    $this->pdo->prepare('DELETE FROM it_channel_announcements WHERE id = :id')->execute([':id' => $aid]);
+                    $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "it_channel" AND target_id = :id')->execute([':id' => $aid]);
+                }
+            }
+            $this->pdo->prepare('DELETE FROM service_status_history WHERE service_id = :sid AND reason LIKE "%Phòng IT%"')
+                ->execute([':sid' => $serviceId]);
             $this->pdo->prepare("UPDATE services SET status = 'operational', updated_at = NOW() WHERE id = :sid")
                 ->execute([':sid' => $serviceId]);
         }

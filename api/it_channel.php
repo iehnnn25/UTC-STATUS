@@ -199,19 +199,34 @@ try {
             $actorId   = $isAdmin ? (int) $_SESSION['admin_id'] : null;
             $actorName = $isAdmin ? (string) ($_SESSION['admin_name'] ?? 'Admin') : (string) ($body['source_name'] ?? 'Bộ phận CNTT UTH');
 
-            $ingest = ingestItChannelAnnouncement($pdo, $body, $actorId, $actorName);
+            // Mặc định tự động công bố & áp dụng ngay (không chờ Admin duyệt); chỉ lưu nháp khi caller gửi rõ auto_publish = false
+            $explicitAutoPub = array_key_exists('auto_publish', $body)
+                ? filter_var($body['auto_publish'], FILTER_VALIDATE_BOOLEAN)
+                : true;
+
+            $ingest = $explicitAutoPub
+                ? submitAndAutoPublishItAnnouncement($pdo, $body, $actorId, $actorName)
+                : ingestItChannelAnnouncement($pdo, $body, $actorId, $actorName);
             if (!$ingest['ok']) {
                 itChannelJson(422, ['success' => false, 'error' => $ingest['error'] ?? 'Dữ liệu không hợp lệ.']);
             }
 
-            itChannelJson(201, [
+            $respPayload = [
                 'success'               => true,
                 'announcement_id'       => $ingest['id'],
                 'status'                => $ingest['status'],
                 'published_to_students' => $ingest['published_to_students'],
                 'deduplicated'          => $ingest['deduplicated'],
-                'message'               => "Đã tiếp nhận thông báo [#{$ingest['id']}] từ Bộ phận CNTT.",
-            ]);
+                'message'               => $explicitAutoPub
+                    ? "Đã tiếp nhận và tự động công bố thông báo [#{$ingest['id']}] từ Bộ phận CNTT."
+                    : "Đã tiếp nhận thông báo nháp [#{$ingest['id']}] từ Bộ phận CNTT.",
+            ];
+            foreach (['auto_action', 'incident_id', 'maintenance_id', 'maintenance_status', 'resolved_incidents', 'completed_maintenances', 'restored_services'] as $extraKey) {
+                if (array_key_exists($extraKey, $ingest)) {
+                    $respPayload[$extraKey] = $ingest[$extraKey];
+                }
+            }
+            itChannelJson(201, $respPayload);
         }
 
         // Các thao tác quản trị (duyệt / lưu trữ / xóa / cấu hình) chỉ dành cho Admin

@@ -157,7 +157,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             if (!$isAuthorizedDept && ($providedKey === '' || !hash_equals((string) $cfg['webhook_key'], $providedKey))) {
                 $feedback = ['type' => 'danger', 'message' => 'Mã xác thực Kênh IT (X-IT-Channel-Key) không chính xác.'];
             } else {
-                $res = ingestItChannelAnnouncement($pdo, [
+                $res = submitAndAutoPublishItAnnouncement($pdo, [
                     'source_channel' => 'it_department_portal',
                     'source_name'    => $formState['source_name'],
                     'category'       => $formState['category'],
@@ -167,13 +167,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     'content'        => $formState['content'],
                     'scheduled_at'   => $formState['scheduled_at'] ?: null,
                     'expected_end'   => $formState['expected_end'] ?: null,
-                    'auto_publish'   => false,
                 ], $isAuthorizedDept ? $sessionUserId : null, $formState['source_name']);
 
                 if ($res['ok']) {
+                    $autoAction = (string) ($res['auto_action'] ?? 'published_notice');
+                    if ($autoAction === 'incident_created') {
+                        $msg = "Đã công bố NGAY Sự cố #{$res['incident_id']} (bản tin #{$res['id']}) lên UTH STATUS và Cổng Sinh viên — không cần chờ Admin duyệt!";
+                    } elseif ($autoAction === 'maintenance_created') {
+                        $mStLabel = ($res['maintenance_status'] ?? 'scheduled') === 'in_progress' ? 'Đang bảo trì' : 'Đã lên lịch';
+                        $msg = "Đã đăng NGAY Lịch bảo trì #{$res['maintenance_id']} ({$mStLabel}, bản tin #{$res['id']}) lên UTH STATUS — không cần chờ Admin duyệt và không khóa trang web!";
+                    } elseif ($autoAction === 'restored_operational') {
+                        $msg = "Đã khôi phục NGAY (bản tin #{$res['id']}): đóng {$res['resolved_incidents']} sự cố, hoàn tất {$res['completed_maintenances']} lịch bảo trì và khôi phục {$res['restored_services']} dịch vụ về Hoạt động tốt!";
+                    } else {
+                        $msg = "Đã phát hành NGAY thông báo [#{$res['id']}] tới Cổng Sinh viên — không cần chờ Admin duyệt!";
+                    }
                     $feedback = [
                         'type'    => 'success',
-                        'message' => "Đã gửi thông báo mã [#{$res['id']}] tới Trang Quản trị (Admin UTH STATUS) thành công! Bạn có thể theo dõi trạng thái xử lý và cập nhật tiến độ ngay ở danh sách bên dưới.",
+                        'message' => $msg,
                     ];
                     $formState['title'] = '';
                     $formState['content'] = '';
@@ -319,9 +329,9 @@ if ($isAuthorizedDept) {
     <div class="it-card h-100">
       <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
         <div>
-          <h1 class="h5 fw-bold mb-1">Gửi Thông Báo Vận Hành Từ Phòng Ban IT Về Admin</h1>
+          <h1 class="h5 fw-bold mb-1">Gửi &amp; Công Bố Ngay Thông Báo Vận Hành</h1>
           <p class="small text-muted mb-0">
-            Khi phát hiện sự cố, chuẩn bị bảo trì hoặc đã khắc phục xong dịch vụ, bộ phận IT gửi thông báo tại đây để Quản trị viên công bố hoặc đồng bộ trạng thái hệ thống.
+            Thông báo từ Phòng ban IT sẽ được <strong>tự động công bố ngay</strong> lên UTH STATUS (Sự cố / Lịch bảo trì / Thông báo Sinh viên) mà <strong>không cần chờ Admin duyệt</strong>.
           </p>
         </div>
         <?php if ($isAuthorizedDept): ?>
@@ -410,22 +420,22 @@ if ($isAuthorizedDept) {
         </div>
 
         <button type="submit" class="btn btn-uth w-100 py-2 rounded-3">
-          <i class="fa-solid fa-paper-plane me-2"></i>Gửi Thông Báo Về Trang Admin UTH STATUS
+          <i class="fa-solid fa-paper-plane me-2"></i>Gửi &amp; Công Bố Ngay Lên UTH STATUS
         </button>
       </form>
     </div>
       </div>
 
-      <!-- Cột phải: Danh sách sự cố đã được Admin duyệt để Phòng IT kiểm tra & giải quyết -->
+      <!-- Cột phải: Danh sách sự cố đang công bố để Phòng IT kiểm tra & giải quyết -->
       <div class="col-lg-6" id="approvedIncidentsSection">
         <div class="it-card h-100">
           <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
             <div>
               <h2 class="h5 fw-bold mb-1" style="color:var(--uth-teal)">
-                <i class="fa-solid fa-clipboard-check me-2"></i>Sự Cố Đã Được Admin Duyệt
+                <i class="fa-solid fa-clipboard-check me-2"></i>Sự Cố Đang Công Bố
               </h2>
               <p class="small text-muted mb-0">
-                Kiểm tra danh sách sự cố đang công bố. Nếu thuộc phạm vi xử lý của Phòng ban IT, cập nhật tiến độ hoặc đánh dấu hoàn tất trực tiếp tại đây.
+                Gồm các sự cố Phòng IT vừa gửi (tự động công bố ngay) và sự cố do Admin tạo. Cập nhật tiến độ hoặc đánh dấu hoàn tất trực tiếp tại đây.
               </p>
             </div>
             <?php if ($isAuthorizedDept): ?>
@@ -545,14 +555,14 @@ if ($isAuthorizedDept) {
           </div>
           <div class="col-6 col-md-3">
             <div class="it-stat">
-              <div class="small text-muted fw-semibold">Chờ Admin xử lý</div>
-              <div class="fs-4 fw-bold text-warning-emphasis"><?= $statsPending ?></div>
+              <div class="small text-muted fw-semibold">Đã phát hành ngay</div>
+              <div class="fs-4 fw-bold text-primary"><?= $statsActive ?></div>
             </div>
           </div>
           <div class="col-6 col-md-3">
             <div class="it-stat">
-              <div class="small text-muted fw-semibold">Đang xử lý / Công bố</div>
-              <div class="fs-4 fw-bold text-danger"><?= $statsActive ?></div>
+              <div class="small text-muted fw-semibold">Chờ xử lý cũ</div>
+              <div class="fs-4 fw-bold text-warning-emphasis"><?= $statsPending ?></div>
             </div>
           </div>
           <div class="col-6 col-md-3">
@@ -569,14 +579,16 @@ if ($isAuthorizedDept) {
               <h2 class="h6 fw-bold mb-0" style="color:var(--uth-teal)">
                 <i class="fa-solid fa-list-check me-2"></i>Danh Sách Thông Báo Đã Gửi &amp; Đồng Bộ Trạng Thái Với Admin
               </h2>
-              <div class="small text-muted">Khi Phòng IT cập nhật trạng thái tại đây (đặc biệt khi chọn <strong>Đã khắc phục hoàn toàn</strong>), bên Admin UTH STATUS và trang Sinh viên sẽ tự động cập nhật theo ngay lập tức.</div>
+              <div class="small text-muted">Thông báo từ Phòng IT được <strong>tự động công bố ngay</strong> tới sinh viên. Khi chọn <strong>Đã khắc phục hoàn toàn</strong>, hệ thống tự đóng sự cố và khôi phục trạng thái dịch vụ ngay lập tức.</div>
             </div>
             <div class="d-flex flex-wrap gap-1">
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill active" onclick="filterSentRows('all', this)">Tất cả</button>
-              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('pending', this)">Chờ Admin</button>
+              <?php if ($statsPending > 0): ?>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('pending', this)">Chờ xử lý cũ</button>
+              <?php endif; ?>
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('active', this)">Đang mở</button>
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('done', this)">Đã xong</button>
-              <button type="button" class="btn btn-sm btn-outline-uth rounded-pill ms-1" onclick="window.location.reload()" title="Làm mới trạng thái mới nhất từ Admin">
+              <button type="button" class="btn btn-sm btn-outline-uth rounded-pill ms-1" onclick="window.location.reload()" title="Làm mới trạng thái mới nhất">
                 <i class="fa-solid fa-rotate"></i>
               </button>
             </div>
@@ -589,7 +601,7 @@ if ($isAuthorizedDept) {
                   <th style="width:95px">Mã / Lúc gửi</th>
                   <th style="width:170px">Loại &amp; Dịch vụ</th>
                   <th>Nội dung &amp; Tiến độ IT</th>
-                  <th style="width:210px">Trạng thái từ Admin</th>
+                  <th style="width:210px">Trạng thái hệ thống</th>
                   <th class="text-end" style="width:155px">Cập nhật</th>
                 </tr>
               </thead>
@@ -673,7 +685,7 @@ if ($isAuthorizedDept) {
                         </div>
                       <?php endif; ?>
                       <?php if (!empty($row['processed_by_name'])): ?>
-                        <div class="text-muted mt-1" style="font-size:0.72rem">Admin xử lý: <?= htmlspecialchars((string) $row['processed_by_name']) ?></div>
+                        <div class="text-muted mt-1" style="font-size:0.72rem">Người thực hiện: <?= htmlspecialchars((string) $row['processed_by_name']) ?></div>
                       <?php endif; ?>
                     </td>
                     <td class="text-end" style="white-space:nowrap">
@@ -762,7 +774,7 @@ if ($isAuthorizedDept) {
           <input type="hidden" id="itResIncId" name="incident_id" value="0" />
           <div class="modal-header border-bottom">
             <h5 class="modal-title h6 fw-bold mb-0" style="color:var(--uth-teal)">
-              <i class="fa-solid fa-screwdriver-wrench me-2"></i>Cập Nhật / Giải Quyết Sự Cố Đã Duyệt
+              <i class="fa-solid fa-screwdriver-wrench me-2"></i>Cập Nhật / Giải Quyết Sự Cố Đang Công Bố
             </h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
           </div>

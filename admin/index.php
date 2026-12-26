@@ -4457,7 +4457,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                 <i class="fa-solid fa-tower-broadcast me-2"></i>Kênh Tiếp Nhận Thông Báo Từ Phòng Ban IT
               </h5>
               <p class="text-muted small mb-0">
-                Nhận tin báo Sự cố / Kế hoạch Bảo trì từ Phòng ban IT để Admin công bố Sự cố hoặc lên Lịch Bảo trì. Khi Phòng IT báo Hoàn thành, bấm 1 chạm để khôi phục sự cố, bảo trì &amp; dịch vụ về bình thường.
+                Các thông báo gửi từ Phòng ban IT sẽ được <strong>tự động công bố ngay</strong> lên UTH STATUS và Cổng Sinh viên (không cần chờ Admin duyệt). Admin vẫn có thể theo dõi lịch sử, khôi phục nhanh hoặc quản lý toàn bộ bản tin tại đây.
               </p>
             </div>
             <div class="d-flex flex-wrap gap-2">
