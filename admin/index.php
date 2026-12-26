@@ -763,18 +763,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             'message' => $description,
                         ]);
                     }
-                    $flashText = "Đã lên lịch bảo trì #{$maintId} thành công!";
-                    if (!empty($_POST['lock_site_immediately'])) {
-                        $currentLock = getMaintenanceLockSettings($pdo);
-                        saveMaintenanceLockSettings($pdo, [
-                            'manual_lock'              => true,
-                            'auto_lock_on_in_progress' => $currentLock['auto_lock_on_in_progress'],
-                            'maintenance_id'           => $maintId,
-                            'custom_message'           => $currentLock['custom_message'],
-                        ], $adminId);
-                        logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'system', $maintId, "Khóa đường link web ngay khi tạo lịch bảo trì #{$maintId}");
-                        $flashText .= ' Đã khóa ngay đường link web để hiển thị thông báo bảo trì.';
-                    }
+                    $flashText = "Đã thêm thông báo lịch bảo trì dịch vụ #{$maintId} thành công!";
                     if ($notifySummary !== '') {
                         $flashText .= ' ' . $notifySummary;
                     }
@@ -975,49 +964,77 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 setFlash('success', "Đã xóa lịch bảo trì #{$maintId} thành công!");
                 break;
 
-            // ── KHÓA / MỞ KHÓA ĐƯỜNG LINK WEB KHI BẢO TRÌ ──────
+            // ── KHÓA / LÊN LỊCH BẢO TRÌ RIÊNG CHO CHÍNH TRANG WEB UTH STATUS ──
             case 'update_maintenance_lock':
                 $lockMode    = trim((string) ($_POST['lock_mode'] ?? 'save_settings'));
                 $currentLock = getMaintenanceLockSettings($pdo);
-                $postedMaint = isset($_POST['maintenance_id']) ? (int) $_POST['maintenance_id'] : 0;
                 $hasMsgField = array_key_exists('custom_message', $_POST);
                 $customMsg   = $hasMsgField ? trim((string) $_POST['custom_message']) : $currentLock['custom_message'];
 
                 if ($lockMode === 'lock_now') {
-                    $linkedMaintId = $postedMaint > 0 ? $postedMaint : $currentLock['maintenance_id'];
+                    $schedStart = array_key_exists('scheduled_start', $_POST)
+                        ? normalizePortalMaintenanceDatetime((string) $_POST['scheduled_start'])
+                        : $currentLock['scheduled_start'];
+                    $schedEnd = array_key_exists('scheduled_end', $_POST)
+                        ? normalizePortalMaintenanceDatetime((string) $_POST['scheduled_end'])
+                        : $currentLock['scheduled_end'];
                     saveMaintenanceLockSettings($pdo, [
-                        'manual_lock'              => true,
-                        'auto_lock_on_in_progress' => $currentLock['auto_lock_on_in_progress'],
-                        'maintenance_id'           => $linkedMaintId,
-                        'custom_message'           => $customMsg,
+                        'manual_lock'     => true,
+                        'scheduled_start' => $schedStart,
+                        'scheduled_end'   => $schedEnd,
+                        'custom_message'  => $customMsg,
                     ], $adminId);
-                    logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'system', $linkedMaintId, 'Bật khóa đường link trang web chế độ bảo trì');
-                    setFlash('warning', 'Đã KHÓA đường link trang web ngay lập tức! Người dùng/Sinh viên truy cập sẽ thấy trang thông báo bảo trì (HTTP 503).');
+                    logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'site_settings', null, 'Bật khóa bảo trì cho chính trang web UTH STATUS');
+                    setFlash('warning', 'Đã KHÓA chính trang web UTH STATUS ngay lập tức! Sinh viên/khách truy cập sẽ thấy thông báo bảo trì (HTTP 503).');
                 } elseif ($lockMode === 'unlock_now') {
                     saveMaintenanceLockSettings($pdo, [
-                        'manual_lock'              => false,
-                        'auto_lock_on_in_progress' => false,
-                        'maintenance_id'           => $currentLock['maintenance_id'],
-                        'custom_message'           => $currentLock['custom_message'],
+                        'manual_lock'     => false,
+                        'scheduled_start' => null,
+                        'scheduled_end'   => null,
+                        'custom_message'  => $currentLock['custom_message'],
                     ], $adminId);
-                    logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'system', null, 'Mở khóa đường link trang web sau bảo trì');
-                    setFlash('success', 'Đã MỞ KHÓA đường link trang web! Sinh viên và người dùng có thể truy cập bình thường.');
+                    logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'site_settings', null, 'Mở khóa trang web UTH STATUS sau bảo trì');
+                    setFlash('success', 'Đã MỞ KHÓA trang web UTH STATUS! Sinh viên và người dùng có thể truy cập bình thường.');
+                } elseif ($lockMode === 'clear_schedule') {
+                    saveMaintenanceLockSettings($pdo, [
+                        'manual_lock'     => false,
+                        'scheduled_start' => null,
+                        'scheduled_end'   => null,
+                        'custom_message'  => $currentLock['custom_message'],
+                    ], $adminId);
+                    logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'site_settings', null, 'Hủy lịch hẹn bảo trì trang web UTH STATUS');
+                    setFlash('success', 'Đã hủy lịch hẹn bảo trì trang web UTH STATUS.');
                 } else {
-                    $manualLock = !empty($_POST['manual_lock']);
-                    $autoLock   = !empty($_POST['auto_lock_on_in_progress']);
-                    $linkedMaintId = $postedMaint > 0 ? $postedMaint : null;
+                    $schedStart = normalizePortalMaintenanceDatetime((string) ($_POST['scheduled_start'] ?? ''));
+                    $schedEnd   = normalizePortalMaintenanceDatetime((string) ($_POST['scheduled_end'] ?? ''));
+                    $nowStr     = date('Y-m-d H:i:s');
+
+                    if ($schedStart !== null && $schedEnd !== null && strtotime($schedEnd) <= strtotime($schedStart)) {
+                        setFlash('danger', 'Thời gian dự kiến mở lại phải sau thời gian bắt đầu khóa cổng web.');
+                        break;
+                    }
+                    if ($schedEnd !== null && $schedEnd <= $nowStr) {
+                        setFlash('danger', 'Thời gian dự kiến mở lại phải ở trong tương lai.');
+                        break;
+                    }
 
                     saveMaintenanceLockSettings($pdo, [
-                        'manual_lock'              => $manualLock,
-                        'auto_lock_on_in_progress' => $autoLock,
-                        'maintenance_id'           => $linkedMaintId,
-                        'custom_message'           => $customMsg,
+                        'manual_lock'     => $currentLock['manual_lock'],
+                        'scheduled_start' => $schedStart,
+                        'scheduled_end'   => $schedEnd,
+                        'custom_message'  => $customMsg,
                     ], $adminId);
 
                     $nextState = getActiveMaintenanceLockState($pdo);
-                    $stateLabel = !empty($nextState['locked']) ? 'ĐANG KHÓA BẢO TRÌ' : 'ĐANG MỞ BÌNH THƯỜNG';
-                    logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'system', $linkedMaintId, "Cập nhật cấu hình khóa bảo trì web ({$stateLabel})");
-                    setFlash('success', "Đã lưu cấu hình khóa trang web khi bảo trì (Trạng thái hiện tại: {$stateLabel}).");
+                    if (!empty($nextState['locked'])) {
+                        $stateLabel = 'ĐANG KHÓA BẢO TRÌ';
+                    } elseif (!empty($nextState['scheduled_upcoming'])) {
+                        $stateLabel = 'ĐÃ HẸN LỊCH BẢO TRÌ CỔNG WEB';
+                    } else {
+                        $stateLabel = 'ĐANG MỞ BÌNH THƯỜNG';
+                    }
+                    logAction($pdo, $adminId, $adminName, 'update_maintenance_lock', 'site_settings', null, "Cập nhật lịch/cấu hình bảo trì cổng UTH STATUS ({$stateLabel})");
+                    setFlash('success', "Đã lưu lịch & cấu hình bảo trì riêng cho trang web UTH STATUS (Trạng thái hiện tại: {$stateLabel}).");
                 }
                 break;
 
@@ -2145,13 +2162,13 @@ $aiSettings = loadAiSettings();
           <?php if ($adminRole === 'admin'): ?>
             <?php $isTopLocked = !empty($siteLockState['locked']); ?>
             <form method="POST" action="index.php" class="d-inline"
-                  onsubmit="return confirm('<?= $isTopLocked ? 'Tắt chế độ Bảo trì để sinh viên và người dùng truy cập lại bình thường?' : 'Bật chế độ BẢO TRÌ toàn trang sinh viên/công khai ngay lập tức? Người dùng truy cập sẽ thấy thông báo hệ thống đang bảo trì (HTTP 503).' ?>');">
+                  onsubmit="return confirm('<?= $isTopLocked ? 'Tắt chế độ bảo trì để mở lại chính trang web UTH STATUS cho sinh viên truy cập bình thường?' : 'Khóa bảo trì CHÍNH trang web UTH STATUS (www.uthstatus.id.vn) ngay lập tức? Thao tác này không ảnh hưởng đến các dịch vụ CNTT khác của trường (HTTP 503).' ?>');">
               <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
               <input type="hidden" name="action" value="update_maintenance_lock" />
               <input type="hidden" name="lock_mode" value="<?= $isTopLocked ? 'unlock_now' : 'lock_now' ?>" />
               <button type="submit" id="btnTopbarMasterLock"
                       class="btn btn-sm <?= $isTopLocked ? 'btn-danger' : 'btn-outline-danger' ?> fw-700 d-inline-flex align-items-center gap-1"
-                      title="<?= $isTopLocked ? 'Hệ thống đang bảo trì — Bấm để tắt bảo trì và mở lại trang' : 'Bật chế độ bảo trì ngay cho toàn bộ đường link công khai' ?>">
+                      title="<?= $isTopLocked ? 'Trang web UTH STATUS đang khóa bảo trì — Bấm để mở lại' : 'Khóa bảo trì chỉ dành cho chính trang web UTH STATUS (không ảnh hưởng dịch vụ khác)' ?>">
                 <i class="fa-solid <?= $isTopLocked ? 'fa-circle-check' : 'fa-screwdriver-wrench' ?>"></i>
                 <span class="d-none d-sm-inline"><?= $isTopLocked ? 'Đang bảo trì (Tắt)' : 'Bảo trì' ?></span>
                 <span class="d-sm-none"><?= $isTopLocked ? 'Tắt bảo trì' : 'Bảo trì' ?></span>
@@ -2735,97 +2752,104 @@ $aiSettings = loadAiSettings();
       ======================================================== -->
       <div class="tab-pane fade" id="tab-maintenances">
         <div class="utc-card p-4">
-          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-            <div>
-              <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Quản Lý Lịch Bảo Trì Hệ Thống</h5>
-              <p class="text-muted small mb-0">Lên kế hoạch bảo trì định kỳ, nâng cấp hạ tầng mạng và ứng dụng. Hệ thống tự động chuyển <strong>Đang bảo trì</strong> khi đến giờ và tự động <strong>Hoàn thành</strong> (khôi phục dịch vụ &amp; gỡ khóa gắn kèm) khi hết thời gian dự kiến.</p>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportMaintenancesCsv()" title="Xuất danh sách lịch bảo trì đang hiển thị ra file Excel (.xls)">
-                <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
-              </button>
-              <?php if ($adminRole !== 'student'): ?>
-              <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddMaintenance">
-                <i class="fa-solid fa-plus me-1"></i>Lên Lịch Bảo Trì Mới
-              </button>
-              <?php endif; ?>
-            </div>
-          </div>
-
           <?php if ($adminRole === 'admin'): ?>
-            <?php $isSiteLocked = !empty($siteLockState['locked']); ?>
-            <div class="card border mb-3 <?= $isSiteLocked ? 'border-danger-subtle bg-danger-subtle' : 'border-light-subtle bg-light-subtle' ?>">
-              <div class="card-body py-3 px-3">
+            <?php
+              $isSiteLocked = !empty($siteLockState['locked']);
+              $hasPortalSchedule = !empty($siteLockState['scheduled_start']) || !empty($siteLockState['scheduled_end']);
+              $isPortalUpcoming = !$isSiteLocked && !empty($siteLockState['scheduled_upcoming']);
+              $portalStartVal = !empty($siteLockState['scheduled_start']) ? date('Y-m-d\TH:i', strtotime((string)$siteLockState['scheduled_start'])) : '';
+              $portalEndVal   = !empty($siteLockState['scheduled_end']) ? date('Y-m-d\TH:i', strtotime((string)$siteLockState['scheduled_end'])) : '';
+            ?>
+            <div class="card border mb-4 <?= $isSiteLocked ? 'border-danger-subtle bg-danger-subtle' : ($isPortalUpcoming ? 'border-warning-subtle bg-warning-subtle' : 'border-light-subtle bg-light-subtle') ?>">
+              <div class="card-body py-3 px-3 px-md-4">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                   <div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                      <span class="fw-700 text-dark"><i class="fa-solid fa-globe me-1 text-teal"></i>Khóa Đường Link Web Khi Bảo Trì</span>
+                      <h6 class="fw-800 mb-0 text-dark"><i class="fa-solid fa-globe me-1 text-teal"></i>Bảo Trì &amp; Khóa Chính Trang Web UTH STATUS</h6>
                       <?php if ($isSiteLocked): ?>
                         <span class="badge bg-danger"><i class="fa-solid fa-lock me-1"></i>Đang khóa bảo trì (HTTP 503)</span>
+                      <?php elseif ($isPortalUpcoming): ?>
+                        <span class="badge bg-warning text-dark"><i class="fa-regular fa-clock me-1"></i>Đã hẹn lịch khóa cổng web</span>
                       <?php else: ?>
                         <span class="badge bg-success"><i class="fa-solid fa-lock-open me-1"></i>Đang mở bình thường</span>
                       <?php endif; ?>
                     </div>
                     <div class="small text-muted mt-1">
-                      Khi bật khóa, mọi sinh viên/khách vào trang web sẽ thấy màn hình thông báo đang bảo trì; Quản trị viên vẫn vào qua <code>admin/login.php?admin_access=1</code>.
+                      Chỉ áp dụng cho chính trang web <strong>UTH STATUS</strong> (<code>www.uthstatus.id.vn</code>) khi nâng cấp mã nguồn/CSDL. Không ảnh hưởng đến các dịch vụ CNTT khác của trường. Nếu có đặt giờ dự kiến mở lại, hệ thống sẽ tự động mở khóa khi hết giờ. Quản trị viên vẫn vào qua <code>admin/login.php?admin_access=1</code>.
                     </div>
                   </div>
-                  <form method="POST" action="index.php" class="m-0">
-                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                    <input type="hidden" name="action" value="update_maintenance_lock" />
-                    <input type="hidden" name="lock_mode" value="<?= $isSiteLocked ? 'unlock_now' : 'lock_now' ?>" />
-                    <?php if ($isSiteLocked): ?>
-                      <button type="submit" class="btn btn-sm btn-success fw-600">
-                        <i class="fa-solid fa-lock-open me-1"></i>Mở Khóa Web Ngay
-                      </button>
-                    <?php else: ?>
-                      <button type="submit" class="btn btn-sm btn-danger fw-600" onclick="return confirm('Xác nhận khóa ngay đường link trang web để hiển thị thông báo đang bảo trì?');">
-                        <i class="fa-solid fa-lock me-1"></i>Khóa Web Ngay
-                      </button>
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <?php if ($hasPortalSchedule): ?>
+                      <form method="POST" action="index.php" class="m-0">
+                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                        <input type="hidden" name="action" value="update_maintenance_lock" />
+                        <input type="hidden" name="lock_mode" value="clear_schedule" />
+                        <button type="submit" class="btn btn-sm btn-outline-secondary fw-600" onclick="return confirm('Xác nhận hủy lịch hẹn bảo trì của trang web UTH STATUS?');">
+                          <i class="fa-solid fa-calendar-xmark me-1"></i>Hủy lịch hẹn
+                        </button>
+                      </form>
                     <?php endif; ?>
-                  </form>
+                    <form method="POST" action="index.php" class="m-0">
+                      <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                      <input type="hidden" name="action" value="update_maintenance_lock" />
+                      <input type="hidden" name="lock_mode" value="<?= $isSiteLocked ? 'unlock_now' : 'lock_now' ?>" />
+                      <?php if ($isSiteLocked): ?>
+                        <button type="submit" class="btn btn-sm btn-success fw-600">
+                          <i class="fa-solid fa-lock-open me-1"></i>Mở Khóa Web Ngay
+                        </button>
+                      <?php else: ?>
+                        <button type="submit" class="btn btn-sm btn-danger fw-600" onclick="return confirm('Xác nhận khóa ngay chính trang web UTH STATUS (HTTP 503)? Thao tác này không khóa các dịch vụ CNTT khác.');">
+                          <i class="fa-solid fa-lock me-1"></i>Khóa Web Ngay
+                        </button>
+                      <?php endif; ?>
+                    </form>
+                  </div>
                 </div>
 
                 <form method="POST" action="index.php" class="row g-2 align-items-end pt-2 border-top border-secondary-subtle">
                   <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
                   <input type="hidden" name="action" value="update_maintenance_lock" />
                   <input type="hidden" name="lock_mode" value="save_settings" />
-                  <div class="col-md-4">
-                    <label class="form-label small fw-600 mb-1">Gắn thông tin lịch bảo trì</label>
-                    <select name="maintenance_id" class="form-select form-select-sm">
-                      <option value="">-- Tự chọn lịch bảo trì mới nhất --</option>
-                      <?php foreach ($maintenances as $mOpt): ?>
-                        <option value="<?= (int)$mOpt['id'] ?>" <?= ((int)($siteLockState['maintenance_id'] ?? 0) === (int)$mOpt['id']) ? 'selected' : '' ?>>
-                          #<?= (int)$mOpt['id'] ?> · <?= htmlspecialchars($mOpt['title']) ?> (<?= htmlspecialchars($mOpt['status']) ?>)
-                        </option>
-                      <?php endforeach; ?>
-                    </select>
+                  <div class="col-md-3">
+                    <label class="form-label small fw-600 mb-1">Bắt đầu khóa cổng (tuỳ chọn)</label>
+                    <input type="datetime-local" name="scheduled_start" class="form-control form-control-sm" value="<?= htmlspecialchars($portalStartVal) ?>" />
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label small fw-600 mb-1">Dự kiến mở lại (tự mở khi hết giờ)</label>
+                    <input type="datetime-local" name="scheduled_end" class="form-control form-control-sm" value="<?= htmlspecialchars($portalEndVal) ?>" />
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label small fw-600 mb-1">Lời nhắn hiển thị thêm (tuỳ chọn)</label>
+                    <label class="form-label small fw-600 mb-1">Lời nhắn bảo trì cổng UTH STATUS</label>
                     <input type="text" name="custom_message" class="form-control form-control-sm"
                            value="<?= htmlspecialchars((string)($siteLockState['custom_message'] ?? '')) ?>"
-                           placeholder="VD: Hệ thống đang nâng cấp máy chủ, vui lòng quay lại lúc 23:00" />
+                           placeholder="VD: Đang nâng cấp giao diện trang UTH STATUS..." />
                   </div>
-                  <div class="col-md-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div class="d-flex flex-column gap-1">
-                      <div class="form-check small m-0">
-                        <input class="form-check-input" type="checkbox" name="manual_lock" value="1" id="chkManualMaintLock" <?= !empty($siteLockState['manual_lock']) ? 'checked' : '' ?> />
-                        <label class="form-check-label" for="chkManualMaintLock">Khóa thủ công ngay</label>
-                      </div>
-                      <div class="form-check small m-0">
-                        <input class="form-check-input" type="checkbox" name="auto_lock_on_in_progress" value="1" id="chkAutoMaintLock" <?= !empty($siteLockState['auto_lock_on_in_progress']) ? 'checked' : '' ?> />
-                        <label class="form-check-label" for="chkAutoMaintLock">Tự khóa khi có lịch Đang bảo trì</label>
-                      </div>
-                    </div>
-                    <button type="submit" class="btn btn-sm btn-outline-dark fw-600 text-nowrap">
-                      <i class="fa-solid fa-floppy-disk me-1"></i>Lưu cấu hình
+                  <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-outline-dark fw-600 w-100 text-nowrap">
+                      <i class="fa-solid fa-floppy-disk me-1"></i>Lưu lịch / cấu hình
                     </button>
                   </div>
                 </form>
               </div>
             </div>
           <?php endif; ?>
+
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div>
+              <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Lịch Thông Báo Bảo Trì Các Dịch Vụ CNTT Khác</h5>
+              <p class="text-muted small mb-0">Chỉ đăng thông báo lịch bảo trì cho các dịch vụ của trường (LMS, Đăng ký học phần, Email SV, Wi-Fi...) theo thông tin từ Phòng IT. Tự động chuyển trạng thái hiển thị sang <strong>Đang bảo trì</strong> khi đến giờ và tự khôi phục <strong>Hoạt động tốt</strong> khi hết giờ — <strong>không khóa trang UTH STATUS</strong>.</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportMaintenancesCsv()" title="Xuất danh sách thông báo bảo trì đang hiển thị ra file Excel (.xls)">
+                <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
+              </button>
+              <?php if ($adminRole !== 'student'): ?>
+              <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddMaintenance">
+                <i class="fa-solid fa-plus me-1"></i>Thêm Thông Báo Bảo Trì
+              </button>
+              <?php endif; ?>
+            </div>
+          </div>
 
           <!-- Bộ lọc tìm kiếm lịch bảo trì -->
           <div class="row g-2 align-items-center mb-3">
@@ -2890,22 +2914,8 @@ $aiSettings = loadAiSettings();
                     <td><?= date('d/m/Y H:i', strtotime($m['scheduled_at'])) ?></td>
                     <td><?= date('d/m/Y H:i', strtotime($m['expected_end'])) ?></td>
                     <td class="text-end text-nowrap">
-                      <?php if ($adminRole === 'admin'):
-                        $lockedToThisMaint = !empty($siteLockState['locked']) && (int)($siteLockState['maintenance_id'] ?? 0) === (int)$m['id'];
-                      ?>
-                        <form method="POST" action="index.php" class="d-inline me-1">
-                          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                          <input type="hidden" name="action" value="update_maintenance_lock" />
-                          <input type="hidden" name="lock_mode" value="<?= $lockedToThisMaint ? 'unlock_now' : 'lock_now' ?>" />
-                          <input type="hidden" name="maintenance_id" value="<?= (int)$m['id'] ?>" />
-                          <button type="submit" class="btn btn-sm <?= $lockedToThisMaint ? 'btn-success' : 'btn-outline-warning' ?>"
-                                  title="<?= $lockedToThisMaint ? 'Mở khóa đường link web' : 'Khóa ngay đường link web theo lịch bảo trì này' ?>">
-                            <i class="fa-solid <?= $lockedToThisMaint ? 'fa-lock-open' : 'fa-lock' ?>"></i>
-                          </button>
-                        </form>
-                      <?php endif; ?>
                       <?php if ($adminRole !== 'student'): ?>
-                        <button type="button" class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="modal" data-bs-target="#modalEditMaintenance<?= $m['id'] ?>" title="Chỉnh sửa lịch bảo trì">
+                        <button type="button" class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="modal" data-bs-target="#modalEditMaintenance<?= $m['id'] ?>" title="Chỉnh sửa thông báo bảo trì">
                           <i class="fa-solid fa-pen-to-square"></i>
                         </button>
                       <?php endif; ?>
@@ -5036,7 +5046,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
           <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
           <input type="hidden" name="action" value="create_maintenance" />
           <div class="modal-header">
-            <h5 class="modal-title fw-700" style="color:var(--teal-primary)"><i class="fa-solid fa-screwdriver-wrench me-2"></i>Lên Lịch Bảo Trì Mới</h5>
+            <h5 class="modal-title fw-700" style="color:var(--teal-primary)"><i class="fa-solid fa-screwdriver-wrench me-2"></i>Thêm Thông Báo Bảo Trì Dịch Vụ</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
           </div>
           <div class="modal-body">
@@ -5073,16 +5083,13 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                 Gửi cảnh báo tự động qua Email / Slack tới người đăng ký đã xác thực
               </label>
             </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" name="lock_site_immediately" value="1" id="chkLockSiteAddMaintenance" />
-              <label class="form-check-label small text-danger fw-600" for="chkLockSiteAddMaintenance">
-                Khóa ngay đường link trang web (hiển thị trang đang bảo trì) sau khi tạo lịch này
-              </label>
+            <div class="small text-muted">
+              <i class="fa-solid fa-circle-info me-1 text-teal"></i>Chỉ đăng thông báo bảo trì cho dịch vụ được chọn — trang <strong>UTH STATUS</strong> vẫn mở bình thường để sinh viên theo dõi.
             </div>
           </div>
           <div class="modal-footer border-0">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
-            <button type="submit" class="btn btn-primary" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">Lên Lịch Bảo Trì</button>
+            <button type="submit" class="btn btn-primary" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">Đăng Thông Báo Bảo Trì</button>
           </div>
         </form>
       </div>

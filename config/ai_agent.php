@@ -1023,8 +1023,10 @@ HTML;
             $currentSettings = getMaintenanceLockSettings($pdo);
             saveMaintenanceLockSettings($pdo, [
                 'manual_lock'              => $locked,
-                'auto_lock_on_in_progress' => !empty($currentSettings['auto_lock_on_in_progress']),
-                'maintenance_id'           => $currentSettings['maintenance_id'] ?? null,
+                'auto_lock_on_in_progress' => false,
+                'maintenance_id'           => null,
+                'scheduled_start'          => $locked ? ($currentSettings['scheduled_start'] ?? null) : null,
+                'scheduled_end'            => $locked ? ($currentSettings['scheduled_end'] ?? null) : null,
                 'custom_message'           => $msgArg !== '' ? $msgArg : ($currentSettings['custom_message'] ?? ''),
             ], $userId);
 

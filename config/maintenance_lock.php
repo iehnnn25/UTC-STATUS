@@ -50,9 +50,31 @@ function ensureSiteSettingsTable(PDO $pdo): bool
 }
 
 /**
- * Giá trị mặc định khi chưa cấu hình khóa bảo trì website.
+ * Chuẩn hóa chuỗi ngày giờ từ form HTML datetime-local hoặc CSDL sang 'Y-m-d H:i:s'.
+ */
+function normalizePortalMaintenanceDatetime(?string $raw): ?string
+{
+    $trimmed = trim((string) ($raw ?? ''));
+    if ($trimmed === '') {
+        return null;
+    }
+    $ts = strtotime($trimmed);
+    return $ts !== false ? date('Y-m-d H:i:s', $ts) : null;
+}
+
+/**
+ * Giá trị mặc định khi chưa cấu hình khóa bảo trì riêng cho cổng web UTH STATUS.
  *
- * @return array{manual_lock:bool, auto_lock_on_in_progress:bool, maintenance_id:?int, custom_message:string, updated_by:?int, updated_at:?string}
+ * @return array{
+ *   manual_lock:bool,
+ *   auto_lock_on_in_progress:bool,
+ *   maintenance_id:?int,
+ *   scheduled_start:?string,
+ *   scheduled_end:?string,
+ *   custom_message:string,
+ *   updated_by:?int,
+ *   updated_at:?string
+ * }
  */
 function defaultMaintenanceLockSettings(): array
 {
@@ -60,6 +82,8 @@ function defaultMaintenanceLockSettings(): array
         'manual_lock'              => false,
         'auto_lock_on_in_progress' => false,
         'maintenance_id'           => null,
+        'scheduled_start'          => null,
+        'scheduled_end'            => null,
         'custom_message'           => '',
         'updated_by'               => null,
         'updated_at'               => null,
@@ -67,9 +91,18 @@ function defaultMaintenanceLockSettings(): array
 }
 
 /**
- * Đọc cấu hình khóa bảo trì web từ bảng `site_settings`.
+ * Đọc cấu hình khóa bảo trì riêng của cổng web UTH STATUS từ bảng `site_settings`.
  *
- * @return array{manual_lock:bool, auto_lock_on_in_progress:bool, maintenance_id:?int, custom_message:string, updated_by:?int, updated_at:?string}
+ * @return array{
+ *   manual_lock:bool,
+ *   auto_lock_on_in_progress:bool,
+ *   maintenance_id:?int,
+ *   scheduled_start:?string,
+ *   scheduled_end:?string,
+ *   custom_message:string,
+ *   updated_by:?int,
+ *   updated_at:?string
+ * }
  */
 function getMaintenanceLockSettings(PDO $pdo): array
 {
@@ -96,12 +129,15 @@ function getMaintenanceLockSettings(PDO $pdo): array
             $decoded = [];
         }
 
-        $maintId = isset($decoded['maintenance_id']) ? (int) $decoded['maintenance_id'] : 0;
+        $schedStart = normalizePortalMaintenanceDatetime(isset($decoded['scheduled_start']) ? (string) $decoded['scheduled_start'] : null);
+        $schedEnd   = normalizePortalMaintenanceDatetime(isset($decoded['scheduled_end']) ? (string) $decoded['scheduled_end'] : null);
 
         return [
             'manual_lock'              => !empty($decoded['manual_lock']),
-            'auto_lock_on_in_progress' => !empty($decoded['auto_lock_on_in_progress']),
-            'maintenance_id'           => $maintId > 0 ? $maintId : null,
+            'auto_lock_on_in_progress' => false,
+            'maintenance_id'           => null,
+            'scheduled_start'          => $schedStart,
+            'scheduled_end'            => $schedEnd,
             'custom_message'           => trim((string) ($decoded['custom_message'] ?? '')),
             'updated_by'               => $row['updated_by'] !== null ? (int) $row['updated_by'] : null,
             'updated_at'               => $row['updated_at'] !== null ? (string) $row['updated_at'] : null,
@@ -113,9 +149,17 @@ function getMaintenanceLockSettings(PDO $pdo): array
 }
 
 /**
- * Lưu cấu hình khóa bảo trì web vào `site_settings`.
+ * Lưu cấu hình khóa bảo trì riêng cho cổng web UTH STATUS vào `site_settings`.
+ * Không còn tự khóa cổng web theo lịch bảo trì của các dịch vụ CNTT khác.
  *
- * @param array{manual_lock?:bool, auto_lock_on_in_progress?:bool, maintenance_id?:?int, custom_message?:string} $settings
+ * @param array{
+ *   manual_lock?:bool,
+ *   auto_lock_on_in_progress?:bool,
+ *   maintenance_id?:?int,
+ *   scheduled_start?:?string,
+ *   scheduled_end?:?string,
+ *   custom_message?:string
+ * } $settings
  */
 function saveMaintenanceLockSettings(PDO $pdo, array $settings, ?int $adminId = null): void
 {
@@ -123,16 +167,19 @@ function saveMaintenanceLockSettings(PDO $pdo, array $settings, ?int $adminId = 
         throw new RuntimeException('Không thể khởi tạo bảng cấu hình site_settings.');
     }
 
-    $maintId = isset($settings['maintenance_id']) ? (int) $settings['maintenance_id'] : 0;
-    $customMsg = trim((string) ($settings['custom_message'] ?? ''));
+    $schedStart = normalizePortalMaintenanceDatetime(isset($settings['scheduled_start']) ? (string) $settings['scheduled_start'] : null);
+    $schedEnd   = normalizePortalMaintenanceDatetime(isset($settings['scheduled_end']) ? (string) $settings['scheduled_end'] : null);
+    $customMsg  = trim((string) ($settings['custom_message'] ?? ''));
     if (mb_strlen($customMsg) > 500) {
         $customMsg = mb_substr($customMsg, 0, 500);
     }
 
     $payload = json_encode([
         'manual_lock'              => !empty($settings['manual_lock']),
-        'auto_lock_on_in_progress' => !empty($settings['auto_lock_on_in_progress']),
-        'maintenance_id'           => $maintId > 0 ? $maintId : null,
+        'auto_lock_on_in_progress' => false,
+        'maintenance_id'           => null,
+        'scheduled_start'          => $schedStart,
+        'scheduled_end'            => $schedEnd,
         'custom_message'           => $customMsg,
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
@@ -153,6 +200,40 @@ function saveMaintenanceLockSettings(PDO $pdo, array $settings, ?int $adminId = 
         ':v'  => $payload,
         ':ub' => $adminId,
     ]);
+}
+
+/**
+ * Tự động mở khóa và xóa lịch hẹn bảo trì riêng của cổng UTH STATUS khi đã quá `scheduled_end`.
+ */
+function syncPortalMaintenanceLockSchedule(PDO $pdo, ?string $nowStr = null): bool
+{
+    $now = $nowStr !== null && trim($nowStr) !== '' ? trim($nowStr) : date('Y-m-d H:i:s');
+    $settings = getMaintenanceLockSettings($pdo);
+    $schedEnd = $settings['scheduled_end'];
+
+    if ($schedEnd !== null && $schedEnd <= $now) {
+        saveMaintenanceLockSettings($pdo, [
+            'manual_lock'     => false,
+            'scheduled_start' => null,
+            'scheduled_end'   => null,
+            'custom_message'  => $settings['custom_message'],
+        ], null);
+
+        try {
+            $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                 VALUES (NULL, "SystemScheduler", "auto_portal_maintenance_unlock", "site_settings", NULL, :det, "127.0.0.1", :now_log)'
+            )->execute([
+                ':det'     => "Tự động mở khóa trang web UTH STATUS vì lịch bảo trì cổng đã hết hạn ({$schedEnd}).",
+                ':now_log' => $now,
+            ]);
+        } catch (Throwable $logErr) {
+            error_log('[Auto Portal Maintenance Unlock Log Error] ' . $logErr->getMessage());
+        }
+        return true;
+    }
+
+    return false;
 }
 
 /**
@@ -212,7 +293,8 @@ function fetchMaintenanceDetailForLock(PDO $pdo, ?int $maintenanceId): ?array
 }
 
 /**
- * Xác định trạng thái khóa bảo trì hiện hành của toàn bộ cổng web.
+ * Xác định trạng thái khóa bảo trì hiện hành của chính cổng web UTH STATUS.
+ * Độc lập hoàn toàn với lịch thông báo bảo trì các dịch vụ CNTT khác của trường.
  *
  * @return array{
  *   locked:bool,
@@ -222,6 +304,10 @@ function fetchMaintenanceDetailForLock(PDO $pdo, ?int $maintenanceId): ?array
  *   in_progress_count:int,
  *   maintenance_id:?int,
  *   maintenance:?array<string, mixed>,
+ *   scheduled_start:?string,
+ *   scheduled_end:?string,
+ *   scheduled_active:bool,
+ *   scheduled_upcoming:bool,
  *   headline:string,
  *   message:string,
  *   custom_message:string,
@@ -232,12 +318,15 @@ function fetchMaintenanceDetailForLock(PDO $pdo, ?int $maintenanceId): ?array
 function getActiveMaintenanceLockState(PDO $pdo): array
 {
     static $inSync = false;
-    if (!$inSync && is_file(__DIR__ . '/service_status.php')) {
+    if (!$inSync) {
         $inSync = true;
         try {
-            require_once __DIR__ . '/service_status.php';
-            if (function_exists('syncScheduledMaintenanceStatuses')) {
-                syncScheduledMaintenanceStatuses($pdo);
+            syncPortalMaintenanceLockSchedule($pdo);
+            if (is_file(__DIR__ . '/service_status.php')) {
+                require_once __DIR__ . '/service_status.php';
+                if (function_exists('syncScheduledMaintenanceStatuses')) {
+                    syncScheduledMaintenanceStatuses($pdo);
+                }
             }
         } catch (Throwable $e) {
             error_log('[Maintenance Lock Auto-Sync Error] ' . $e->getMessage());
@@ -247,47 +336,37 @@ function getActiveMaintenanceLockState(PDO $pdo): array
     }
 
     $settings = getMaintenanceLockSettings($pdo);
-    $inProgressCount = 0;
-    $maintenance = null;
+    $now = date('Y-m-d H:i:s');
+    $schedStart = $settings['scheduled_start'];
+    $schedEnd   = $settings['scheduled_end'];
 
-    try {
-        $cntStmt = $pdo->query("SELECT COUNT(*) FROM maintenances WHERE status = 'in_progress'");
-        if ($cntStmt) {
-            $inProgressCount = (int) $cntStmt->fetchColumn();
-        }
-        $maintenance = fetchMaintenanceDetailForLock($pdo, $settings['maintenance_id']);
-    } catch (Throwable $e) {
-        error_log('[Maintenance Lock State Error] ' . $e->getMessage());
-    }
-
-    $manualLock = (bool) $settings['manual_lock'];
-    $autoLock   = (bool) $settings['auto_lock_on_in_progress'] && $inProgressCount > 0;
-    $locked     = $manualLock || $autoLock;
-    $reason     = $manualLock ? 'manual' : ($autoLock ? 'auto_maintenance' : 'none');
+    $manualLock        = (bool) $settings['manual_lock'];
+    $scheduledActive   = $schedStart !== null && $schedStart <= $now && ($schedEnd === null || $now < $schedEnd);
+    $scheduledUpcoming = $schedStart !== null && $now < $schedStart;
+    $locked            = $manualLock || $scheduledActive;
+    $reason            = $manualLock ? 'manual' : ($scheduledActive ? 'scheduled_portal' : 'none');
 
     $customMsg = $settings['custom_message'];
-    $message   = $customMsg;
-    if ($message === '' && is_array($maintenance) && !empty($maintenance['description'])) {
-        $message = trim((string) $maintenance['description']);
-    }
-    if ($message === '') {
-        $message = 'Trung tâm CNTT Đại học Giao thông Vận tải TP.HCM đang tiến hành bảo trì, nâng cấp hệ thống. Đường dẫn tạm thời được khóa để đảm bảo an toàn dữ liệu và sẽ mở lại ngay khi hoàn tất.';
-    }
+    $message   = $customMsg !== ''
+        ? $customMsg
+        : 'Cổng thông tin trạng thái UTH STATUS đang được bảo trì, nâng cấp hệ thống. Đường dẫn tạm thời được khóa và sẽ tự mở lại ngay khi hoàn tất.';
 
     return [
         'locked'                   => $locked,
         'reason'                   => $reason,
         'manual_lock'              => $manualLock,
-        'auto_lock_on_in_progress' => (bool) $settings['auto_lock_on_in_progress'],
-        'in_progress_count'        => $inProgressCount,
-        'maintenance_id'           => $settings['maintenance_id'],
-        'maintenance'              => $maintenance,
-        'headline'                 => 'Trang web hiện đang tạm khóa để bảo trì hệ thống',
+        'auto_lock_on_in_progress' => false,
+        'in_progress_count'        => 0,
+        'maintenance_id'           => null,
+        'maintenance'              => null,
+        'scheduled_start'          => $schedStart,
+        'scheduled_end'            => $schedEnd,
+        'scheduled_active'         => $scheduledActive,
+        'scheduled_upcoming'       => $scheduledUpcoming,
+        'headline'                 => 'Trang web UTH STATUS hiện đang tạm khóa để bảo trì',
         'message'                  => $message,
         'custom_message'           => $customMsg,
-        'expected_end'             => is_array($maintenance) && !empty($maintenance['expected_end'])
-            ? (string) $maintenance['expected_end']
-            : null,
+        'expected_end'             => $schedEnd,
         'updated_at'               => $settings['updated_at'],
     ];
 }
@@ -307,21 +386,19 @@ function renderMaintenanceLockPage(
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     header('Content-Type: text/html; charset=UTF-8');
 
-    $headline = htmlspecialchars((string) ($lockState['headline'] ?? 'Trang web hiện đang tạm khóa để bảo trì hệ thống'), ENT_QUOTES, 'UTF-8');
+    $headline = htmlspecialchars((string) ($lockState['headline'] ?? 'Trang web UTH STATUS hiện đang tạm khóa để bảo trì'), ENT_QUOTES, 'UTF-8');
     $message  = htmlspecialchars((string) ($lockState['message'] ?? ''), ENT_QUOTES, 'UTF-8');
-    $maint    = is_array($lockState['maintenance'] ?? null) ? $lockState['maintenance'] : null;
 
-    $maintTitle    = $maint && !empty($maint['title']) ? htmlspecialchars((string) $maint['title'], ENT_QUOTES, 'UTF-8') : '';
-    $maintServices = $maint && !empty($maint['affected_services']) ? htmlspecialchars((string) $maint['affected_services'], ENT_QUOTES, 'UTF-8') : '';
-    $schedRaw      = $maint && !empty($maint['scheduled_at']) ? (string) $maint['scheduled_at'] : '';
-    $endRaw        = $maint && !empty($maint['expected_end']) ? (string) $maint['expected_end'] : '';
-    $schedFmt      = $schedRaw !== '' && strtotime($schedRaw) !== false ? date('d/m/Y H:i', strtotime($schedRaw)) : '';
-    $endFmt        = $endRaw !== '' && strtotime($endRaw) !== false ? date('d/m/Y H:i', strtotime($endRaw)) : '';
-    $endIso        = $endRaw !== '' && strtotime($endRaw) !== false ? date('c', strtotime($endRaw)) : '';
+    $schedRaw = !empty($lockState['scheduled_start']) ? (string) $lockState['scheduled_start'] : '';
+    $endRaw   = !empty($lockState['scheduled_end'])
+        ? (string) $lockState['scheduled_end']
+        : (!empty($lockState['expected_end']) ? (string) $lockState['expected_end'] : '');
+    $schedFmt = $schedRaw !== '' && strtotime($schedRaw) !== false ? date('d/m/Y H:i', strtotime($schedRaw)) : '';
+    $endFmt   = $endRaw !== '' && strtotime($endRaw) !== false ? date('d/m/Y H:i', strtotime($endRaw)) : '';
+    $endIso   = $endRaw !== '' && strtotime($endRaw) !== false ? date('c', strtotime($endRaw)) : '';
 
-    $safeAdminUrl = htmlspecialchars($adminLoginUrl, ENT_QUOTES, 'UTF-8');
-    $logoUrl      = htmlspecialchars($assetPrefix . 'assets/img/uth-status-logo.svg?v=2', ENT_QUOTES, 'UTF-8');
-    $faviconUrl   = htmlspecialchars($assetPrefix . 'favicon.ico', ENT_QUOTES, 'UTF-8');
+    $logoUrl    = htmlspecialchars($assetPrefix . 'assets/img/uth-status-logo.svg?v=2', ENT_QUOTES, 'UTF-8');
+    $faviconUrl = htmlspecialchars($assetPrefix . 'favicon.ico', ENT_QUOTES, 'UTF-8');
 
     echo <<<HTML
 <!DOCTYPE html>
@@ -509,15 +586,11 @@ function renderMaintenanceLockPage(
     <p class="lead">{$message}</p>
 HTML;
 
-    if ($maintTitle !== '' || $maintServices !== '' || $schedFmt !== '' || $endFmt !== '') {
+    if ($schedFmt !== '' || $endFmt !== '') {
         echo '<section class="detail-box">';
-        if ($maintTitle !== '') {
-            echo '<div class="detail-title">' . $maintTitle . '</div>';
-        }
+        echo '<div class="detail-title">Lịch bảo trì cổng thông tin UTH STATUS</div>';
         echo '<div class="detail-grid">';
-        if ($maintServices !== '') {
-            echo '<div class="detail-item"><strong>Dịch vụ ảnh hưởng</strong><span>' . $maintServices . '</span></div>';
-        }
+        echo '<div class="detail-item"><strong>Phạm vi bảo trì</strong><span>Cổng trạng thái UTH STATUS</span></div>';
         if ($schedFmt !== '') {
             echo '<div class="detail-item"><strong>Thời gian bắt đầu</strong><span>' . htmlspecialchars($schedFmt, ENT_QUOTES, 'UTF-8') . '</span></div>';
         }
@@ -581,10 +654,10 @@ function enforceApiMaintenanceLock(PDO $pdo): void
             'status'         => 'maintenance',
             'code'           => 503,
             'locked'         => true,
-            'headline'       => $lockState['headline'] ?? 'Trang web hiện đang tạm khóa để bảo trì hệ thống',
+            'headline'       => $lockState['headline'] ?? 'Trang web UTH STATUS hiện đang tạm khóa để bảo trì',
             'detail_message' => $lockState['message'] ?? '',
             'expected_end'   => $lockState['expected_end'] ?? null,
-            'maintenance'    => $lockState['maintenance'] ?? null,
+            'maintenance'    => null,
             'message'        => 'Hệ thống đang được bảo trì. Vui lòng quay lại sau.',
         ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         exit;

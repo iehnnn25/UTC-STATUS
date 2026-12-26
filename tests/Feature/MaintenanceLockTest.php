@@ -65,7 +65,7 @@ class MaintenanceLockTest extends TestCase {
 
             // 1. Khách vãng lai vào index.php -> trang bảo trì (và không lộ link Đăng nhập Quản trị viên)
             $guestIndex = $this->callEndpoint('index.php');
-            $this->assertStringContainsString('Trang web hiện đang tạm khóa để bảo trì hệ thống', $guestIndex['stdout']);
+            $this->assertStringContainsString('Trang web UTH STATUS hiện đang tạm khóa để bảo trì', $guestIndex['stdout']);
             $this->assertStringContainsString('Đang nâng cấp máy chủ CSDL lúc 22:30.', $guestIndex['stdout']);
             $this->assertFalse(str_contains($guestIndex['stdout'], 'Đăng nhập Quản trị viên'));
 
@@ -127,7 +127,10 @@ class MaintenanceLockTest extends TestCase {
 
             $adminSession = ['admin_id' => 1, 'admin_name' => 'Admin User', 'admin_role' => 'admin'];
             $adminDash = $this->callEndpoint('admin/index.php', [], [], $adminSession);
-            $this->assertStringContainsString('Khóa Đường Link Web Khi Bảo Trì', $adminDash['stdout']);
+            $this->assertStringContainsString('Bảo Trì &amp; Khóa Chính Trang Web UTH STATUS', $adminDash['stdout']);
+            $this->assertStringContainsString('Lịch Thông Báo Bảo Trì Các Dịch Vụ CNTT Khác', $adminDash['stdout']);
+            $this->assertFalse(str_contains($adminDash['stdout'], 'Tự khóa khi có lịch Đang bảo trì'), 'Đã bỏ checkbox tự khóa theo lịch dịch vụ khác.');
+            $this->assertFalse(str_contains($adminDash['stdout'], 'lock_site_immediately'), 'Đã bỏ checkbox khóa web khỏi modal thêm thông báo bảo trì dịch vụ.');
 
             $adminHome = $this->callEndpoint('index.php', [], [], $adminSession);
             $this->assertStringContainsString('Chế độ khóa bảo trì đang bật', $adminHome['stdout']);
@@ -141,28 +144,66 @@ class MaintenanceLockTest extends TestCase {
         }
     }
 
-    public function testAutoLockActivatesWhenInProgressMaintenanceExists(): void {
+    public function testPortalScheduleLocksAndAutoUnlocksIndependentlyOfServiceMaintenances(): void {
         $prevRow = $this->captureSiteLockRow();
 
         $this->pdo->prepare(
             "INSERT INTO maintenances (title, description, status, scheduled_at, expected_end, created_by, created_at, updated_at)
-             VALUES ('Auto Lock Test Maint', 'Kiểm tra tự động khóa web khi đang bảo trì', 'in_progress', NOW(), DATE_ADD(NOW(), INTERVAL 2 HOUR), 1, NOW(), NOW())"
+             VALUES ('Service Maint Independence Test', 'Bảo trì dịch vụ LMS không được khóa trang Status', 'in_progress', NOW(), DATE_ADD(NOW(), INTERVAL 2 HOUR), 1, NOW(), NOW())"
         )->execute();
         $maintId = (int) $this->pdo->lastInsertId();
 
         try {
+            // 1. Có lịch dịch vụ đang in_progress, nhưng cổng UTH STATUS KHÔNG khóa
             saveMaintenanceLockSettings($this->pdo, [
                 'manual_lock'              => false,
                 'auto_lock_on_in_progress' => true,
                 'maintenance_id'           => $maintId,
+                'scheduled_start'          => null,
+                'scheduled_end'            => null,
                 'custom_message'           => '',
             ], 1);
 
-            $state = getActiveMaintenanceLockState($this->pdo);
-            $this->assertTrue($state['locked']);
-            $this->assertSame('auto_maintenance', $state['reason']);
+            $independentState = getActiveMaintenanceLockState($this->pdo);
+            $this->assertFalse($independentState['locked'], 'Bảo trì dịch vụ khác không được khóa cổng UTH STATUS.');
 
-            // Mở khóa qua hành động Admin (tắt cả manual và auto lock)
+            // 2. Đặt lịch hẹn bảo trì riêng cho cổng UTH STATUS đang trong khung giờ -> tự khóa
+            saveMaintenanceLockSettings($this->pdo, [
+                'manual_lock'     => false,
+                'scheduled_start' => date('Y-m-d H:i:s', time() - 600),
+                'scheduled_end'   => date('Y-m-d H:i:s', time() + 3600),
+                'custom_message'  => 'Nâng cấp mã nguồn UTH STATUS.',
+            ], 1);
+
+            $activePortalState = getActiveMaintenanceLockState($this->pdo);
+            $this->assertTrue($activePortalState['locked']);
+            $this->assertSame('scheduled_portal', $activePortalState['reason']);
+
+            $guestPage = $this->callEndpoint('index.php');
+            $this->assertStringContainsString('Lịch bảo trì cổng thông tin UTH STATUS', $guestPage['stdout']);
+            $this->assertStringContainsString('Nâng cấp mã nguồn UTH STATUS.', $guestPage['stdout']);
+
+            // 3. Đặt lịch hẹn đã quá giờ kết thúc -> tự mở khóa & ghi log
+            saveMaintenanceLockSettings($this->pdo, [
+                'manual_lock'     => true,
+                'scheduled_start' => date('Y-m-d H:i:s', time() - 7200),
+                'scheduled_end'   => date('Y-m-d H:i:s', time() - 300),
+                'custom_message'  => 'Test tự mở khóa.',
+            ], 1);
+
+            $afterExpired = getActiveMaintenanceLockState($this->pdo);
+            $this->assertFalse($afterExpired['locked'], 'Hết lịch bảo trì cổng UTH STATUS phải tự động mở khóa.');
+            $this->assertNull($afterExpired['scheduled_end']);
+
+            // 4. Đặt lịch đang chạy và Admin bấm Mở Khóa Web Ngay -> mở ngay và xóa lịch
+            saveMaintenanceLockSettings($this->pdo, [
+                'manual_lock'     => false,
+                'scheduled_start' => date('Y-m-d H:i:s', time() - 300),
+                'scheduled_end'   => date('Y-m-d H:i:s', time() + 3600),
+                'custom_message'  => '',
+            ], 1);
+            $this->assertTrue(getActiveMaintenanceLockState($this->pdo)['locked']);
+
             $csrf = bin2hex(random_bytes(32));
             $this->callEndpoint(
                 'admin/index.php',
@@ -183,8 +224,10 @@ class MaintenanceLockTest extends TestCase {
 
             $afterUnlock = getActiveMaintenanceLockState($this->pdo);
             $this->assertFalse($afterUnlock['locked']);
+            $this->assertNull($afterUnlock['scheduled_start']);
+            $this->assertNull($afterUnlock['scheduled_end']);
         } finally {
-            $this->pdo->prepare("DELETE FROM activity_logs WHERE action = 'update_maintenance_lock' AND details LIKE '%sau bảo trì%'")->execute();
+            $this->pdo->prepare("DELETE FROM activity_logs WHERE action IN ('update_maintenance_lock', 'auto_portal_maintenance_unlock') AND details LIKE '%UTH STATUS%'")->execute();
             $this->pdo->prepare('DELETE FROM maintenances WHERE id = :id')->execute([':id' => $maintId]);
             $this->restoreSiteLockRow($prevRow);
         }

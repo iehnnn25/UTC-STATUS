@@ -988,16 +988,16 @@ class QaFixesTest extends TestCase
                 ->execute([':m' => $maintExpId, ':s' => $svc2Id]);
 
             saveMaintenanceLockSettings($this->pdo, [
-                'manual_lock'              => true,
-                'auto_lock_on_in_progress' => false,
-                'maintenance_id'           => $maintExpId,
-                'custom_message'           => 'Khóa test tự mở',
+                'manual_lock'     => true,
+                'scheduled_start' => date('Y-m-d H:i:s', time() - 7200),
+                'scheduled_end'   => date('Y-m-d H:i:s', time() - 60),
+                'custom_message'  => 'Khóa cổng tự mở khi hết giờ',
             ], 1);
 
             $syncRes = syncScheduledMaintenanceStatuses($this->pdo);
-            $this->assertTrue($syncRes['started'] >= 1, 'Phải tự động bắt đầu lịch đã tới giờ.');
-            $this->assertTrue($syncRes['completed'] >= 1, 'Phải tự động hoàn tất lịch đã hết thời gian.');
-            $this->assertTrue($syncRes['unlocked'], 'Phải tự động mở khóa web gắn riêng với lịch vừa kết thúc.');
+            $this->assertTrue($syncRes['started'] >= 1, 'Phải tự động bắt đầu lịch dịch vụ đã tới giờ.');
+            $this->assertTrue($syncRes['completed'] >= 1, 'Phải tự động hoàn tất lịch dịch vụ đã hết thời gian.');
+            $this->assertTrue($syncRes['unlocked'], 'Phải tự động mở khóa riêng cổng UTH STATUS khi scheduled_end hết hạn.');
 
             $this->assertSame('in_progress', (string) $this->pdo->query("SELECT status FROM maintenances WHERE id = {$maintStartId}")->fetchColumn());
             $this->assertSame('maintenance', (string) $this->pdo->query("SELECT status FROM services WHERE id = {$svc1Id}")->fetchColumn());
@@ -1005,8 +1005,8 @@ class QaFixesTest extends TestCase
             $this->assertSame('operational', (string) $this->pdo->query("SELECT status FROM services WHERE id = {$svc2Id}")->fetchColumn());
 
             $lockAfter = getMaintenanceLockSettings($this->pdo);
-            $this->assertFalse($lockAfter['manual_lock'], 'Khóa gắn với lịch hết hạn phải tự tắt.');
-            $this->assertNull($lockAfter['maintenance_id']);
+            $this->assertFalse($lockAfter['manual_lock'], 'Khóa cổng UTH STATUS hết lịch phải tự tắt.');
+            $this->assertNull($lockAfter['scheduled_end']);
 
             // 3. Nếu dịch vụ còn sự cố đang mở, hết bảo trì phải giữ trạng thái theo sự cố (không ghi đè operational)
             $this->pdo->prepare(

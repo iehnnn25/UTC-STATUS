@@ -245,32 +245,13 @@ function syncScheduledMaintenanceStatuses(PDO $pdo, ?string $nowStr = null): arr
                 }
             }
 
-            // Nếu đang khóa web thủ công gắn riêng với kế hoạch vừa kết thúc thì tự động mở khóa
-            if (!empty($completedIds) && is_file(__DIR__ . '/maintenance_lock.php')) {
-                require_once __DIR__ . '/maintenance_lock.php';
-                if (function_exists('getMaintenanceLockSettings') && function_exists('saveMaintenanceLockSettings')) {
-                    $lockSettings = getMaintenanceLockSettings($pdo);
-                    $linkedId = $lockSettings['maintenance_id'] !== null ? (int) $lockSettings['maintenance_id'] : 0;
-                    if ($linkedId > 0 && in_array($linkedId, $completedIds, true) && !empty($lockSettings['manual_lock'])) {
-                        $lockSettings['manual_lock'] = false;
-                        $lockSettings['maintenance_id'] = null;
-                        saveMaintenanceLockSettings($pdo, $lockSettings, null);
-                        $unlocked = true;
+        }
 
-                        try {
-                            $pdo->prepare(
-                                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
-                                 VALUES (NULL, "SystemScheduler", "auto_maintenance_unlock", "site_settings", :tid, :det, "127.0.0.1", :now_log)'
-                            )->execute([
-                                ':tid'     => $linkedId,
-                                ':det'     => "Tự động mở khóa website vì lịch bảo trì #{$linkedId} đã hết thời gian.",
-                                ':now_log' => $now,
-                            ]);
-                        } catch (Throwable $logErr) {
-                            error_log('[Auto Maintenance Unlock Log Error] ' . $logErr->getMessage());
-                        }
-                    }
-                }
+        // Đồng bộ lịch bảo trì riêng của cổng web UTH STATUS (độc lập với lịch bảo trì dịch vụ khác)
+        if (is_file(__DIR__ . '/maintenance_lock.php')) {
+            require_once __DIR__ . '/maintenance_lock.php';
+            if (function_exists('syncPortalMaintenanceLockSchedule')) {
+                $unlocked = syncPortalMaintenanceLockSchedule($pdo, $now);
             }
         }
 
