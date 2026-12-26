@@ -3,10 +3,11 @@
 
 Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Status Page) của toàn bộ các dịch vụ công nghệ thông tin trong trường: Email sinh viên, LMS (Moodle), Cổng thông tin sinh viên, Đăng ký học phần, Học phí trực tuyến, Wi-Fi eduroam, Thư viện số, Website trường, Microsoft Teams.
 
+- **Trang xem nhanh công khai (không cần đăng nhập):** [https://www.uthstatus.id.vn/status.php](https://www.uthstatus.id.vn/status.php)
 - **Website chính thức:** [https://www.uthstatus.id.vn](https://www.uthstatus.id.vn) *(tên miền gốc `uthstatus.id.vn` chuyển hướng 301 sang `www`)*
 - **Tên miền dự phòng (Railway):** [https://uth.up.railway.app](https://uth.up.railway.app)
 - **Healthcheck container:** `/health.php` (`{"status":"ok","service":"uth-status"}`)
-- **Kiểm thử tự động:** **107/107 PASS** (`980 assertions`, 0 lỗi)
+- **Kiểm thử tự động:** **113/113 PASS** (`1,072 assertions`, 0 lỗi, 24 bộ Unit & Feature)
 
 ---
 
@@ -24,8 +25,8 @@ Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Sta
 | Vai trò | Tên đăng nhập | Mật khẩu mặc định | Quyền hạn |
 | :--- | :--- | :--- | :--- |
 | **Quản trị viên (`admin`)** | `admin` | `Admin@123` | Toàn quyền trên `admin/index.php`: Quản lý Dịch vụ/Nhóm, Sự cố & Bảo trì (tự động chuyển trạng thái theo lịch), Hàng đợi báo cáo FIFO & **Phản hồi nhanh**, Kênh Phòng ban IT, **Quản lý tài khoản** (bấm trực tiếp badge vai trò để phân quyền, menu bánh răng `⚙` gom Cấp MK / Khóa / Xóa) & Yêu cầu cấp lại mật khẩu, Khóa bảo trì tổng HTTP 503, Cấu hình `Trợ lý UTH`, Nhật ký Audit. |
-| **Phòng ban IT (`it_staff`)** | `phongit` | `PhongIT@123` | Đăng nhập thẳng vào Cổng Phòng ban IT (`it_notify.php`, miễn khóa bảo trì 503): gửi thông báo Sự cố/Bảo trì/Khôi phục, xem danh sách đã gửi & trạng thái Admin duyệt, tự bấm **Tiếp nhận / Giải quyết** đồng bộ 2 chiều sang Admin và Sinh viên. |
-| **Sinh viên (`student`)** | `sinhvien` | `SinhVien@123` | Tra cứu trạng thái 9 dịch vụ & độ ổn định 90 ngày, xem lịch bảo trì/sự cố, gửi báo cáo sự cố kèm tối đa 5 ảnh, theo dõi *Báo cáo đã gửi*, nhận thông báo & phản hồi nhanh từ Quản trị viên, đăng ký email thông báo (xác nhận qua nút trong email), tự đổi mật khẩu và trò chuyện với `Trợ lý UTH`. |
+| **Phòng ban IT (`it_staff`)** | `phongit` | `PhongIT@123` | Đăng nhập thẳng vào Cổng Phòng ban IT (`it_notify.php`, miễn khóa bảo trì 503): gửi thông báo Sự cố/Bảo trì/Khôi phục **và tự động công bố ngay lên trang Sinh viên (bỏ bước chờ Admin duyệt)**; xem lịch sử đã gửi & bấm **Tiếp nhận / Giải quyết** đồng bộ 2 chiều sang Admin và Sinh viên. |
+| **Sinh viên (`student`)** | `sinhvien` | `SinhVien@123` | Xem nhanh không cần đăng nhập tại `status.php` hoặc đăng nhập vào `index.php` để theo dõi 9 dịch vụ, độ ổn định 90 ngày, **ETA & hướng dẫn xử lý tạm**, **cảnh báo điểm nóng Wi-Fi theo phòng học**, gửi báo cáo sự cố kèm tối đa 5 ảnh hoặc bấm **`Tôi cũng gặp lỗi này (+1)`** tránh trùng hàng đợi FIFO, theo dõi *Báo cáo đã gửi* (gồm báo cáo *Báo cùng*), nhận phản hồi nhanh, đăng ký email thông báo (double opt-in), tự đổi mật khẩu và trò chuyện với `Trợ lý UTH`. |
 
 > Đổi toàn bộ mật khẩu mẫu trước khi vận hành chính thức và không dùng thông tin mặc định trên môi trường công khai.
 
@@ -40,28 +41,35 @@ UTC-STATUS/
 │   ├── links.php               # Trang tổng hợp liên kết vận hành (nội bộ staff/admin)
 │   └── logout.php              # Đăng xuất an toàn
 ├── api/                        # RESTful JSON API Endpoints
-│   ├── status.php              # Trạng thái tổng quan, dịch vụ & sự kiện lịch tháng
-│   ├── incidents.php           # Danh sách sự cố & dòng thời gian cập nhật
+│   ├── status.php              # Trạng thái tổng quan, dịch vụ (ETA/workaround, crowd_signal) & sự kiện lịch tháng
+│   ├── public_status.php       # API công khai CHỈ ĐỌC (không cần đăng nhập, không rò rỉ PII)
+│   ├── incidents.php           # Danh sách sự cố (kèm ETA & hướng dẫn tạm) & dòng thời gian cập nhật
 │   ├── maintenances.php        # Lịch bảo trì sắp tới / đang diễn ra / đã hoàn tất
 │   ├── uptime.php              # Tỉ lệ Uptime & lịch sử 90 ngày từng dịch vụ
-│   ├── report_incident.php     # Tiếp nhận báo cáo sự cố (khóa định danh SV từ DB, hỗ trợ 1–5 ảnh)
-│   ├── my_reports.php          # Báo cáo đã gửi của SV & Trung tâm thông báo
-│   ├── incident_queue.php      # Hàng đợi FIFO & API Phản hồi nhanh của Admin
-│   ├── it_channel.php          # API Kênh tin Phòng ban IT (Inbound Webhook X-IT-Channel-Key)
+│   ├── check_similar_reports.php # Phát hiện sự cố chính thức & báo cáo FIFO tương tự trước khi gửi
+│   ├── join_incident_report.php  # API "Tôi cũng gặp lỗi này (+1)" (gộp người bị ảnh hưởng, idempotent)
+│   ├── report_incident.php     # Tiếp nhận báo cáo sự cố (tự gộp trùng, rate limit 429, khóa định danh SV, 1–5 ảnh)
+│   ├── my_reports.php          # Báo cáo đã gửi của SV (gồm báo cáo Báo cùng) & Trung tâm thông báo
+│   ├── incident_queue.php      # Hàng đợi FIFO, số người ảnh hưởng & gửi email hàng loạt khi Phản hồi/Giải quyết
+│   ├── it_channel.php          # API Kênh tin Phòng ban IT (tự động công bố ngay, chống trùng external_ref)
 │   ├── subscribe.php           # Đăng ký nhận thông báo (cố định email tài khoản, double opt-in qua email)
 │   ├── change_password.php     # Tự đổi mật khẩu (áp dụng chính sách mật khẩu mạnh 6 điều kiện)
 │   ├── ai_chat.php             # API Trợ lý UTH (Gemini 3.5 Flash-Lite / 3.8 Flash + Function Calling)
-│   ├── health_check.php        # Bộ quét HTTP/Latency cho các dịch vụ
+│   ├── health_check.php        # Bộ quét HTTP/Latency cho các dịch vụ (thủ công Admin)
+│   ├── health_check_runner.php # Bộ quét HTTP/HTTPS + dự phòng TCP Port Check (443/80)
+│   ├── health_check_cron.php   # Endpoint Cron định kỳ (CRON_TOKEN, ngưỡng lỗi >= 2 lần liên tiếp)
 │   ├── mobile_auth.php         # Auth/OTP/Bearer token cho ứng dụng di động
 │   └── mobile_admin.php        # Quản trị từ ứng dụng di động
 ├── assets/
 │   ├── css/                    # style.css (v4.2), admin.css (v3.5), uth-modern.css (v2.5), ai_chat.css (v3.1)
 │   ├── img/                    # Logo chính thức UTH STATUS (light/dark SVG), uth-campus.jpg, uth-email-avatar.png
-│   └── js/                     # app.js (v5.1), admin.js (v2.1), ai_chat.js (v3.3)
+│   └── js/                     # app.js (v5.3), admin.js (v2.1), ai_chat.js (v3.3)
 ├── config/
 │   ├── database.php            # PDO Singleton, auto-seed, getClientIpAddress() sau reverse proxy
 │   ├── password_policy.php     # Chính sách mật khẩu mạnh 6 điều kiện (validateStrongPassword)
 │   ├── incident_media.php      # Kiểm duyệt, mã hóa & giải mã 1–5 ảnh chụp màn hình báo cáo
+│   ├── incident_dedup.php      # Phát hiện trùng không dấu, gộp người ảnh hưởng (+1), rate limit & crowd signals
+│   ├── incident_meta.php       # Metadata sự cố: ETA (expected_resolved_at) & hướng dẫn xử lý tạm (workaround_note)
 │   ├── ai_config.php           # Cấu hình Gemini 3.5 Flash-Lite / 3.8 Flash & động cơ hội thoại nội bộ
 │   ├── ai_agent.php            # Tool Execution, RBAC & HMAC Confirmation Cards cho Trợ lý UTH
 │   ├── ai_settings.json        # Thiết lập mặc định Trợ lý UTH
@@ -75,7 +83,8 @@ UTC-STATUS/
 │   ├── service_status.php      # Tính toán Uptime/SLA 90 ngày hợp nhất & tự động đồng bộ vòng đời lịch bảo trì
 │   ├── login_rate_limit.php    # Chống dò mật khẩu (khóa 5 phút sau 5 lần sai)
 │   └── mobile_auth.php         # Quản lý Bearer token SHA-256
-├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 107/107 PASS
+├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 113/113 PASS
+├── status.php                  # Trang xem trực tiếp trạng thái 9 dịch vụ công khai (không cần đăng nhập)
 ├── index.php                   # Cổng trạng thái dành cho Sinh viên
 ├── it_notify.php               # Cổng Báo Tin Phòng Ban IT (2 cột đồng bộ 2 chiều)
 ├── download_app.php            # Trang tải ứng dụng Android APK & hồ sơ iOS WebClip
@@ -105,7 +114,18 @@ UTC-STATUS/
 - **Khóa định danh sinh viên:** Khi sinh viên mở biểu mẫu *Tiếp Nhận Báo Cáo Sự Cố*, 3 ô **Họ và tên**, **Email liên hệ** và **Mã sinh viên** tự điền sẵn, đặt `readonly` và được backend (`api/report_incident.php`) ép đối chiếu lại từ bảng `users`.
 - **Ô mô tả tự động giãn theo dòng (`#repDesc`):** Đã bỏ tay cầm kéo dãn (`resize: none; overflow-y: hidden;`), tự tăng/giảm chiều cao theo đúng số dòng khi nhập/dán văn bản.
 - **Đính kèm nhiều ảnh chụp màn hình (tối đa 5 ảnh):** Hỗ trợ chọn nhiều ảnh cùng lúc (`multiple`), chọn thêm nhiều đợt hoặc dán `Ctrl+V` nhiều lần; xem trước dạng lưới, xóa từng ảnh hoặc xóa tất cả; hiển thị đầy đủ ở *Báo cáo đã gửi* (SV) và *Chi tiết báo cáo FIFO* (Admin).
-- **Phản hồi nhanh (Admin):** Nút **`Phản hồi nhanh`** mở `#modalQuickReplyFifo` với 4 mẫu câu trả lời sẵn (lỗi trình duyệt/cache, Wi-Fi thiết bị, đăng nhập, nhờ gửi ảnh lỗi) — gửi email phản hồi và cập nhật trong *Báo cáo đã gửi* **mà không cần công bố sự cố toàn hệ thống**.
+- **Phản hồi nhanh (Admin):** Nút **`Phản hồi nhanh`** mở `#modalQuickReplyFifo` với 4 mẫu câu trả lời sẵn (lỗi trình duyệt/cache, Wi-Fi thiết bị, đăng nhập, nhờ gửi ảnh lỗi) — gửi email phản hồi và cập nhật trong *Báo cáo đã gửi* cho **người báo gốc + toàn bộ người cùng báo (`+1`)** mà không cần công bố sự cố toàn hệ thống.
+- **Chống trùng lặp, gộp báo cáo & "Tôi cũng gặp lỗi này (+1)" (`config/incident_dedup.php`):**
+  - Bảng **`incident_report_supporters`** (tổng **20 bảng MySQL**) với ràng buộc `UNIQUE(report_id, supporter_email)` và `ON DELETE CASCADE`.
+  - Khi chọn dịch vụ hoặc gõ tiêu đề (hỗ trợ tiếng Việt có/không dấu), form tự động gọi `api/check_similar_reports.php` cảnh báo sự cố chính thức hoặc báo cáo FIFO tương tự kèm nút **`Tôi cũng gặp lỗi này (+1)`**.
+  - Nếu gửi thẳng API trùng tiêu đề (`similarity >= 0.45`, cùng dịch vụ trong 24h), backend tự gộp (`merged: true`); gửi quá 3 báo cáo *mới khác nhau* / 5 phút / email bị chặn HTTP `429`.
+  - Trang *Báo cáo đã gửi* của SV hiển thị cả báo cáo *Báo cùng*; bảng FIFO Admin giữ 1 dòng duy nhất kèm badge **`X người ảnh hưởng (+Y)`**, bảng danh sách người báo cùng trong modal chi tiết, xuất Excel có cột `Số Người Ảnh Hưởng` và tự gửi email hàng loạt khi hoàn thành / phản hồi nhanh.
+
+### Trải nghiệm Sinh viên, Trang Công Khai & Giám sát TCP Dự phòng
+- **Trang công khai không cần đăng nhập (`status.php` & `api/public_status.php`):** Nút **`Xem trực tiếp 9 dịch vụ →`** đặt ngay trên `admin/login.php`; tự làm mới 30 giây, hỗ trợ Sáng/Tối, **không rò rỉ email/MSSV**. (`index.php` và `api/status.php` vẫn giữ nguyên bắt đăng nhập bảo mật.)
+- **Dự kiến khắc phục (ETA) & Hướng dẫn xử lý tạm (`config/incident_meta.php`):** Cột `expected_resolved_at` và `workaround_note` trên bảng `incidents`, nhập/sửa tại Admin và hiển thị trực tiếp trên `status.php` + cổng Sinh viên.
+- **Chống *"xanh giả"* & Điểm nóng Wi-Fi theo khu vực:** Thẻ dịch vụ tự cảnh báo **`Đang có X phản ánh trong 60 phút qua`** khi có `>= 3` người phản ánh/bấm `+1` dù trạng thái chính thức chưa đổi, kèm chip tòa/phòng học bị báo nhiều nhất.
+- **TCP Port Check dự phòng & Cron Endpoint:** `api/health_check_runner.php` tự thử bắt tay TCP cổng `443`/`80` bằng `fsockopen()` khi HTTP trả `403`/`405` (chặn bot) hoặc timeout. Endpoint `api/health_check_cron.php` khóa mặc định bằng `CRON_TOKEN` (`HTTP 503` khi chưa cấu hình), chỉ tự đổi sang trạng thái lỗi khi thất bại `>= 2` lần liên tiếp.
 
 ### Đăng ký nhận thông báo Double Opt-in
 - Cố định ô email theo chính tài khoản đang đăng nhập (backend chặn HTTP `403` nếu gửi email khác).
@@ -120,9 +140,10 @@ UTC-STATUS/
   - *Chỉ Admin:* `list_fifo_queue`, `list_it_announcements`, `get_system_health_report`, `update_service_status`, `resolve_fifo_report`, `quick_reply_fifo_report`, `toggle_maintenance_lock`, `create_maintenance_plan` (mọi thao tác ghi đều có **thẻ xác nhận HMAC-SHA256**).
 
 ### Kênh Phòng ban IT, Tự động Vòng đời Bảo trì & Vận hành Admin
-- **Cổng `it_notify.php` 2 cột:** gửi sự cố/bảo trì/hoàn thành và theo dõi danh sách *Sự cố đã được Admin duyệt* để bấm *Tiếp nhận / Giải quyết* đồng bộ 2 chiều.
-- **Tự động cập nhật trạng thái lịch bảo trì (`syncScheduledMaintenanceStatuses`):** Tự động chuyển lịch từ `scheduled` → `in_progress` khi tới giờ bắt đầu (đưa dịch vụ sang `maintenance`) và tự động chuyển sang `completed` khi hết thời gian bảo trì (theo múi giờ `Asia/Ho_Chi_Minh`), tự khôi phục dịch vụ qua `reconcileServiceStatus()` (vẫn bảo toàn trạng thái sự cố nếu đang có sự cố mở khác), tự mở khóa chế độ bảo trì gắn với lịch vừa hết hạn và ghi nhật ký `activity_logs` mà Admin không cần bấm thủ công.
-- **Khóa bảo trì toàn trang HTTP 503** (`admin/index.php#tab-maintenances`), miễn trừ `admin`, `it_staff` và `/health.php`.
+- **Cổng `it_notify.php` 2 cột (tự động công bố ngay — bỏ chờ Admin duyệt):** Mọi thông báo sự cố (kể cả toàn hệ thống), lịch bảo trì, cảnh báo hoặc xác nhận khôi phục do Phòng ban IT gửi qua `it_notify.php` / `api/it_channel.php` được **tự động phát hành trực tiếp** lên trang Sinh viên & đồng bộ sang `incidents`, `maintenances`, `services` ngay lập tức (vẫn có chống trùng `external_ref` và ghi Audit Log đầy đủ).
+- **Tách bạch 2 phạm vi Bảo trì & Tự động vòng đời (`syncScheduledMaintenanceStatuses`):**
+  - *Phạm vi 1 — Khóa & bảo trì chính trang web `UTH STATUS`:* Có lịch bắt đầu/kết thúc độc lập, tự khóa HTTP 503 và tự mở khóa khi hết giờ (miễn trừ `admin`, `it_staff` và `/health.php`).
+  - *Phạm vi 2 — Lịch thông báo bảo trì các dịch vụ CNTT khác:* Chỉ đăng thông báo & tự chuyển trạng thái `scheduled` → `in_progress` → `completed` theo múi giờ `Asia/Ho_Chi_Minh` (không bao giờ khóa nhầm trang web `UTH STATUS`, đã gỡ nút khóa ổ khóa trên bảng lịch bảo trì dịch vụ).
 - **Quản lý tài khoản gọn gàng (`admin/index.php#tab-subscribers`):** Đổi tên đồng bộ thành **`Quản lý tài khoản`** (kèm bộ lọc `Phòng IT`); gộp thao tác đổi vai trò trực tiếp vào **badge vai trò màu** (`.admin-role-pill-btn`) để bấm sửa ngay; gom 3 thao tác (**`Cấp mật khẩu`**, **`Khóa / Mở khóa tài khoản`**, **`Xóa tài khoản`**) vào duy nhất **1 nút bánh răng (`⚙`)** với Popper `strategy: 'fixed'` không bị cắt viền bảng.
 - **Điều hướng hash URL Admin** (`assets/js/admin.js?v=2.1`) sửa chuẩn `#adminTabsContent > .tab-pane` và hỗ trợ `hashchange` (vd mở thẳng `/admin/index.php#tab-fifo-incidents` chỉ hiển thị đúng tab FIFO).
 - **Tối giản giao diện:** Chip topbar Admin hiển thị gọn **`Admin`**, nút Sửa/Xóa bảng dịch vụ xếp thẳng hàng ngang, ẩn ô kỹ thuật `Icon FontAwesome` & `Thứ tự sắp xếp` khỏi modal dịch vụ, mô tả dịch vụ trong modal chi tiết xuống dòng gọn dưới nhãn nhóm, logo trang đăng nhập nằm trong khung trắng `.auth-topbar-logo-box`.
@@ -145,10 +166,11 @@ UTC-STATUS/
 - **URL gốc:** `UTH_STATUS_BASE_URL` (vd `https://www.uthstatus.id.vn`)
 - **Email Resend:** `UTH_RESEND_API_KEY`, `UTH_SMTP_FROM_EMAIL=thongbao@uthstatus.id.vn`, `UTH_SMTP_FROM_NAME=UTH STATUS`
 - **AI Gemini:** `GEMINI_API_KEY` (hoặc cấu hình trong tab *Trợ lý UTH* của Admin)
+- **Auto Health Check Cron (tùy chọn):** `CRON_TOKEN` (nếu chưa cấu hình, `/api/health_check_cron.php` mặc định trả `HTTP 503`)
 
 ### Chạy kiểm thử tự động
 ```powershell
 php run_tests.php
 # hoặc chạy run_tests.bat
 ```
-Kết quả hiện tại: **`107/107 PASS` (`980 assertions`, 0 lỗi)**.
+Kết quả hiện tại: **`113/113 PASS` (`1,072 assertions`, 0 lỗi, 24 bộ Unit & Feature)**.

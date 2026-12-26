@@ -31,10 +31,10 @@ ENTRYPOINT ["/var/www/html/docker/entrypoint.sh"]
 Khi container khởi động, tập lệnh \texttt{docker/entrypoint.sh} tự động gắn cổng lắng nghe \texttt{PORT} của Railway vào Apache, đồng bộ thư mục \texttt{storage/}, và chạy \texttt{php docker/bootstrap\_db.php} để kiểm tra kết nối MySQL (\texttt{MYSQL\_URL}), tự động nạp \texttt{database/schema.sql} và \texttt{database/seed\_uth.php} ở lần khởi chạy đầu tiên.
 
 \section{Kết quả bộ kiểm thử tự động CLI (\texttt{run\_tests.php})}
-Nhóm xây dựng bộ kiểm thử tự động trong thư mục \texttt{tests/} gồm \textbf{8 bộ Unit Test} (32 test) và \textbf{14 bộ Feature Test} (75 test) thực thi trên PHP 8.2.12 + MySQL InnoDB. Kết quả chạy toàn bộ kiểm thử trước khi phát hành đạt \textbf{107 / 107 ca kiểm thử thành công (100\%)}, với \textbf{980 assertions} và \textbf{0 thất bại} (Bảng~\ref{tab:test_results}).
+Nhóm xây dựng bộ kiểm thử tự động trong thư mục \texttt{tests/} gồm \textbf{8 bộ Unit Test} (32 test) và \textbf{16 bộ Feature Test} (81 test) thực thi trên PHP 8.2.12 + MySQL InnoDB. Kết quả chạy toàn bộ kiểm thử trước khi phát hành đạt \textbf{113 / 113 ca kiểm thử thành công (100\%)}, với \textbf{1,072 assertions} và \textbf{0 thất bại} (Bảng~\ref{tab:test_results}).
 
 \begin{longtable}{c l p{3.4cm} c c}
-\caption{Kết quả thực thi 22 bộ kiểm thử tự động (107/107 PASS, 980 Assertions)}
+\caption{Kết quả thực thi 24 bộ kiểm thử tự động (113/113 PASS, 1,072 Assertions)}
 \label{tab:test_results} \\
 \toprule
 \textbf{STT} & \textbf{Tên bộ kiểm thử} & \textbf{Nhóm} & \textbf{Số test} & \textbf{Kết quả} \\
@@ -60,16 +60,18 @@ Nhóm xây dựng bộ kiểm thử tự động trong thư mục \texttt{tests/
 12 & \texttt{ApiStatusTest} & Feature Test & 3 & 3 / 3 PASS \\
 13 & \texttt{FifoIncidentQueueTest} & Feature Test & 3 & 3 / 3 PASS \\
 14 & \texttt{FrontendConsistencyTest} & Feature Test & 12 & 12 / 12 PASS \\
-15 & \texttt{IncidentsApiTest} & Feature Test & 2 & 2 / 2 PASS \\
-16 & \texttt{ItChannelAndDownloadTest} & Feature Test & 6 & 6 / 6 PASS \\
-17 & \texttt{LoginRateLimitTest} & Feature Test & 1 & 1 / 1 PASS \\
-18 & \texttt{MaintenanceLockTest} & Feature Test & 2 & 2 / 2 PASS \\
-19 & \texttt{MaintenancesApiTest} & Feature Test & 3 & 3 / 3 PASS \\
-20 & \texttt{MobileApiTest} & Feature Test & 3 & 3 / 3 PASS \\
-21 & \texttt{QaFixesTest} & Feature Test & 18 & 18 / 18 PASS \\
-22 & \texttt{StudentOtpAuthTest} & Feature Test & 6 & 6 / 6 PASS \\
+15 & \texttt{IncidentDedupTest} & Feature Test & 1 & 1 / 1 PASS \\
+16 & \texttt{IncidentsApiTest} & Feature Test & 2 & 2 / 2 PASS \\
+17 & \texttt{ItChannelAndDownloadTest} & Feature Test & 7 & 7 / 7 PASS \\
+18 & \texttt{LoginRateLimitTest} & Feature Test & 1 & 1 / 1 PASS \\
+19 & \texttt{MaintenanceLockTest} & Feature Test & 2 & 2 / 2 PASS \\
+20 & \texttt{MaintenancesApiTest} & Feature Test & 3 & 3 / 3 PASS \\
+21 & \texttt{MobileApiTest} & Feature Test & 3 & 3 / 3 PASS \\
+22 & \texttt{QaFixesTest} & Feature Test & 18 & 18 / 18 PASS \\
+23 & \texttt{StudentOtpAuthTest} & Feature Test & 6 & 6 / 6 PASS \\
+24 & \texttt{StudentUxUpgradesTest} & Feature Test & 4 & 4 / 4 PASS \\
 \midrule
-\multicolumn{3}{l}{\textbf{Tổng cộng toàn bộ hệ thống}} & \textbf{107} & \textbf{107 / 107 PASS (980 assertions)} \\
+\multicolumn{3}{l}{\textbf{Tổng cộng toàn bộ hệ thống}} & \textbf{113} & \textbf{113 / 113 PASS (1,072 assertions)} \\
 \end{longtable}
 
 \section{Kiểm chứng thực tế trên môi trường Production}
@@ -82,4 +84,5 @@ Bên cạnh bộ test tự động cục bộ, hệ thống đã được kiểm
   \item \textbf{Trợ lý UTH (Gemini LLM thật) \& Điều hướng hash Admin:} \texttt{/api/ai\_chat.php} phản hồi HTTP 200 với \texttt{provider: gemini\_agent}, \texttt{model: gemini-3.5-flash-lite} và \texttt{tool\_traces}; mở thẳng \texttt{/admin/index.php\#tab-fifo-incidents} chỉ hiển thị duy nhất pane Hàng đợi FIFO.
   \item \textbf{Tự động cập nhật vòng đời lịch bảo trì:} Các kế hoạch bảo trì đã quá thời điểm kết thúc tự động chuyển sang trạng thái \textit{Hoàn thành}, đồng bộ khôi phục 9/9 dịch vụ hoạt động bình thường và tự mở khóa bảo trì gắn lịch mà không cần thao tác thủ công.
   \item \textbf{Tối ưu giao diện Trợ lý UTH \& Quản lý tài khoản:} Xác minh trực quan trên môi trường live (0 lỗi Console) nút nổi \textbf{Trợ lý UTH} xanh lá (\texttt{\#16a34a}) nổi bật ở cả chế độ Sáng/Tối; mục \textbf{Quản lý tài khoản} đồng bộ tiêu đề, bấm trực tiếp badge vai trò mở đúng modal phân quyền và menu bánh răng hiển thị đầy đủ 3 chức năng không bị cắt tràn viền bảng kể cả ở các dòng cuối.
+  \item \textbf{Tự công bố Kênh IT, Chống trùng (+1) \& Trang công khai \texttt{status.php}:} Xác minh live trên bản triển khai Railway \texttt{c7a4a585} (\texttt{eb7bb27}) gồm: \texttt{GET /api/public\_status.php} trả HTTP 200 JSON (9/9 dịch vụ, 99.46\%, không PII); \texttt{GET /status.php} và \texttt{/admin/login.php} tải sạch tài nguyên SVG/PNG (10/10 HTTP 200, 0 lỗi JS); \texttt{GET /api/health\_check\_cron.php} trả HTTP 503 mặc định an toàn khi chưa cấu hình \texttt{CRON\_TOKEN}.
 \end{itemize}

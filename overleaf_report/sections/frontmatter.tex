@@ -22,7 +22,7 @@ Trong môi trường đại học hiện đại, các dịch vụ công nghệ t
   \item \textbf{Cổng Phòng ban IT đồng bộ 2 chiều:} Tài khoản \texttt{it\_staff} đăng nhập trực tiếp vào \texttt{it\_notify.php} (bố cục 2 cột) để gửi tin sự cố/bảo trì và cập nhật trạng thái khắc phục tự động đồng bộ sang Admin và Sinh viên.
   \item \textbf{Tự động hóa lịch bảo trì \& Quản trị gọn gàng:} Tự động chuyển trạng thái lịch bảo trì theo thời gian thực (\texttt{scheduled} $\rightarrow$ \texttt{in\_progress} $\rightarrow$ \texttt{completed}), tự khôi phục dịch vụ và tự mở khóa cổng bảo trì HTTP 503 gắn lịch; khu vực \textbf{Quản lý tài khoản} gộp phân quyền trực tiếp vào badge vai trò và gom 3 thao tác vào menu bánh răng cố định vị trí.
   \item \textbf{Trợ lý UTH (Gemini 3.5 Flash-Lite / 3.8 Flash):} Nút nổi màu xanh lá (\texttt{\#16a34a}) nổi bật ở cả chế độ Sáng/Tối, tích hợp Function Calling thật với 14 công cụ phân quyền RBAC (xác nhận thao tác ghi bằng chữ ký HMAC-SHA256) và bộ hội thoại dự phòng \texttt{smart\_offline}.
-  \item \textbf{Triển khai thực tế 24/7 trên Railway \& Tên miền riêng:} Đóng gói Docker (\texttt{php:8.2-apache}), công khai HTTPS tại \url{https://www.uthstatus.id.vn} (chuyển hướng 301 từ \texttt{uthstatus.id.vn}) và vượt qua toàn bộ \textbf{107/107} bài kiểm thử tự động (\textbf{980 assertions}).
+  \item \textbf{Triển khai thực tế 24/7 trên Railway \& Tên miền riêng:} Đóng gói Docker (\texttt{php:8.2-apache}), công khai HTTPS tại \url{https://www.uthstatus.id.vn} (chuyển hướng 301 từ \texttt{uthstatus.id.vn}, kèm trang xem nhanh không cần đăng nhập \texttt{/status.php}) và vượt qua toàn bộ \textbf{113/113} bài kiểm thử tự động (\textbf{1,072 assertions}).
 \end{itemize}
 
 \clearpage
