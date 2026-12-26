@@ -18,6 +18,8 @@ header('Content-Type: text/html; charset=UTF-8');
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/it_channel.php';
+require_once __DIR__ . '/config/incident_dedup.php';
+require_once __DIR__ . '/config/incident_meta.php';
 
 $pdo = Database::getInstance();
 $pdo->exec('SET NAMES utf8mb4');
@@ -56,14 +58,16 @@ $defaultSourceName = ($isItStaffSession && $sessionFullName !== '')
 
 // Giữ lại dữ liệu người dùng nhập khi xảy ra lỗi xác thực / validate
 $formState = [
-    'source_name'  => $defaultSourceName,
-    'category'     => 'outage',
-    'priority'     => 'high',
-    'service_id'   => '',
-    'scheduled_at' => date('Y-m-d\TH:i'),
-    'expected_end' => date('Y-m-d\TH:i', strtotime('+2 hours')),
-    'title'        => '',
-    'content'      => '',
+    'source_name'          => $defaultSourceName,
+    'category'             => 'outage',
+    'priority'             => 'high',
+    'service_id'           => '',
+    'scheduled_at'         => date('Y-m-d\TH:i'),
+    'expected_end'         => date('Y-m-d\TH:i', strtotime('+2 hours')),
+    'expected_resolved_at' => '',
+    'workaround_note'      => '',
+    'title'                => '',
+    'content'              => '',
 ];
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -103,6 +107,50 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 }
             }
         }
+    } elseif ($postAction === 'edit_it_announcement') {
+        if (!$isAuthorizedDept) {
+            $feedback = ['type' => 'danger', 'message' => 'Vui lòng đăng nhập tài khoản Phòng ban IT hoặc Admin để chỉnh sửa thông báo.'];
+        } else {
+            $aid = (int) ($_POST['announcement_id'] ?? 0);
+            $editRes = editItAnnouncementFromDepartment(
+                $pdo,
+                $aid,
+                [
+                    'title'                => (string) ($_POST['title'] ?? ''),
+                    'content'              => (string) ($_POST['content'] ?? ''),
+                    'expected_resolved_at' => (string) ($_POST['expected_resolved_at'] ?? ''),
+                    'workaround_note'      => (string) ($_POST['workaround_note'] ?? ''),
+                ],
+                $sessionUserId,
+                $sessionFullName !== '' ? $sessionFullName : ($sessionUserName !== '' ? $sessionUserName : 'Phòng ban IT UTH')
+            );
+            $feedback = !empty($editRes['ok'])
+                ? ['type' => 'success', 'message' => "Đã cập nhật nhanh bản tin [#{$aid}] và đồng bộ tức thì sang Sự cố / Bảo trì & Cổng Sinh viên!"]
+                : ['type' => 'danger', 'message' => $editRes['error'] ?? 'Không thể chỉnh sửa thông báo.'];
+        }
+    } elseif ($postAction === 'retract_it_announcement') {
+        if (!$isAuthorizedDept) {
+            $feedback = ['type' => 'danger', 'message' => 'Vui lòng đăng nhập tài khoản Phòng ban IT hoặc Admin để thu hồi thông báo.'];
+        } else {
+            $aid = (int) ($_POST['announcement_id'] ?? 0);
+            $reason = trim((string) ($_POST['retract_reason'] ?? ''));
+            $retRes = retractItAnnouncementFromDepartment(
+                $pdo,
+                $aid,
+                $reason,
+                $sessionUserId,
+                $sessionFullName !== '' ? $sessionFullName : ($sessionUserName !== '' ? $sessionUserName : 'Phòng ban IT UTH')
+            );
+            if (!empty($retRes['ok'])) {
+                $rc = (int) ($retRes['restored_services'] ?? 0);
+                $feedback = [
+                    'type'    => 'warning',
+                    'message' => "Đã thu hồi bản tin gửi nhầm [#{$aid}] khỏi trang Sinh viên" . ($rc > 0 ? " và đồng bộ lại {$rc} dịch vụ liên quan." : '.') . ' (Đã ghi Audit Log.)',
+                ];
+            } else {
+                $feedback = ['type' => 'danger', 'message' => $retRes['error'] ?? 'Không thể thu hồi thông báo.'];
+            }
+        }
     } elseif ($postAction === 'update_it_progress') {
         if (!$isAuthorizedDept) {
             $feedback = ['type' => 'danger', 'message' => 'Vui lòng đăng nhập tài khoản Phòng ban IT hoặc Admin để cập nhật trạng thái thông báo.'];
@@ -140,14 +188,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
     } else {
         $formState = [
-            'source_name'  => trim((string) ($_POST['source_name'] ?? $defaultSourceName)),
-            'category'     => trim((string) ($_POST['category'] ?? 'outage')),
-            'priority'     => trim((string) ($_POST['priority'] ?? 'high')),
-            'service_id'   => trim((string) ($_POST['service_id'] ?? '')),
-            'scheduled_at' => trim((string) ($_POST['scheduled_at'] ?? date('Y-m-d\TH:i'))),
-            'expected_end' => trim((string) ($_POST['expected_end'] ?? date('Y-m-d\TH:i', strtotime('+2 hours')))),
-            'title'        => trim((string) ($_POST['title'] ?? '')),
-            'content'      => trim((string) ($_POST['content'] ?? '')),
+            'source_name'          => trim((string) ($_POST['source_name'] ?? $defaultSourceName)),
+            'category'             => trim((string) ($_POST['category'] ?? 'outage')),
+            'priority'             => trim((string) ($_POST['priority'] ?? 'high')),
+            'service_id'           => trim((string) ($_POST['service_id'] ?? '')),
+            'scheduled_at'         => trim((string) ($_POST['scheduled_at'] ?? date('Y-m-d\TH:i'))),
+            'expected_end'         => trim((string) ($_POST['expected_end'] ?? date('Y-m-d\TH:i', strtotime('+2 hours')))),
+            'expected_resolved_at' => trim((string) ($_POST['expected_resolved_at'] ?? '')),
+            'workaround_note'      => trim((string) ($_POST['workaround_note'] ?? '')),
+            'title'                => trim((string) ($_POST['title'] ?? '')),
+            'content'              => trim((string) ($_POST['content'] ?? '')),
         ];
 
         if (empty($cfg['enabled'])) {
@@ -158,15 +208,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $feedback = ['type' => 'danger', 'message' => 'Mã xác thực Kênh IT (X-IT-Channel-Key) không chính xác.'];
             } else {
                 $res = submitAndAutoPublishItAnnouncement($pdo, [
-                    'source_channel' => 'it_department_portal',
-                    'source_name'    => $formState['source_name'],
-                    'category'       => $formState['category'],
-                    'priority'       => $formState['priority'],
-                    'service_id'     => $formState['service_id'] !== '' ? (int) $formState['service_id'] : null,
-                    'title'          => $formState['title'],
-                    'content'        => $formState['content'],
-                    'scheduled_at'   => $formState['scheduled_at'] ?: null,
-                    'expected_end'   => $formState['expected_end'] ?: null,
+                    'source_channel'       => 'it_department_portal',
+                    'source_name'          => $formState['source_name'],
+                    'category'             => $formState['category'],
+                    'priority'             => $formState['priority'],
+                    'service_id'           => $formState['service_id'] !== '' ? (int) $formState['service_id'] : null,
+                    'title'                => $formState['title'],
+                    'content'              => $formState['content'],
+                    'scheduled_at'         => $formState['scheduled_at'] ?: null,
+                    'expected_end'         => $formState['expected_end'] ?: null,
+                    'expected_resolved_at' => $formState['expected_resolved_at'] ?: null,
+                    'workaround_note'      => $formState['workaround_note'] ?: null,
                 ], $isAuthorizedDept ? $sessionUserId : null, $formState['source_name']);
 
                 if ($res['ok']) {
@@ -187,6 +239,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     ];
                     $formState['title'] = '';
                     $formState['content'] = '';
+                    $formState['expected_resolved_at'] = '';
+                    $formState['workaround_note'] = '';
                 } else {
                     $feedback = ['type' => 'danger', 'message' => $res['error'] ?? 'Không thể gửi thông báo.'];
                 }
@@ -204,7 +258,28 @@ $statsPending = 0;
 $statsActive = 0;
 $statsDone = 0;
 
+$crowdHotspots = [];
+$serviceNameById = [];
+foreach ($services as $svRow) {
+    $serviceNameById[(int) $svRow['id']] = (string) $svRow['name'];
+}
+
 if ($isAuthorizedDept) {
+    $rawSignals = getServiceCrowdSignals($pdo, 120, 3);
+    foreach ($rawSignals as $sidKey => $sigData) {
+        if ((int) ($sigData['recent_affected_count'] ?? 0) > 0) {
+            $crowdHotspots[] = [
+                'service_id'            => (int) $sidKey,
+                'service_name'          => $serviceNameById[(int) $sidKey] ?? ('Dịch vụ #' . $sidKey),
+                'open_report_count'     => (int) $sigData['open_report_count'],
+                'recent_affected_count' => (int) $sigData['recent_affected_count'],
+                'is_hotspot'            => !empty($sigData['is_hotspot']),
+                'top_locations'         => $sigData['top_locations'] ?? [],
+            ];
+        }
+    }
+    usort($crowdHotspots, static fn($a, $b) => $b['recent_affected_count'] <=> $a['recent_affected_count']);
+
     $publishedIncidents = fetchPublishedIncidentsForItDepartment($pdo, 60);
     foreach ($publishedIncidents as $pi) {
         if (($pi['status'] ?? '') === 'resolved') {
@@ -322,7 +397,41 @@ if ($isAuthorizedDept) {
       </div>
     <?php endif; ?>
 
-    <!-- Hàng 1: 2 cột song song (Gửi Thông Báo | Checklist Sự Cố Admin Đã Duyệt) -->
+    <?php if ($isAuthorizedDept && !empty($crowdHotspots)): ?>
+      <div class="it-card mb-4 py-3 px-4 border-warning-subtle" style="background: #fffbeb; border-color: #fcd34d !important;" id="itCrowdHotspotsPanel">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <div class="fw-bold small" style="color:#92400e;">
+            <i class="fa-solid fa-fire-flame-curved me-1 text-danger"></i>Điểm Nóng Sinh Viên Phản Ánh (2 giờ gần nhất)
+          </div>
+          <span class="small text-muted">Giúp kỹ thuật viên biết tòa nhà / dịch vụ nào cần ưu tiên xử lý ngay</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <?php foreach ($crowdHotspots as $hs): ?>
+            <div class="bg-white rounded-3 border px-3 py-2 small" style="border-color: <?= $hs['is_hotspot'] ? '#f59e0b' : '#e2e8f0' ?> !important;">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <strong class="text-dark"><?= htmlspecialchars($hs['service_name']) ?></strong>
+                <span class="badge <?= $hs['is_hotspot'] ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' ?>">
+                  <?= (int) $hs['recent_affected_count'] ?> người báo / +1
+                </span>
+              </div>
+              <?php if (!empty($hs['top_locations'])): ?>
+                <div class="d-flex flex-wrap gap-1">
+                  <?php foreach ($hs['top_locations'] as $loc): ?>
+                    <span class="badge bg-light text-dark border" style="font-size:0.72rem;">
+                      <i class="fa-solid fa-location-dot me-1 text-danger"></i><?= htmlspecialchars((string) $loc['location']) ?> (<?= (int) $loc['count'] ?>)
+                    </span>
+                  <?php endforeach; ?>
+                </div>
+              <?php else: ?>
+                <div class="text-muted" style="font-size:0.72rem;"><?= (int) $hs['open_report_count'] ?> báo cáo mở trên hàng đợi FIFO</div>
+              <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <!-- Hàng 1: 2 cột song song (Gửi Thông Báo | Sự Cố Đang Công Bố) -->
     <div class="row g-4 align-items-start mb-4">
       <div class="col-lg-6">
     <!-- Khối 1: Form Gửi Thông Báo -->
@@ -381,7 +490,7 @@ if ($isAuthorizedDept) {
           <div class="col-md-4">
             <label for="itServiceId" class="form-label small fw-bold">Dịch vụ liên quan</label>
             <select id="itServiceId" name="service_id" class="form-select">
-              <option value="">-- Toàn bộ hệ thống CNTT --</option>
+              <option value="">-- Toàn hệ thống --</option>
               <?php foreach ($services as $s): ?>
                 <option value="<?= (int) $s['id'] ?>" <?= $formState['service_id'] === (string) $s['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $s['name']) ?></option>
               <?php endforeach; ?>
@@ -414,9 +523,20 @@ if ($isAuthorizedDept) {
           <input type="text" id="itTitle" name="title" class="form-control" value="<?= htmlspecialchars($formState['title']) ?>" placeholder="VD: Sự cố gián đoạn kết nối LMS / Thư viện số" required />
         </div>
 
+        <div class="row g-3 mb-3" id="itOutageMetaRow">
+          <div class="col-md-5">
+            <label for="itEtaAt" class="form-label small fw-bold">Dự kiến khắc phục (ETA, tùy chọn)</label>
+            <input type="datetime-local" id="itEtaAt" name="expected_resolved_at" class="form-control" value="<?= htmlspecialchars($formState['expected_resolved_at']) ?>" />
+          </div>
+          <div class="col-md-7">
+            <label for="itWorkaround" class="form-label small fw-bold">Hướng dẫn xử lý tạm cho SV (tùy chọn)</label>
+            <input type="text" id="itWorkaround" name="workaround_note" maxlength="500" class="form-control" value="<?= htmlspecialchars($formState['workaround_note']) ?>" placeholder="VD: Dùng ẩn danh / 4G tạm..." />
+          </div>
+        </div>
+
         <div class="mb-4">
           <label for="itContent" class="form-label small fw-bold">Nội dung chi tiết / Kết quả khắc phục <span class="text-danger">*</span></label>
-          <textarea id="itContent" name="content" class="form-control" rows="4" placeholder="Mô tả tình trạng sự cố, phạm vi bảo trì hoặc xác nhận đã hoàn thành khắc phục để Admin cập nhật trạng thái..." required><?= htmlspecialchars($formState['content']) ?></textarea>
+          <textarea id="itContent" name="content" class="form-control" rows="4" placeholder="Mô tả tình trạng sự cố, phạm vi bảo trì hoặc xác nhận đã hoàn thành để công bố ngay lên UTH STATUS..." required><?= htmlspecialchars($formState['content']) ?></textarea>
         </div>
 
         <button type="submit" class="btn btn-uth w-100 py-2 rounded-3">
@@ -449,7 +569,7 @@ if ($isAuthorizedDept) {
             <div class="text-center py-5 px-3 rounded-3 bg-light border">
               <div class="mb-2 text-muted"><i class="fa-solid fa-lock fa-2x" style="color:var(--uth-teal)"></i></div>
               <div class="fw-bold mb-1">Cần đăng nhập tài khoản Phòng ban IT</div>
-              <p class="small text-muted mb-3">Đăng nhập để xem danh sách sự cố đã được Quản trị viên duyệt và trực tiếp giải quyết nếu nằm trong khả năng xử lý của phòng ban.</p>
+              <p class="small text-muted mb-3">Đăng nhập để xem danh sách sự cố đang công bố và trực tiếp cập nhật tiến độ hoặc đánh dấu khắc phục xong.</p>
               <a href="admin/login.php" class="btn btn-sm btn-uth rounded-pill px-4">Đăng nhập Phòng IT</a>
             </div>
           <?php else:
@@ -473,7 +593,7 @@ if ($isAuthorizedDept) {
             <div class="approved-inc-scroll d-flex flex-column gap-2" id="approvedIncList">
               <?php if (empty($publishedIncidents)): ?>
                 <div class="text-center py-4 text-muted small border rounded-3 bg-light">
-                  Hiện chưa có sự cố nào được Admin công bố.
+                  Hiện chưa có sự cố nào đang công bố trên hệ thống.
                 </div>
               <?php else: foreach ($publishedIncidents as $inc):
                 $iSt = (string) ($inc['status'] ?? 'investigating');
@@ -635,6 +755,9 @@ if ($isAuthorizedDept) {
                   $modalData = htmlspecialchars(json_encode([
                       'id'         => (int) $row['id'],
                       'title'      => (string) ($row['title'] ?? ''),
+                      'content'    => (string) ($row['content'] ?? ''),
+                      'eta'        => !empty($row['linked_incident_eta']) ? date('Y-m-d\TH:i', strtotime((string) $row['linked_incident_eta'])) : '',
+                      'workaround' => (string) ($row['linked_incident_workaround'] ?? ''),
                       'service'    => (string) ($row['service_name'] ?? 'Hệ thống chung'),
                       'category'   => $cat,
                       'linked_inc' => $incId,
@@ -690,14 +813,30 @@ if ($isAuthorizedDept) {
                     </td>
                     <td class="text-end" style="white-space:nowrap">
                       <?php if (!$isDoneRow): ?>
-                        <button type="button" class="btn btn-sm btn-uth fw-semibold px-2 py-1" style="font-size:0.78rem"
-                                data-item="<?= $modalData ?>"
-                                onclick="openItProgressModal(this)">
-                          <i class="fa-solid fa-pen-to-square me-1"></i>Cập nhật trạng thái
-                        </button>
+                        <div class="d-inline-flex flex-column align-items-end gap-1">
+                          <button type="button" class="btn btn-sm btn-uth fw-semibold px-2 py-1" style="font-size:0.78rem"
+                                  data-item="<?= $modalData ?>"
+                                  onclick="openItProgressModal(this)">
+                            <i class="fa-solid fa-pen-to-square me-1"></i>Cập nhật trạng thái
+                          </button>
+                          <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.72rem"
+                                    data-item="<?= $modalData ?>"
+                                    onclick="openItEditModal(this)"
+                                    title="Chỉnh sửa nhanh tiêu đề, nội dung, ETA hoặc hướng dẫn tạm">
+                              <i class="fa-solid fa-pen me-1"></i>Sửa nhanh
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.72rem"
+                                    data-item="<?= $modalData ?>"
+                                    onclick="openItRetractModal(this)"
+                                    title="Thu hồi bản tin gửi nhầm khỏi trang Sinh viên">
+                              <i class="fa-solid fa-rotate-left me-1"></i>Thu hồi
+                            </button>
+                          </div>
+                        </div>
                       <?php else: ?>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-2">
-                          <i class="fa-solid fa-circle-check me-1"></i>Đã đồng bộ xong
+                        <span class="badge <?= $act === 'retracted' ? 'bg-secondary-subtle text-secondary-emphasis border' : 'bg-success-subtle text-success border border-success-subtle' ?> py-2 px-2">
+                          <i class="fa-solid <?= $act === 'retracted' ? 'fa-ban' : 'fa-circle-check' ?> me-1"></i><?= $act === 'retracted' ? 'Đã thu hồi' : 'Đã đồng bộ xong' ?>
                         </span>
                       <?php endif; ?>
                     </td>
@@ -763,7 +902,7 @@ if ($isAuthorizedDept) {
   </div>
   <?php endif; ?>
 
-  <!-- Modal: Phòng ban IT xử lý trực tiếp sự cố đã được Admin duyệt -->
+  <!-- Modal: Phòng ban IT xử lý trực tiếp sự cố đang công bố -->
   <?php if ($isAuthorizedDept): ?>
   <div class="modal fade" id="modalItResolveIncident" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -813,6 +952,83 @@ if ($isAuthorizedDept) {
   </div>
   <?php endif; ?>
 
+  <!-- Modal: Chỉnh sửa nhanh bản tin đã phát hành -->
+  <?php if ($isAuthorizedDept): ?>
+  <div class="modal fade" id="modalItEditAnnouncement" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius:16px">
+        <form method="POST" action="it_notify.php">
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
+          <input type="hidden" name="action" value="edit_it_announcement" />
+          <input type="hidden" id="itEditAid" name="announcement_id" value="0" />
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title h6 fw-bold mb-0" style="color:var(--uth-teal)">
+              <i class="fa-solid fa-pen me-2"></i>Chỉnh Sửa Nhanh Bản Tin Đã Công Bố
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label for="itEditTitle" class="form-label small fw-bold">Tiêu đề <span class="text-danger">*</span></label>
+              <input type="text" id="itEditTitle" name="title" class="form-control" required />
+            </div>
+            <div class="mb-3">
+              <label for="itEditContent" class="form-label small fw-bold">Nội dung chi tiết <span class="text-danger">*</span></label>
+              <textarea id="itEditContent" name="content" class="form-control" rows="3" required></textarea>
+            </div>
+            <div id="itEditIncFields">
+              <div class="mb-3">
+                <label for="itEditEta" class="form-label small fw-bold">Dự kiến khắc phục (ETA)</label>
+                <input type="datetime-local" id="itEditEta" name="expected_resolved_at" class="form-control" />
+              </div>
+              <div class="mb-2">
+                <label for="itEditWorkaround" class="form-label small fw-bold">Hướng dẫn xử lý tạm cho SV</label>
+                <input type="text" id="itEditWorkaround" name="workaround_note" maxlength="500" class="form-control" placeholder="VD: Thử chế độ ẩn danh hoặc dùng 4G tạm..." />
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-uth px-4">Lưu thay đổi</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Thu hồi bản tin gửi nhầm -->
+  <div class="modal fade" id="modalItRetractAnnouncement" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius:16px">
+        <form method="POST" action="it_notify.php">
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
+          <input type="hidden" name="action" value="retract_it_announcement" />
+          <input type="hidden" id="itRetractAid" name="announcement_id" value="0" />
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title h6 fw-bold mb-0 text-danger">
+              <i class="fa-solid fa-rotate-left me-2"></i>Thu Hồi Bản Tin Gửi Nhầm
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+          </div>
+          <div class="modal-body">
+            <div class="alert alert-warning py-2 px-3 small">
+              <strong>Lưu ý:</strong> Bản tin <span id="itRetractTitle" class="fw-bold"></span> sẽ được gỡ khỏi trang Sinh viên, tự đóng sự cố / hủy lịch bảo trì liên kết và khôi phục lại trạng thái dịch vụ (vẫn lưu lịch sử Audit Log).
+            </div>
+            <div class="mb-2">
+              <label for="itRetractReason" class="form-label small fw-bold">Lý do thu hồi</label>
+              <input type="text" id="itRetractReason" name="retract_reason" class="form-control" placeholder="VD: Chọn nhầm dịch vụ / nhập sai thời gian bảo trì" />
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-danger px-4 fw-semibold">Xác nhận thu hồi</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     function filterApprovedIncidents(group, btn) {
@@ -853,13 +1069,37 @@ if ($isAuthorizedDept) {
     function syncItCategoryFields() {
       var cat = document.getElementById('itCategory')?.value || 'outage';
       var row = document.getElementById('itMaintWindowRow');
+      var outageRow = document.getElementById('itOutageMetaRow');
       var titleEl = document.getElementById('itTitle');
       if (row) row.classList.toggle('d-none', cat !== 'maintenance');
+      if (outageRow) outageRow.classList.toggle('d-none', cat !== 'outage');
       if (titleEl && !titleEl.value.trim()) {
         if (cat === 'outage') titleEl.placeholder = 'VD: Sự cố gián đoạn kết nối LMS / Thư viện số';
         else if (cat === 'maintenance') titleEl.placeholder = 'VD: Bảo trì định kỳ nâng cấp hạ tầng mạng';
         else if (cat === 'recovery') titleEl.placeholder = 'VD: Đã hoàn tất xử lý & khôi phục dịch vụ bình thường';
       }
+    }
+    function openItEditModal(btn) {
+      var raw = btn.getAttribute('data-item');
+      if (!raw) return;
+      var item = JSON.parse(raw);
+      document.getElementById('itEditAid').value = item.id || 0;
+      document.getElementById('itEditTitle').value = item.title || '';
+      document.getElementById('itEditContent').value = item.content || '';
+      document.getElementById('itEditEta').value = item.eta || '';
+      document.getElementById('itEditWorkaround').value = item.workaround || '';
+      var incWrap = document.getElementById('itEditIncFields');
+      if (incWrap) incWrap.classList.toggle('d-none', !(item.linked_inc > 0));
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalItEditAnnouncement')).show();
+    }
+    function openItRetractModal(btn) {
+      var raw = btn.getAttribute('data-item');
+      if (!raw) return;
+      var item = JSON.parse(raw);
+      document.getElementById('itRetractAid').value = item.id || 0;
+      document.getElementById('itRetractTitle').textContent = '#' + (item.id || '') + ' (' + (item.title || '') + ')';
+      document.getElementById('itRetractReason').value = '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalItRetractAnnouncement')).show();
     }
     function filterSentRows(group, btn) {
       document.querySelectorAll('.filter-pill').forEach(function (el) {

@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/maintenance_lock.php';
 require_once __DIR__ . '/service_status.php';
+require_once __DIR__ . '/incident_meta.php';
 
 const IT_CHANNEL_CONFIG_KEY = 'it_channel_inbound_config';
 
@@ -224,6 +225,7 @@ function mapItAnnouncementMeta(array $row): array
         'maintenance_created'  => 'Đã lên Lịch bảo trì',
         'restored_operational' => 'Đã khôi phục bình thường',
         'published_notice'     => 'Đã đăng bản tin SV',
+        'retracted'            => 'Đã thu hồi',
     ];
 
     $cm = $catMap[$cat] ?? $catMap['notice'];
@@ -231,7 +233,9 @@ function mapItAnnouncementMeta(array $row): array
     $sm = $stMap[$st] ?? $stMap['new'];
     $actLabel = $actMap[$act] ?? '';
 
-    if ($act === 'restored_operational') {
+    if ($act === 'retracted') {
+        $sm = ['label' => 'Đã thu hồi do gửi nhầm', 'badge' => 'bg-secondary-subtle text-secondary-emphasis border'];
+    } elseif ($act === 'restored_operational') {
         $sm = ['label' => 'Đã khôi phục bình thường', 'badge' => 'bg-success'];
     } elseif ($act === 'incident_created') {
         $sm = ['label' => 'Đã công bố Sự cố', 'badge' => 'bg-danger'];
@@ -460,22 +464,41 @@ function publishIncidentFromItAnnouncement(PDO $pdo, int $announcementId, int $a
     }
 
     $actorUserId = $adminId > 0 ? $adminId : null;
+    $etaAt = parseOptionalEtaDatetime(isset($overrides['expected_resolved_at']) ? (string) $overrides['expected_resolved_at'] : null);
+    $workaroundNote = sanitizeWorkaroundNote(isset($overrides['workaround_note']) ? (string) $overrides['workaround_note'] : null);
+    $hasEtaCols = ensureIncidentEtaWorkaroundColumns($pdo);
+
     $ownsTx = !$pdo->inTransaction();
     if ($ownsTx) {
         $pdo->beginTransaction();
     }
 
     try {
-        $insInc = $pdo->prepare(
-            'INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
-             VALUES (:title, :sev, :st, NOW(), :cby, NOW(), NOW())'
-        );
-        $insInc->execute([
-            ':title' => substr($title, 0, 200),
-            ':sev'   => $severity,
-            ':st'    => $incStatus,
-            ':cby'   => $actorUserId,
-        ]);
+        if ($hasEtaCols) {
+            $insInc = $pdo->prepare(
+                'INSERT INTO incidents (title, severity, status, started_at, expected_resolved_at, workaround_note, created_by, created_at, updated_at)
+                 VALUES (:title, :sev, :st, NOW(), :eta_at, :workaround, :cby, NOW(), NOW())'
+            );
+            $insInc->execute([
+                ':title'      => substr($title, 0, 200),
+                ':sev'        => $severity,
+                ':st'         => $incStatus,
+                ':eta_at'     => $etaAt,
+                ':workaround' => $workaroundNote,
+                ':cby'        => $actorUserId,
+            ]);
+        } else {
+            $insInc = $pdo->prepare(
+                'INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
+                 VALUES (:title, :sev, :st, NOW(), :cby, NOW(), NOW())'
+            );
+            $insInc->execute([
+                ':title' => substr($title, 0, 200),
+                ':sev'   => $severity,
+                ':st'    => $incStatus,
+                ':cby'   => $actorUserId,
+            ]);
+        }
         $incidentId = (int) $pdo->lastInsertId();
 
         $insUpd = $pdo->prepare(
@@ -884,6 +907,7 @@ function mapItProgressStatusLabel(string $status): string
         'in_progress'   => 'Đang bảo trì',
         'completed'     => 'Đã hoàn tất bảo trì',
         'cancelled'     => 'Đã hủy',
+        'retracted'     => 'Đã thu hồi do gửi nhầm',
         default         => $status,
     };
 }
@@ -911,7 +935,9 @@ function submitAndAutoPublishItAnnouncement(PDO $pdo, array $input, ?int $actorI
 
     if ($category === 'outage') {
         $pub = publishIncidentFromItAnnouncement($pdo, $aid, $uid, $actorName, [
-            'also_publish_feed' => true,
+            'also_publish_feed'    => true,
+            'expected_resolved_at' => $input['expected_resolved_at'] ?? null,
+            'workaround_note'      => $input['workaround_note'] ?? null,
         ]);
         if (!empty($pub['ok'])) {
             return [
@@ -1013,11 +1039,17 @@ function fetchItDepartmentAnnouncements(PDO $pdo, ?int $createdByUserId = null, 
         $params[':uid'] = $createdByUserId;
     }
 
+    $hasEtaCols = ensureIncidentEtaWorkaroundColumns($pdo);
+    $etaSelect = $hasEtaCols
+        ? 'i.expected_resolved_at AS linked_incident_eta, i.workaround_note AS linked_incident_workaround,'
+        : 'NULL AS linked_incident_eta, NULL AS linked_incident_workaround,';
+
     $sql = "SELECT a.*,
                    COALESCE(s.name, 'Hệ thống chung') AS service_name,
                    i.status AS linked_incident_status,
                    i.title AS linked_incident_title,
                    i.resolved_at AS linked_incident_resolved_at,
+                   {$etaSelect}
                    m.status AS linked_maintenance_status,
                    m.title AS linked_maintenance_title,
                    u.username AS processed_by_name
@@ -1410,5 +1442,238 @@ function updatePublishedIncidentFromItDepartment(
         }
         error_log('[IT Dept Resolve Incident Error] ' . $e->getMessage());
         return ['ok' => false, 'error' => 'Không thể cập nhật sự cố. Vui lòng thử lại sau.'];
+    }
+}
+
+/**
+ * Phòng ban IT chỉnh sửa nhanh bản tin đã gửi (tiêu đề, nội dung, ETA, hướng dẫn tạm)
+ * và đồng bộ ngay sang sự cố / lịch bảo trì liên kết.
+ *
+ * @return array{ok:bool, error?:string}
+ */
+function editItAnnouncementFromDepartment(
+    PDO $pdo,
+    int $announcementId,
+    array $fields,
+    int $actorId,
+    string $actorName
+): array {
+    if (!ensureItChannelAnnouncementsTable($pdo)) {
+        return ['ok' => false, 'error' => 'Bảng Kênh Tin CNTT chưa sẵn sàng.'];
+    }
+
+    $title = trim((string) ($fields['title'] ?? ''));
+    $content = trim((string) ($fields['content'] ?? ''));
+    if ($announcementId <= 0 || $title === '' || $content === '') {
+        return ['ok' => false, 'error' => 'Vui lòng nhập đầy đủ tiêu đề và nội dung cập nhật.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM it_channel_announcements WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $announcementId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['ok' => false, 'error' => "Không tìm thấy thông báo #{$announcementId}."];
+    }
+
+    $etaAt = parseOptionalEtaDatetime(isset($fields['expected_resolved_at']) ? (string) $fields['expected_resolved_at'] : null);
+    $workaround = sanitizeWorkaroundNote(isset($fields['workaround_note']) ? (string) $fields['workaround_note'] : null);
+    $hasEtaCols = ensureIncidentEtaWorkaroundColumns($pdo);
+    $uid = $actorId > 0 ? $actorId : null;
+
+    $ownsTx = !$pdo->inTransaction();
+    if ($ownsTx) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        $pdo->prepare(
+            'UPDATE it_channel_announcements
+             SET title = :title, content = :content, updated_at = NOW()
+             WHERE id = :id'
+        )->execute([
+            ':title'   => mb_substr($title, 0, 200, 'UTF-8'),
+            ':content' => $content,
+            ':id'      => $announcementId,
+        ]);
+
+        $incId = (int) ($row['linked_incident_id'] ?? 0);
+        if ($incId > 0) {
+            if ($hasEtaCols) {
+                $pdo->prepare(
+                    'UPDATE incidents
+                     SET title = :title, expected_resolved_at = :eta_at, workaround_note = :workaround, updated_at = NOW()
+                     WHERE id = :id'
+                )->execute([
+                    ':title'      => mb_substr($title, 0, 200, 'UTF-8'),
+                    ':eta_at'     => $etaAt,
+                    ':workaround' => $workaround,
+                    ':id'         => $incId,
+                ]);
+            } else {
+                $pdo->prepare('UPDATE incidents SET title = :title, updated_at = NOW() WHERE id = :id')
+                    ->execute([':title' => mb_substr($title, 0, 200, 'UTF-8'), ':id' => $incId]);
+            }
+            $pdo->prepare(
+                'INSERT INTO incident_updates (incident_id, status, message, created_by, created_at)
+                 SELECT id, status, :msg, :cby, NOW() FROM incidents WHERE id = :id'
+            )->execute([
+                ':msg' => "[Chỉnh sửa từ {$actorName}] {$content}",
+                ':cby' => $uid,
+                ':id'  => $incId,
+            ]);
+        }
+
+        $mId = (int) ($row['linked_maintenance_id'] ?? 0);
+        if ($mId > 0) {
+            $pdo->prepare(
+                'UPDATE maintenances SET title = :title, description = :desc, updated_at = NOW() WHERE id = :id'
+            )->execute([
+                ':title' => mb_substr($title, 0, 200, 'UTF-8'),
+                ':desc'  => $content,
+                ':id'    => $mId,
+            ]);
+        }
+
+        $pdo->prepare(
+            'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+             VALUES (:uid, :uname, "edit_it_announcement", "it_channel", :tid, :details, :ip, NOW())'
+        )->execute([
+            ':uid'     => $uid,
+            ':uname'   => $actorName !== '' ? $actorName : 'Phòng ban IT',
+            ':tid'     => $announcementId,
+            ':details' => "Phòng IT chỉnh sửa nhanh bản tin #{$announcementId}: {$title}",
+            ':ip'      => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
+        ]);
+
+        if ($ownsTx) {
+            $pdo->commit();
+        }
+        return ['ok' => true];
+    } catch (Throwable $e) {
+        if ($ownsTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[IT Edit Announcement Error] ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Lỗi hệ thống khi chỉnh sửa thông báo.'];
+    }
+}
+
+/**
+ * Phòng ban IT thu hồi / hủy bản tin gửi nhầm (vì đã bỏ bước chờ Admin duyệt).
+ * Tự động đóng sự cố/hủy lịch bảo trì liên kết, khôi phục dịch vụ và ghi đầy đủ Audit Log.
+ *
+ * @return array{ok:bool, error?:string, restored_services?:int}
+ */
+function retractItAnnouncementFromDepartment(
+    PDO $pdo,
+    int $announcementId,
+    string $reason,
+    int $actorId,
+    string $actorName
+): array {
+    if (!ensureItChannelAnnouncementsTable($pdo)) {
+        return ['ok' => false, 'error' => 'Bảng Kênh Tin CNTT chưa sẵn sàng.'];
+    }
+    if ($announcementId <= 0) {
+        return ['ok' => false, 'error' => 'Mã thông báo cần thu hồi không hợp lệ.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM it_channel_announcements WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $announcementId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['ok' => false, 'error' => "Không tìm thấy thông báo #{$announcementId}."];
+    }
+
+    $cleanReason = trim($reason) !== '' ? trim($reason) : 'Gửi nhầm thông tin, thu hồi bởi Phòng ban IT.';
+    $uid = $actorId > 0 ? $actorId : null;
+    $restored = 0;
+
+    $ownsTx = !$pdo->inTransaction();
+    if ($ownsTx) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        $pdo->prepare(
+            'UPDATE it_channel_announcements
+             SET status = "archived", published_to_students = 0,
+                 action_taken = "retracted",
+                 it_progress_status = "retracted",
+                 it_progress_note = :note,
+                 processed_by = :pby,
+                 updated_at = NOW()
+             WHERE id = :id'
+        )->execute([
+            ':note' => mb_substr("[Đã thu hồi] {$cleanReason}", 0, 1000, 'UTF-8'),
+            ':pby'  => $uid,
+            ':id'   => $announcementId,
+        ]);
+
+        $affectedSvcIds = [];
+        if (!empty($row['service_id'])) {
+            $affectedSvcIds[(int) $row['service_id']] = true;
+        }
+
+        $incId = (int) ($row['linked_incident_id'] ?? 0);
+        if ($incId > 0) {
+            $ls = $pdo->prepare('SELECT service_id FROM incident_services WHERE incident_id = :iid');
+            $ls->execute([':iid' => $incId]);
+            foreach ($ls->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                $affectedSvcIds[(int) $sid] = true;
+            }
+            $pdo->prepare(
+                'UPDATE incidents SET status = "resolved", resolved_at = COALESCE(resolved_at, NOW()), updated_at = NOW() WHERE id = :id'
+            )->execute([':id' => $incId]);
+            $pdo->prepare(
+                'INSERT INTO incident_updates (incident_id, status, message, created_by, created_at)
+                 VALUES (:iid, "resolved", :msg, :cby, NOW())'
+            )->execute([
+                ':iid' => $incId,
+                ':msg' => "[Thu hồi từ {$actorName}] {$cleanReason}",
+                ':cby' => $uid,
+            ]);
+        }
+
+        $mId = (int) ($row['linked_maintenance_id'] ?? 0);
+        if ($mId > 0) {
+            $ls = $pdo->prepare('SELECT service_id FROM maintenance_services WHERE maintenance_id = :mid');
+            $ls->execute([':mid' => $mId]);
+            foreach ($ls->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                $affectedSvcIds[(int) $sid] = true;
+            }
+            $pdo->prepare(
+                'UPDATE maintenances SET status = "cancelled", updated_at = NOW() WHERE id = :id AND status IN ("scheduled", "in_progress")'
+            )->execute([':id' => $mId]);
+        }
+
+        foreach (array_keys($affectedSvcIds) as $sid) {
+            if ($sid > 0) {
+                reconcileServiceStatus($pdo, $sid, $uid, "Thu hồi thông báo Phòng IT #{$announcementId}: {$cleanReason}");
+                $restored++;
+            }
+        }
+
+        $pdo->prepare(
+            'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+             VALUES (:uid, :uname, "retract_it_announcement", "it_channel", :tid, :details, :ip, NOW())'
+        )->execute([
+            ':uid'     => $uid,
+            ':uname'   => $actorName !== '' ? $actorName : 'Phòng ban IT',
+            ':tid'     => $announcementId,
+            ':details' => "Phòng IT thu hồi bản tin gửi nhầm #{$announcementId} ({$row['title']}): {$cleanReason}",
+            ':ip'      => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
+        ]);
+
+        if ($ownsTx) {
+            $pdo->commit();
+        }
+        return ['ok' => true, 'restored_services' => $restored];
+    } catch (Throwable $e) {
+        if ($ownsTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[IT Retract Announcement Error] ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Lỗi hệ thống khi thu hồi thông báo.'];
     }
 }

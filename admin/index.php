@@ -4137,28 +4137,35 @@ $aiSettings = loadAiSettings();
             </div>
           </div>
 
-          <!-- Bộ lọc hàng đợi FIFO theo ngày & trạng thái -->
+          <!-- Bộ lọc hàng đợi FIFO theo ngày, trạng thái & chế độ sắp xếp -->
           <div class="fifo-calendar-filter mb-4 p-3 rounded-3" style="background: var(--bg-card); border: 1px solid var(--border-color);">
-            <div class="row g-2 align-items-center">
-              <div class="col-md-3">
-                <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-regular fa-calendar me-1 text-teal"></i>Lọc theo ngày gửi:</label>
+            <div class="row g-2 align-items-end">
+              <div class="col-md-2">
+                <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-regular fa-calendar me-1 text-teal"></i>Ngày gửi:</label>
                 <input type="date" id="fifoDateFilter" class="form-control form-control-sm" onchange="filterFifoTable()" />
               </div>
-              <div class="col-md-3">
-                <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-solid fa-filter me-1 text-primary"></i>Trạng thái xử lý:</label>
+              <div class="col-md-2">
+                <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-solid fa-filter me-1 text-primary"></i>Trạng thái:</label>
                 <select id="fifoStatusFilter" class="form-select form-select-sm" onchange="filterFifoTable()">
-                  <option value="all">-- Tất cả trạng thái --</option>
+                  <option value="all">-- Tất cả --</option>
                   <option value="pending">Chờ xử lý</option>
                   <option value="in_progress">Đang xử lý</option>
                   <option value="resolved">Đã hoàn thành</option>
                   <option value="rejected">Đã từ chối</option>
                 </select>
               </div>
-              <div class="col-md-4">
-                <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-solid fa-magnifying-glass me-1"></i>Tìm theo Mã SV / Tên / Dịch vụ:</label>
-                <input type="text" id="fifoSearchInput" class="form-control form-control-sm" placeholder="Nhập tên SV, mã sinh viên, phòng học..." oninput="filterFifoTable()" />
+              <div class="col-md-3">
+                <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-solid fa-arrow-down-wide-short me-1 text-warning"></i>Sắp xếp:</label>
+                <select id="fifoSortSelect" class="form-select form-select-sm" onchange="sortFifoTable()">
+                  <option value="fifo">FIFO thuần (gửi trước lên đầu)</option>
+                  <option value="impact">Ưu tiên ảnh hưởng (+1 &amp; mức độ)</option>
+                </select>
               </div>
-              <div class="col-md-2 d-flex align-items-end">
+              <div class="col-md-3">
+                <label class="form-label small fw-700 mb-1 text-muted"><i class="fa-solid fa-magnifying-glass me-1"></i>Tìm SV / dịch vụ:</label>
+                <input type="text" id="fifoSearchInput" class="form-control form-control-sm" placeholder="Tên SV, MSSV, phòng học..." oninput="filterFifoTable()" />
+              </div>
+              <div class="col-md-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="resetFifoFilters()">
                   <i class="fa-solid fa-rotate-left me-1"></i>Đặt lại
                 </button>
@@ -4172,14 +4179,14 @@ $aiSettings = loadAiSettings();
               <table class="table table-hover align-middle mb-0" id="fifoTable">
                 <thead>
                   <tr>
-                    <th class="text-center" style="width: 80px;">ƯU TIÊN FIFO</th>
-                    <th style="min-width: 170px;">MÃ SV &amp; NGƯỜI BÁO</th>
-                    <th style="min-width: 160px;">THỜI GIAN GỬI</th>
-                    <th style="min-width: 160px;">VỊ TRÍ &amp; DỊCH VỤ</th>
-                    <th style="min-width: 250px;">TIÊU ĐỀ &amp; CHI TIẾT SỰ CỐ</th>
-                    <th style="width: 110px;">MỨC ĐỘ</th>
-                    <th style="width: 130px;">TRẠNG THÁI</th>
-                    <th class="text-end" style="width: 120px;">THAO TÁC</th>
+                    <th class="text-center" style="width: 66px;">FIFO</th>
+                    <th style="min-width: 145px;">SV &amp; NGƯỜI BÁO</th>
+                    <th style="min-width: 112px;">GỬI LÚC</th>
+                    <th style="min-width: 128px;">VỊ TRÍ &amp; DV</th>
+                    <th style="min-width: 210px;">TIÊU ĐỀ &amp; CHI TIẾT SỰ CỐ</th>
+                    <th style="width: 88px;">MỨC ĐỘ</th>
+                    <th style="width: 108px;">TRẠNG THÁI</th>
+                    <th class="text-end" style="width: 112px;">THAO TÁC</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4201,11 +4208,22 @@ $aiSettings = loadAiSettings();
                       $diffMins = max(0, (int) round(($now - $createdTs) / 60));
                       $waitText = $diffMins < 60 ? "{$diffMins} phút trước" : (int) floor($diffMins / 60) . 'h ' . ($diffMins % 60) . 'm trước';
                       $dateStr = date('Y-m-d', $createdTs);
+                      $sevWeight = match ($rep['severity'] ?? 'medium') {
+                          'critical' => 4,
+                          'high'     => 3,
+                          'medium'   => 2,
+                          default    => 1,
+                      };
+                      $affectedSort = (int) ($rep['affected_count'] ?? 1);
                   ?>
                     <tr class="fifo-row <?= $isTopPriority ? 'table-warning' : '' ?>"
                         data-report-id="<?= (int)$rep['id'] ?>"
                         data-status="<?= htmlspecialchars($rep['status']) ?>"
                         data-date="<?= $dateStr ?>"
+                        data-unresolved="<?= $isUnresolved ? '1' : '0' ?>"
+                        data-affected="<?= $affectedSort ?>"
+                        data-severity-weight="<?= $sevWeight ?>"
+                        data-created-ts="<?= (int) $createdTs ?>"
                         data-search="<?= htmlspecialchars(strtolower(($rep['student_code'] ?? '') . ' ' . $rep['reporter_name'] . ' ' . $rep['service_name'] . ' ' . $rep['title'] . ' ' . ($rep['location'] ?? ''))) ?>">
                       <!-- Cột 1: Ưu tiên FIFO -->
                       <td class="text-center">
@@ -4321,39 +4339,64 @@ $aiSettings = loadAiSettings();
                         <?php endif; ?>
                       </td>
 
-                      <!-- Cột 8: Thao Tác -->
+                      <!-- Cột 8: Thao Tác (gọn nút Xử lý + menu bánh răng ⚙ chống tràn ngang) -->
                       <td class="text-end text-nowrap">
-                        <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1 me-1" style="font-size: 0.78rem;"
-                                onclick="openViewFifoModal(<?= (int)$rep['id'] ?>)"
-                                title="Xem toàn bộ nội dung mô tả và ảnh chụp màn hình">
-                          <i class="fa-regular fa-eye me-1"></i>Xem chi tiết
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success px-2 py-1 me-1" style="font-size: 0.78rem;"
-                                onclick="openQuickReplyFifoModal(<?= (int)$rep['id'] ?>)"
-                                title="Gửi phản hồi nhanh cho sinh viên khi lỗi xuất phát từ phía sinh viên (không công bố sự cố hệ thống)">
-                          <i class="fa-solid fa-reply me-1"></i>Phản hồi nhanh
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-teal px-2 py-1" style="font-size: 0.78rem;"
-                                onclick="openUpdateFifoModal(<?= $rep['id'] ?>, '<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['status'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['admin_note'] ?? '', ENT_QUOTES) ?>')">
-                          <i class="fa-solid fa-pen-to-square me-1"></i>Xử lý
-                        </button>
-                        <?php if ($isUnresolved): ?>
-                          <button type="button" class="btn btn-sm btn-outline-danger px-2 py-1 ms-1" style="font-size: 0.78rem;"
-                                  onclick="promoteFifoToIncident('<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['severity'], ENT_QUOTES) ?>', <?= (int)($rep['service_id'] ?? 0) ?>, '<?= htmlspecialchars($rep['description'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['reporter_name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['location'] ?? '', ENT_QUOTES) ?>')"
-                                  title="Chuyển báo cáo này thành sự cố hệ thống chính thức">
-                            <i class="fa-solid fa-fire me-1"></i>Tạo Sự Cố
+                        <div class="d-inline-flex align-items-center gap-1">
+                          <button type="button" class="btn btn-sm btn-outline-teal px-2 py-1" style="font-size: 0.78rem;"
+                                  onclick="openUpdateFifoModal(<?= $rep['id'] ?>, '<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['status'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['admin_note'] ?? '', ENT_QUOTES) ?>')">
+                            <i class="fa-solid fa-pen-to-square me-1"></i>Xử lý
                           </button>
-                        <?php endif; ?>
-                        <?php if ($adminRole === 'admin'): ?>
-                          <form method="POST" action="index.php" class="d-inline ms-1" onsubmit="return confirm('Xóa báo cáo sự cố FIFO #<?= $rep['id'] ?> này?');">
-                            <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                            <input type="hidden" name="action" value="delete_fifo_incident" />
-                            <input type="hidden" name="report_id" value="<?= $rep['id'] ?>" />
-                            <button type="submit" class="btn btn-sm btn-outline-secondary px-2 py-1" style="font-size: 0.78rem;" title="Xóa báo cáo không hợp lệ">
-                              <i class="fa-regular fa-trash-can"></i>
+                          <div class="dropdown d-inline-block">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary admin-gear-btn"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-popper-config='{"strategy":"fixed"}'
+                                    aria-expanded="false"
+                                    title="Thao tác thêm"
+                                    aria-label="Thao tác thêm cho báo cáo #<?= (int)$rep['id'] ?>">
+                              <i class="fa-solid fa-gear"></i>
                             </button>
-                          </form>
-                        <?php endif; ?>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm admin-gear-menu">
+                              <li>
+                                <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+                                        onclick="openViewFifoModal(<?= (int)$rep['id'] ?>)">
+                                  <i class="fa-regular fa-eye text-primary fa-fw"></i>
+                                  <span>Xem chi tiết</span>
+                                </button>
+                              </li>
+                              <li>
+                                <button type="button" class="dropdown-item d-flex align-items-center gap-2"
+                                        onclick="openQuickReplyFifoModal(<?= (int)$rep['id'] ?>)">
+                                  <i class="fa-solid fa-reply text-success fa-fw"></i>
+                                  <span>Phản hồi nhanh</span>
+                                </button>
+                              </li>
+                              <?php if ($isUnresolved): ?>
+                                <li>
+                                  <button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger"
+                                          onclick="promoteFifoToIncident('<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['severity'], ENT_QUOTES) ?>', <?= (int)($rep['service_id'] ?? 0) ?>, '<?= htmlspecialchars($rep['description'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['reporter_name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['location'] ?? '', ENT_QUOTES) ?>')">
+                                    <i class="fa-solid fa-fire text-danger fa-fw"></i>
+                                    <span>Tạo Sự Cố chính thức</span>
+                                  </button>
+                                </li>
+                              <?php endif; ?>
+                              <?php if ($adminRole === 'admin'): ?>
+                                <li><hr class="dropdown-divider my-1"></li>
+                                <li>
+                                  <form method="POST" action="index.php" class="m-0" onsubmit="return confirm('Xóa báo cáo sự cố FIFO #<?= $rep['id'] ?> này?');">
+                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                                    <input type="hidden" name="action" value="delete_fifo_incident" />
+                                    <input type="hidden" name="report_id" value="<?= $rep['id'] ?>" />
+                                    <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">
+                                      <i class="fa-regular fa-trash-can fa-fw"></i>
+                                      <span>Xóa báo cáo</span>
+                                    </button>
+                                  </form>
+                                </li>
+                              <?php endif; ?>
+                            </ul>
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   <?php endforeach; endif; ?>
@@ -6051,13 +6094,42 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     });
   }
 
+  function sortFifoTable() {
+    const mode = document.getElementById('fifoSortSelect')?.value || 'fifo';
+    const tbody = document.querySelector('#fifoTable tbody');
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll('tr.fifo-row'));
+    if (!rows.length) return;
+
+    rows.sort((a, b) => {
+      const aUn = parseInt(a.getAttribute('data-unresolved') || '0', 10);
+      const bUn = parseInt(b.getAttribute('data-unresolved') || '0', 10);
+      if (aUn !== bUn) return bUn - aUn;
+      if (mode === 'impact') {
+        const aAff = parseInt(a.getAttribute('data-affected') || '1', 10);
+        const bAff = parseInt(b.getAttribute('data-affected') || '1', 10);
+        if (aAff !== bAff) return bAff - aAff;
+        const aSev = parseInt(a.getAttribute('data-severity-weight') || '1', 10);
+        const bSev = parseInt(b.getAttribute('data-severity-weight') || '1', 10);
+        if (aSev !== bSev) return bSev - aSev;
+      }
+      const aTs = parseInt(a.getAttribute('data-created-ts') || '0', 10);
+      const bTs = parseInt(b.getAttribute('data-created-ts') || '0', 10);
+      return aTs - bTs;
+    });
+    rows.forEach(r => tbody.appendChild(r));
+  }
+
   function resetFifoFilters() {
     const d = document.getElementById('fifoDateFilter');
     const s = document.getElementById('fifoStatusFilter');
     const q = document.getElementById('fifoSearchInput');
+    const so = document.getElementById('fifoSortSelect');
     if (d) d.value = '';
     if (s) s.value = 'all';
     if (q) q.value = '';
+    if (so) so.value = 'fifo';
+    sortFifoTable();
     filterFifoTable();
   }
 
