@@ -480,8 +480,8 @@ function promoteFifoToIncident(title, fifoSeverity, serviceId, description, repo
     });
   }
   if (msgTxt) {
-    const meta = [reporterName ? `Người báo: ${reporterName}` : '', location ? `Vị trí: ${location}` : ''].filter(Boolean).join(' | ');
-    msgTxt.value = (description || '') + (meta ? `\n(${meta})` : '');
+    const locText = (location || '').trim();
+    msgTxt.value = (description || '') + (locText ? `\n(Vị trí: ${locText})` : '');
   }
 
   bootstrap.Modal.getOrCreateInstance(modalEl).show();

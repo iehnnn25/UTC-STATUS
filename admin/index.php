@@ -4374,7 +4374,7 @@ $aiSettings = loadAiSettings();
                               <?php if ($isUnresolved): ?>
                                 <li>
                                   <button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger"
-                                          onclick="promoteFifoToIncident('<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['severity'], ENT_QUOTES) ?>', <?= (int)($rep['service_id'] ?? 0) ?>, '<?= htmlspecialchars($rep['description'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['reporter_name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['location'] ?? '', ENT_QUOTES) ?>')">
+                                          onclick="promoteFifoToIncident('<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['severity'], ENT_QUOTES) ?>', <?= (int)($rep['service_id'] ?? 0) ?>, '<?= htmlspecialchars($rep['description'], ENT_QUOTES) ?>', '', '<?= htmlspecialchars($rep['location'] ?? '', ENT_QUOTES) ?>')">
                                     <i class="fa-solid fa-fire text-danger fa-fw"></i>
                                     <span>Tạo Sự Cố chính thức</span>
                                   </button>
@@ -5687,7 +5687,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Admin UI & Filter Helpers -->
-  <script src="../assets/js/admin.js?v=2.1"></script>
+  <script src="../assets/js/admin.js?v=2.2"></script>
   <!-- Chart.js Config & Modal Helpers -->
   <script>
   document.addEventListener('DOMContentLoaded', () => {

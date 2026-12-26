@@ -387,6 +387,75 @@ function formatNotificationServicesList(array|string $services): string
 }
 
 /**
+ * Strip student reporter identity metadata from outbound public broadcast messages
+ * while preserving location hints and the rest of the incident description.
+ */
+function sanitizePublicNotificationMessage(string $message): string
+{
+    $text = str_replace(["\r\n", "\r"], "\n", trim($message));
+    if ($text === '') {
+        return '';
+    }
+
+    // Remove parenthesized reporter segment when paired with other segments (e.g. location)
+    $text = (string) preg_replace('/\(\s*Người\s*báo\s*:[^|\n\)]*\|\s*/iu', '(', $text);
+    $text = (string) preg_replace('/\s*\|\s*Người\s*báo\s*:[^|\n\)]*/iu', '', $text);
+    // Remove standalone parenthesized reporter metadata (e.g. "(Người báo: Nguyễn Văn A)")
+    $text = (string) preg_replace('/[ \t]*\(\s*Người\s*báo\s*:[^\n\)]*\)[ \t]*/iu', '', $text);
+
+    // Clean any unparenthesized "Người báo: ..." fragments line-by-line
+    $lines = explode("\n", $text);
+    $cleanLines = [];
+    foreach ($lines as $line) {
+        $cleaned = (string) preg_replace('/^\s*Người\s*báo\s*:[^|\n]*\|\s*/iu', '', $line);
+        $cleaned = (string) preg_replace('/^\s*Người\s*báo\s*:[^\n]*$/iu', '', $cleaned);
+        $cleaned = trim($cleaned);
+        if ($cleaned === '' || preg_match('/^\(\s*\)$/', $cleaned) === 1) {
+            continue;
+        }
+        $cleanLines[] = $cleaned;
+    }
+
+    return trim(implode("\n", $cleanLines));
+}
+
+function formatNotificationSeverityLabel(string $severity): string
+{
+    return match (strtolower(trim($severity))) {
+        'critical' => 'Nghiêm trọng',
+        'major'    => 'Lớn',
+        'minor'    => 'Nhẹ',
+        default    => strtoupper(trim($severity)),
+    };
+}
+
+function formatNotificationStatusLabel(string $status): string
+{
+    $normalized = strtolower(trim($status));
+    return match ($normalized) {
+        'investigating'     => 'Đang điều tra',
+        'identified'        => 'Đã xác định',
+        'monitoring'        => 'Đang theo dõi',
+        'resolved'          => 'Đã giải quyết',
+        'scheduled'         => 'Đã lên lịch',
+        'in_progress'       => 'Đang bảo trì',
+        'completed'         => 'Đã hoàn tất',
+        'cancelled'         => 'Đã hủy',
+        'operational'       => 'Hoạt động bình thường',
+        'degraded'          => 'Hoạt động chậm',
+        'partial_outage'    => 'Gián đoạn một phần',
+        'major_outage'      => 'Gián đoạn nghiêm trọng',
+        'under_maintenance' => 'Đang bảo trì',
+        default             => trim($status),
+    };
+}
+
+function notifierUpperUtf8(string $text): string
+{
+    return function_exists('mb_strtoupper') ? mb_strtoupper($text, 'UTF-8') : strtoupper($text);
+}
+
+/**
  * Build standardized Email and Slack notification payload for supported event types.
  *
  * @param array<string, mixed> $payload
@@ -398,23 +467,25 @@ function buildNotificationEventContent(string $eventType, array $payload): array
     $idTag = $id > 0 ? "#{$id} " : '';
     $rawTitle = trim((string) ($payload['title'] ?? 'Thông báo trạng thái dịch vụ UTH'));
     $servicesText = formatNotificationServicesList($payload['services'] ?? []);
-    $message = trim((string) ($payload['message'] ?? ''));
+    $message = sanitizePublicNotificationMessage((string) ($payload['message'] ?? ''));
 
     switch ($eventType) {
         case 'incident_created':
             $severity = strtolower(trim((string) ($payload['severity'] ?? 'major')));
+            $severityLabel = formatNotificationSeverityLabel($severity);
             $status = trim((string) ($payload['status'] ?? 'investigating'));
+            $statusLabel = formatNotificationStatusLabel($status);
             $isCritical = $severity === 'critical';
             return [
                 'subject' => "[UTH STATUS] Sự cố mới {$idTag}- {$rawTitle}",
                 'title' => "Sự cố mới {$idTag}: {$rawTitle}",
-                'badge_text' => 'SỰ CỐ MỚI (' . strtoupper($severity) . ')',
+                'badge_text' => 'SỰ CỐ MỚI (' . notifierUpperUtf8($severityLabel) . ')',
                 'badge_color' => $isCritical ? '#dc2626' : ($severity === 'major' ? '#ea580c' : '#d97706'),
                 'level' => $isCritical ? 'critical' : 'warning',
                 'details' => [
                     'Mã sự cố' => $id > 0 ? "#{$id}" : 'Mới ghi nhận',
-                    'Mức độ' => strtoupper($severity),
-                    'Tiến trình' => $status,
+                    'Mức độ' => $severityLabel,
+                    'Tiến trình' => $statusLabel,
                     'Dịch vụ ảnh hưởng' => $servicesText,
                     'Thời điểm' => date('d/m/Y H:i'),
                 ],
@@ -423,17 +494,19 @@ function buildNotificationEventContent(string $eventType, array $payload): array
 
         case 'incident_updated':
             $severity = strtolower(trim((string) ($payload['severity'] ?? 'major')));
+            $severityLabel = formatNotificationSeverityLabel($severity);
             $status = trim((string) ($payload['status'] ?? 'monitoring'));
+            $statusLabel = formatNotificationStatusLabel($status);
             return [
                 'subject' => "[UTH STATUS] Cập nhật sự cố {$idTag}- {$rawTitle}",
                 'title' => "Cập nhật sự cố {$idTag}: {$rawTitle}",
-                'badge_text' => 'CẬP NHẬT SỰ CỐ (' . strtoupper($status) . ')',
+                'badge_text' => 'CẬP NHẬT SỰ CỐ (' . notifierUpperUtf8($statusLabel) . ')',
                 'badge_color' => '#d97706',
                 'level' => 'warning',
                 'details' => [
                     'Mã sự cố' => $id > 0 ? "#{$id}" : 'Đang xử lý',
-                    'Mức độ' => strtoupper($severity),
-                    'Tiến trình mới' => $status,
+                    'Mức độ' => $severityLabel,
+                    'Tiến trình mới' => $statusLabel,
                     'Dịch vụ ảnh hưởng' => $servicesText,
                     'Thời điểm' => date('d/m/Y H:i'),
                 ],
@@ -444,12 +517,12 @@ function buildNotificationEventContent(string $eventType, array $payload): array
             return [
                 'subject' => "[UTH STATUS] Đã khắc phục sự cố {$idTag}- {$rawTitle}",
                 'title' => "Đã khắc phục sự cố {$idTag}: {$rawTitle}",
-                'badge_text' => 'ĐÃ KHẮC PHỤC (RESOLVED)',
+                'badge_text' => 'ĐÃ KHẮC PHỤC',
                 'badge_color' => '#16a34a',
                 'level' => 'resolved',
                 'details' => [
                     'Mã sự cố' => $id > 0 ? "#{$id}" : 'Đã đóng',
-                    'Trạng thái' => 'resolved (Đã giải quyết)',
+                    'Trạng thái' => 'Đã giải quyết',
                     'Dịch vụ liên quan' => $servicesText,
                     'Thời điểm hoàn tất' => date('d/m/Y H:i'),
                 ],
@@ -459,6 +532,7 @@ function buildNotificationEventContent(string $eventType, array $payload): array
         case 'maintenance_created':
             $scheduledAt = trim((string) ($payload['scheduled_at'] ?? ''));
             $expectedEnd = trim((string) ($payload['expected_end'] ?? ''));
+            $statusLabel = formatNotificationStatusLabel((string) ($payload['status'] ?? 'scheduled'));
             return [
                 'subject' => "[UTH STATUS] Lịch bảo trì mới {$idTag}- {$rawTitle}",
                 'title' => "Kế hoạch bảo trì {$idTag}: {$rawTitle}",
@@ -467,7 +541,7 @@ function buildNotificationEventContent(string $eventType, array $payload): array
                 'level' => 'info',
                 'details' => [
                     'Mã bảo trì' => $id > 0 ? "#{$id}" : 'Mới lên lịch',
-                    'Trạng thái' => (string) ($payload['status'] ?? 'scheduled'),
+                    'Trạng thái' => $statusLabel,
                     'Bắt đầu' => $scheduledAt !== '' ? $scheduledAt : date('d/m/Y H:i'),
                     'Dự kiến hoàn tất' => $expectedEnd !== '' ? $expectedEnd : 'Chưa xác định',
                     'Dịch vụ ảnh hưởng' => $servicesText,
@@ -477,33 +551,35 @@ function buildNotificationEventContent(string $eventType, array $payload): array
 
         case 'maintenance_updated':
             $status = trim((string) ($payload['status'] ?? 'in_progress'));
+            $statusLabel = formatNotificationStatusLabel($status);
             $isDone = $status === 'completed';
             return [
-                'subject' => "[UTH STATUS] Cập nhật bảo trì {$idTag}({$status}) - {$rawTitle}",
+                'subject' => "[UTH STATUS] Cập nhật bảo trì {$idTag}({$statusLabel}) - {$rawTitle}",
                 'title' => "Cập nhật bảo trì {$idTag}: {$rawTitle}",
-                'badge_text' => 'BẢO TRÌ: ' . strtoupper($status),
+                'badge_text' => 'BẢO TRÌ: ' . notifierUpperUtf8($statusLabel),
                 'badge_color' => $isDone ? '#16a34a' : '#0284c7',
                 'level' => $isDone ? 'resolved' : 'info',
                 'details' => [
                     'Mã bảo trì' => $id > 0 ? "#{$id}" : 'Đang cập nhật',
-                    'Trạng thái mới' => $status,
+                    'Trạng thái mới' => $statusLabel,
                     'Dịch vụ ảnh hưởng' => $servicesText,
                     'Thời điểm' => date('d/m/Y H:i'),
                 ],
-                'message' => $message !== '' ? $message : "Trạng thái kế hoạch bảo trì đã chuyển sang [{$status}].",
+                'message' => $message !== '' ? $message : "Trạng thái kế hoạch bảo trì đã chuyển sang [{$statusLabel}].",
             ];
 
         case 'health_check_alert':
             $observedStatus = trim((string) ($payload['status'] ?? 'major_outage'));
+            $statusLabel = formatNotificationStatusLabel($observedStatus);
             return [
                 'subject' => "[UTH STATUS] Cảnh báo Health Check: {$rawTitle}",
                 'title' => "Cảnh báo Health Check: {$rawTitle}",
-                'badge_text' => 'HEALTH CHECK ALERT',
+                'badge_text' => 'CẢNH BÁO GIÁM SÁT TỰ ĐỘNG',
                 'badge_color' => $observedStatus === 'operational' ? '#16a34a' : '#dc2626',
                 'level' => $observedStatus === 'operational' ? 'resolved' : 'critical',
                 'details' => [
                     'Dịch vụ' => $servicesText,
-                    'Trạng thái phát hiện' => $observedStatus,
+                    'Trạng thái phát hiện' => $statusLabel,
                     'HTTP / Độ trễ' => trim((string) ($payload['probe_info'] ?? 'Kiểm tra định kỳ')),
                     'Thời điểm' => date('d/m/Y H:i'),
                 ],

@@ -191,4 +191,50 @@ class NotificationDispatcherTest extends TestCase
         ]);
         $this->assertStringContainsString('lỗi 1/3 kênh', $partialFailSummary);
     }
+
+    public function testBroadcastNotificationsHideReporterNameAndUseVietnameseLabels(): void
+    {
+        $this->assertSame(
+            "Kết nối chậm\n(Vị trí: Khu B dãy 3)",
+            sanitizePublicNotificationMessage("Kết nối chậm\n(Người báo: Nguyễn Kỳ Anh | Vị trí: Khu B dãy 3)")
+        );
+        $this->assertSame(
+            "Kết nối chậm\n(Vị trí: Tòa A)",
+            sanitizePublicNotificationMessage("Kết nối chậm\n(Vị trí: Tòa A | Người báo: Lê Văn B)")
+        );
+        $this->assertSame(
+            'Không truy cập được Wifi',
+            sanitizePublicNotificationMessage("Không truy cập được Wifi\n(Người báo: Trần Văn C)")
+        );
+        $this->assertSame(
+            'Vẫn giữ nội dung chính.',
+            sanitizePublicNotificationMessage("Người báo: Phạm D\nVẫn giữ nội dung chính.")
+        );
+
+        $content = buildNotificationEventContent('incident_created', [
+            'id' => 7,
+            'title' => 'lag',
+            'severity' => 'minor',
+            'status' => 'investigating',
+            'services' => ['Wifi eduroam'],
+            'message' => "Tín hiệu chập chờn\n(Người báo: Nguyễn Kỳ Anh | Vị trí: Khu B)",
+        ]);
+
+        $this->assertSame('SỰ CỐ MỚI (NHẸ)', $content['badge_text']);
+        $this->assertSame('Nhẹ', $content['details']['Mức độ'] ?? '');
+        $this->assertSame('Đang điều tra', $content['details']['Tiến trình'] ?? '');
+        $this->assertStringContainsString('(Vị trí: Khu B)', $content['message']);
+        $this->assertFalse(str_contains($content['message'], 'Nguyễn Kỳ Anh'), 'Email công bố không được chứa tên người báo');
+        $this->assertFalse(str_contains($content['message'], 'Người báo'), 'Email công bố không được chứa nhãn Người báo');
+
+        $adminJs = (string) file_get_contents(__DIR__ . '/../../assets/js/admin.js');
+        $this->assertFalse(str_contains($adminJs, 'Người báo:'), 'promoteFifoToIncident không được ghép tên người báo vào nội dung sự cố');
+
+        $adminPhp = (string) file_get_contents(__DIR__ . '/../../admin/index.php');
+        $this->assertFalse(
+            str_contains($adminPhp, "promoteFifoToIncident('<?= htmlspecialchars(\$rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars(\$rep['severity'], ENT_QUOTES) ?>', <?= (int)(\$rep['service_id'] ?? 0) ?>, '<?= htmlspecialchars(\$rep['description'], ENT_QUOTES) ?>', '<?= htmlspecialchars(\$rep['reporter_name'], ENT_QUOTES) ?>'"),
+            'admin/index.php không được truyền reporter_name vào promoteFifoToIncident'
+        );
+        $this->assertStringContainsString('assets/js/admin.js?v=2.2', $adminPhp);
+    }
 }
