@@ -319,111 +319,316 @@ if ($isAuthorizedDept) {
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <style>
-    :root { --uth-teal: #0F6E66; --uth-teal-dark: #0b5750; }
+    :root {
+      --uth-teal: #0F6E66;
+      --uth-teal-dark: #0b5750;
+      --uth-teal-soft: #eef7f6;
+      --uth-bg: #f4f7f7;
+      --uth-border: #e2e8e9;
+      --uth-text: #0f172a;
+      --uth-muted: #64748b;
+    }
     body {
       min-height: 100vh;
-      background: linear-gradient(145deg, #f0f9f8 0%, #f8fafc 60%, #eef2ff 100%);
+      background: var(--uth-bg);
+      color: var(--uth-text);
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     }
-    .it-shell { max-width: 1320px; margin: 0 auto; padding: 24px 16px 56px; }
-    .approved-inc-scroll { max-height: 540px; overflow-y: auto; padding-right: 4px; }
-    .approved-inc-item {
-      border: 1px solid rgba(15, 23, 42, 0.1);
-      border-radius: 14px;
-      padding: 12px 14px;
-      background: #f8fafc;
-      transition: border-color 0.15s ease, background 0.15s ease;
+    .it-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1020;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--uth-border);
     }
-    .approved-inc-item:hover { border-color: rgba(15, 110, 102, 0.35); background: #ffffff; }
+    .it-topbar-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .it-shell { max-width: 1360px; margin: 0 auto; padding: 18px 20px 48px; }
     .it-card {
       background: #ffffff;
-      border-radius: 20px;
-      border: 1px solid rgba(15, 110, 102, 0.14);
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.05);
-      padding: 24px 26px;
+      border-radius: 14px;
+      border: 1px solid var(--uth-border);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+      padding: 18px 20px;
+    }
+    .it-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #eef2f3;
+    }
+    .it-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 767.98px) {
+      .it-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .it-topbar-inner, .it-shell { padding-left: 14px; padding-right: 14px; }
     }
     .it-stat {
       background: #fff;
-      border-radius: 14px;
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      padding: 14px 16px;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+      border-radius: 12px;
+      border: 1px solid var(--uth-border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.15s ease;
     }
-    .btn-uth { background: var(--uth-teal); color: #fff; border: 0; font-weight: 700; }
+    a.it-stat:hover { border-color: rgba(15, 110, 102, 0.4); }
+    .it-stat-label { font-size: 0.78rem; font-weight: 600; color: var(--uth-muted); margin-bottom: 2px; }
+    .it-stat-val { font-size: 1.45rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--uth-text); }
+    .it-stat.has-alert { border-left: 3px solid #dc2626; }
+    .it-stat.has-alert .it-stat-val { color: #b91c1c; }
+    .it-stat.is-teal { border-left: 3px solid var(--uth-teal); }
+    .it-stat.is-teal .it-stat-val { color: var(--uth-teal); }
+    .it-hotspot-bar {
+      background: #ffffff;
+      border: 1px solid var(--uth-border);
+      border-left: 3px solid #d97706;
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+    .it-hotspot-chip {
+      background: #f8fafb;
+      border: 1px solid #e2e8e9;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 0.8rem;
+    }
+    .it-hotspot-chip.is-hot { border-color: #f59e0b; background: #fffbeb; }
+    .it-form-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+    .it-card .form-control,
+    .it-card .form-select {
+      font-size: 0.875rem;
+      border-color: #d6dfe0;
+      border-radius: 9px;
+      padding: 0.48rem 0.72rem;
+    }
+    .it-card .form-control:focus,
+    .it-card .form-select:focus {
+      border-color: var(--uth-teal);
+      box-shadow: 0 0 0 3px rgba(15, 110, 102, 0.12);
+    }
+    .it-optional-box {
+      background: #f8fafb;
+      border: 1px solid #e6ecec;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .approved-inc-scroll {
+      max-height: 455px;
+      overflow-y: auto;
+      padding-right: 6px;
+      padding-bottom: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+    }
+    .approved-inc-scroll::-webkit-scrollbar { width: 6px; }
+    .approved-inc-scroll::-webkit-scrollbar-track { background: transparent; }
+    .approved-inc-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .approved-inc-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .approved-inc-item {
+      border: 1px solid #e6ecec;
+      border-radius: 10px;
+      padding: 11px 13px;
+      background: #fbfdfd;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .approved-inc-item:hover { border-color: rgba(15, 110, 102, 0.35); background: #ffffff; }
+    .approved-inc-item.is-open { border-left: 3px solid #dc2626; }
+    .approved-inc-item.is-resolved { border-left: 3px solid #16a34a; }
+    .btn-uth { background: var(--uth-teal); color: #fff; border: 0; font-weight: 600; border-radius: 9px; }
     .btn-uth:hover { background: var(--uth-teal-dark); color: #fff; }
     .btn-outline-uth { color: var(--uth-teal); border: 1px solid rgba(15, 110, 102, 0.35); background: #fff; font-weight: 600; }
-    .btn-outline-uth:hover { background: rgba(15, 110, 102, 0.08); color: var(--uth-teal-dark); }
-    .it-table th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; background: #f8fafc; }
-    .it-table td { font-size: 0.87rem; vertical-align: top; }
-    .filter-pill.active { background: var(--uth-teal) !important; color: #fff !important; border-color: var(--uth-teal) !important; }
+    .btn-outline-uth:hover { background: var(--uth-teal-soft); color: var(--uth-teal-dark); }
+    .it-table thead th {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #475569;
+      background: #f4f7f7;
+      border-bottom: 1px solid var(--uth-border);
+      padding: 10px 12px;
+      white-space: nowrap;
+    }
+    .it-table tbody td {
+      font-size: 0.855rem;
+      vertical-align: top;
+      padding: 12px;
+      border-bottom-color: #eef2f3;
+    }
+    .it-table tbody tr:last-child td { border-bottom: 0; }
+    .it-table tbody tr:hover td { background: #f9fcfc; }
+    .filter-pill, .inc-filter-pill {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 0.28rem 0.72rem;
+      border-color: #d6dfe0;
+      color: #475569;
+    }
+    .filter-pill.active, .inc-filter-pill.active {
+      background: var(--uth-teal) !important;
+      color: #fff !important;
+      border-color: var(--uth-teal) !important;
+    }
+    .it-search-input {
+      max-width: 240px;
+      font-size: 0.8rem !important;
+      padding: 0.28rem 0.65rem 0.28rem 1.85rem !important;
+      border-radius: 999px !important;
+    }
+    .it-search-wrap { position: relative; }
+    .it-search-wrap i {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.72rem;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+    .it-note-box {
+      background: var(--uth-teal-soft);
+      border: 1px solid rgba(15, 110, 102, 0.16);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.79rem;
+      color: #134e4a;
+    }
+    .it-row-actions {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      min-width: 146px;
+    }
   </style>
 </head>
 <body>
-  <div class="it-shell">
-    <!-- Topbar -->
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-      <div class="d-flex align-items-center gap-2">
-        <a href="it_notify.php" class="text-decoration-none d-inline-flex flex-column">
-          <img src="assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" style="height:28px;width:auto;max-width:210px;display:block;object-fit:contain;" />
-          <span class="small text-muted" style="font-size:0.75rem;">Cổng Báo Tin Phòng Ban IT</span>
+  <!-- Sticky Topbar -->
+  <header class="it-topbar">
+    <div class="it-topbar-inner">
+      <div class="d-flex align-items-center gap-3">
+        <a href="it_notify.php" class="text-decoration-none d-inline-flex align-items-center gap-2">
+          <img src="assets/img/uth-status-logo.svg?v=2" alt="UTH STATUS" style="height:26px;width:auto;max-width:190px;display:block;object-fit:contain;" />
         </a>
+        <span class="vr d-none d-sm-inline-block" style="height:20px;opacity:0.2;"></span>
+        <span class="small fw-semibold d-none d-sm-inline" style="color:var(--uth-teal);">Cổng Báo Tin Phòng Ban IT</span>
       </div>
 
       <div class="d-flex align-items-center flex-wrap gap-2">
         <?php if ($isItStaffSession): ?>
-          <span class="small text-muted d-none d-md-inline"><i class="fa-solid fa-user-shield me-1 text-success"></i><?= htmlspecialchars($sessionFullName) ?></span>
-          <a href="#sentHistorySection" class="btn btn-sm btn-outline-uth rounded-pill px-3">
-            <i class="fa-solid fa-list-check me-1"></i>Đã gửi (<?= $statsTotal ?>)
+          <span class="small text-muted d-none d-md-inline me-1">
+            <?= htmlspecialchars($sessionFullName) ?>
+          </span>
+          <a href="#sentHistorySection" class="btn btn-sm btn-outline-uth rounded-pill px-3" style="font-size:0.78rem;">
+            Lịch sử đã gửi (<?= $statsTotal ?>)
           </a>
-          <a href="admin/logout.php" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
-            <i class="fa-solid fa-right-from-bracket me-1"></i>Đăng xuất
+          <a href="admin/logout.php" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" style="font-size:0.78rem;">
+            Đăng xuất
           </a>
         <?php elseif ($isAdminSession): ?>
-          <a href="admin/index.php#tab-it-channel" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
-            <i class="fa-solid fa-gauge-high me-1"></i>Trang Admin
+          <a href="admin/index.php#tab-it-channel" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold" style="font-size:0.78rem;">
+            Về trang Admin
           </a>
         <?php else: ?>
-          <a href="admin/login.php" class="btn btn-sm btn-uth rounded-pill px-3">
-            <i class="fa-solid fa-right-to-bracket me-1"></i>Đăng nhập Phòng IT
+          <a href="admin/login.php" class="btn btn-sm btn-uth rounded-pill px-3" style="font-size:0.78rem;">
+            Đăng nhập Phòng IT
           </a>
         <?php endif; ?>
       </div>
     </div>
+  </header>
 
+  <div class="it-shell">
     <?php if ($feedback): ?>
-      <div class="alert alert-<?= htmlspecialchars((string) $feedback['type']) ?> alert-dismissible fade show small fw-semibold shadow-sm" role="alert">
+      <div class="alert alert-<?= htmlspecialchars((string) $feedback['type']) ?> alert-dismissible fade show small fw-semibold mb-3" role="alert">
         <?= htmlspecialchars((string) $feedback['message']) ?>
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
       </div>
     <?php endif; ?>
 
+    <?php if ($isAuthorizedDept): ?>
+      <!-- Thanh KPI tổng quan gọn ngay đầu trang -->
+      <div class="it-kpi-grid mb-3">
+        <a href="#sentHistorySection" class="it-stat is-teal">
+          <div>
+            <div class="it-stat-label">Tổng tin IT đã gửi</div>
+            <div class="it-stat-val"><?= $statsTotal ?></div>
+          </div>
+        </a>
+        <a href="#approvedIncidentsSection" class="it-stat <?= $approvedIncOpenCount > 0 ? 'has-alert' : '' ?>">
+          <div>
+            <div class="it-stat-label">Sự cố đang mở</div>
+            <div class="it-stat-val"><?= $approvedIncOpenCount ?></div>
+          </div>
+        </a>
+        <a href="#sentHistorySection" class="it-stat">
+          <div>
+            <div class="it-stat-label">Tin IT đang mở</div>
+            <div class="it-stat-val"><?= $statsActive ?></div>
+          </div>
+        </a>
+        <a href="#sentHistorySection" class="it-stat">
+          <div>
+            <div class="it-stat-label">Tin IT đã hoàn tất</div>
+            <div class="it-stat-val"><?= $statsDone ?></div>
+          </div>
+        </a>
+      </div>
+    <?php endif; ?>
+
     <?php if ($isAuthorizedDept && !empty($crowdHotspots)): ?>
-      <div class="it-card mb-4 py-3 px-4 border-warning-subtle" style="background: #fffbeb; border-color: #fcd34d !important;" id="itCrowdHotspotsPanel">
+      <div class="it-hotspot-bar mb-3" id="itCrowdHotspotsPanel">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
           <div class="fw-bold small" style="color:#92400e;">
-            <i class="fa-solid fa-fire-flame-curved me-1 text-danger"></i>Điểm Nóng Sinh Viên Phản Ánh (2 giờ gần nhất)
+            <i class="fa-solid fa-fire-flame-curved me-1 text-danger"></i>Điểm nóng sinh viên phản ánh (2 giờ gần nhất)
           </div>
-          <span class="small text-muted">Giúp kỹ thuật viên biết tòa nhà / dịch vụ nào cần ưu tiên xử lý ngay</span>
+          <span class="small text-muted" style="font-size:0.75rem;">Ưu tiên kiểm tra các khu vực có nhiều phản ánh</span>
         </div>
         <div class="d-flex flex-wrap gap-2">
           <?php foreach ($crowdHotspots as $hs): ?>
-            <div class="bg-white rounded-3 border px-3 py-2 small" style="border-color: <?= $hs['is_hotspot'] ? '#f59e0b' : '#e2e8f0' ?> !important;">
-              <div class="d-flex align-items-center gap-2 mb-1">
+            <div class="it-hotspot-chip <?= $hs['is_hotspot'] ? 'is-hot' : '' ?>">
+              <div class="d-flex align-items-center gap-2 <?= !empty($hs['top_locations']) ? 'mb-1' : '' ?>">
                 <strong class="text-dark"><?= htmlspecialchars($hs['service_name']) ?></strong>
-                <span class="badge <?= $hs['is_hotspot'] ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' ?>">
-                  <?= (int) $hs['recent_affected_count'] ?> người báo / +1
+                <span class="badge <?= $hs['is_hotspot'] ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' ?>" style="font-size:0.7rem;">
+                  <?= (int) $hs['recent_affected_count'] ?> phản ánh
                 </span>
               </div>
               <?php if (!empty($hs['top_locations'])): ?>
                 <div class="d-flex flex-wrap gap-1">
                   <?php foreach ($hs['top_locations'] as $loc): ?>
-                    <span class="badge bg-light text-dark border" style="font-size:0.72rem;">
+                    <span class="badge bg-white text-dark border fw-normal" style="font-size:0.7rem;">
                       <i class="fa-solid fa-location-dot me-1 text-danger"></i><?= htmlspecialchars((string) $loc['location']) ?> (<?= (int) $loc['count'] ?>)
                     </span>
                   <?php endforeach; ?>
                 </div>
               <?php else: ?>
-                <div class="text-muted" style="font-size:0.72rem;"><?= (int) $hs['open_report_count'] ?> báo cáo mở trên hàng đợi FIFO</div>
+                <div class="text-muted" style="font-size:0.7rem;"><?= (int) $hs['open_report_count'] ?> báo cáo mở trên hàng đợi FIFO</div>
               <?php endif; ?>
             </div>
           <?php endforeach; ?>
@@ -431,168 +636,170 @@ if ($isAuthorizedDept) {
       </div>
     <?php endif; ?>
 
-    <!-- Hàng 1: 2 cột song song (Gửi Thông Báo | Sự Cố Đang Công Bố) -->
-    <div class="row g-4 align-items-start mb-4">
-      <div class="col-lg-6">
-    <!-- Khối 1: Form Gửi Thông Báo -->
-    <div class="it-card h-100">
-      <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
-        <div>
-          <h1 class="h5 fw-bold mb-1">Gửi &amp; Công Bố Ngay Thông Báo Vận Hành</h1>
-          <p class="small text-muted mb-0">
-            Thông báo từ Phòng ban IT sẽ được <strong>tự động công bố ngay</strong> lên UTH STATUS (Sự cố / Lịch bảo trì / Thông báo Sinh viên) mà <strong>không cần chờ Admin duyệt</strong>.
-          </p>
-        </div>
-        <?php if ($isAuthorizedDept): ?>
-          <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-3">
-            <i class="fa-solid fa-circle-check me-1"></i>Đã xác thực tài khoản <?= $isAdminSession ? 'Admin' : 'Phòng IT' ?>
-          </span>
-        <?php endif; ?>
-      </div>
-
-      <form method="POST" action="it_notify.php">
-        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
-        <input type="hidden" name="action" value="send_announcement" />
-
-        <div class="row g-3 mb-3">
-          <div class="col-md-6">
-            <label for="itSourceName" class="form-label small fw-bold">Đơn vị / Phòng ban IT gửi <span class="text-danger">*</span></label>
-            <input type="text" id="itSourceName" name="source_name" class="form-control" value="<?= htmlspecialchars($formState['source_name']) ?>" required />
-          </div>
-          <div class="col-md-6">
-            <label for="itChannelKey" class="form-label small fw-bold">Mã xác thực Kênh IT (Key) <?= $isAuthorizedDept ? '' : '<span class="text-danger">*</span>' ?></label>
-            <?php if ($isAuthorizedDept): ?>
-              <div class="form-control bg-success-subtle text-success border-success-subtle fw-semibold small d-flex align-items-center gap-2">
-                <i class="fa-solid fa-shield-halved"></i>Đã xác thực bằng phiên đăng nhập <?= $isAdminSession ? 'Quản trị viên' : 'Phòng ban IT' ?> — không cần nhập Key
-              </div>
-              <input type="hidden" id="itChannelKey" name="channel_key" value="" />
-            <?php else: ?>
-              <div class="input-group">
-                <input type="password" id="itChannelKey" name="channel_key" class="form-control font-monospace" value="" placeholder="Nhập X-IT-Channel-Key do Admin cấp" autocomplete="off" required />
-                <button type="button" class="btn btn-outline-secondary" onclick="toggleItKeyVis()" aria-label="Ẩn/hiện Key">
-                  <i id="itChannelKeyIcon" class="fa-regular fa-eye"></i>
-                </button>
-              </div>
-            <?php endif; ?>
-          </div>
-        </div>
-
-        <div class="row g-3 mb-3">
-          <div class="col-md-4">
-            <label for="itCategory" class="form-label small fw-bold">Loại thông báo <span class="text-danger">*</span></label>
-            <select id="itCategory" name="category" class="form-select" onchange="syncItCategoryFields()">
-              <option value="outage" <?= $formState['category'] === 'outage' ? 'selected' : '' ?>>Báo Sự cố dịch vụ</option>
-              <option value="maintenance" <?= $formState['category'] === 'maintenance' ? 'selected' : '' ?>>Báo Kế hoạch Bảo trì</option>
-              <option value="recovery" <?= $formState['category'] === 'recovery' ? 'selected' : '' ?>>Báo Đã Hoàn thành / Khôi phục</option>
-              <option value="warning" <?= $formState['category'] === 'warning' ? 'selected' : '' ?>>Cảnh báo sớm</option>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label for="itServiceId" class="form-label small fw-bold">Dịch vụ liên quan</label>
-            <select id="itServiceId" name="service_id" class="form-select">
-              <option value="">-- Toàn hệ thống --</option>
-              <?php foreach ($services as $s): ?>
-                <option value="<?= (int) $s['id'] ?>" <?= $formState['service_id'] === (string) $s['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $s['name']) ?></option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label for="itPriority" class="form-label small fw-bold">Mức độ ưu tiên</label>
-            <select id="itPriority" name="priority" class="form-select">
-              <option value="normal" <?= $formState['priority'] === 'normal' ? 'selected' : '' ?>>Bình thường</option>
-              <option value="high" <?= $formState['priority'] === 'high' ? 'selected' : '' ?>>Cao</option>
-              <option value="urgent" <?= $formState['priority'] === 'urgent' ? 'selected' : '' ?>>Khẩn cấp</option>
-              <option value="low" <?= $formState['priority'] === 'low' ? 'selected' : '' ?>>Thấp</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="row g-3 mb-3 d-none" id="itMaintWindowRow">
-          <div class="col-md-6">
-            <label for="itSchedAt" class="form-label small fw-bold">Thời gian bắt đầu dự kiến</label>
-            <input type="datetime-local" id="itSchedAt" name="scheduled_at" class="form-control" value="<?= htmlspecialchars($formState['scheduled_at']) ?>" />
-          </div>
-          <div class="col-md-6">
-            <label for="itExpEnd" class="form-label small fw-bold">Dự kiến hoàn thành</label>
-            <input type="datetime-local" id="itExpEnd" name="expected_end" class="form-control" value="<?= htmlspecialchars($formState['expected_end']) ?>" />
-          </div>
-        </div>
-
-        <div class="mb-3">
-          <label for="itTitle" class="form-label small fw-bold">Tiêu đề thông báo <span class="text-danger">*</span></label>
-          <input type="text" id="itTitle" name="title" class="form-control" value="<?= htmlspecialchars($formState['title']) ?>" placeholder="VD: Sự cố gián đoạn kết nối LMS / Thư viện số" required />
-        </div>
-
-        <div class="row g-3 mb-3" id="itOutageMetaRow">
-          <div class="col-md-5">
-            <label for="itEtaAt" class="form-label small fw-bold">Dự kiến khắc phục (ETA, tùy chọn)</label>
-            <input type="datetime-local" id="itEtaAt" name="expected_resolved_at" class="form-control" value="<?= htmlspecialchars($formState['expected_resolved_at']) ?>" />
-          </div>
-          <div class="col-md-7">
-            <label for="itWorkaround" class="form-label small fw-bold">Hướng dẫn xử lý tạm cho SV (tùy chọn)</label>
-            <input type="text" id="itWorkaround" name="workaround_note" maxlength="500" class="form-control" value="<?= htmlspecialchars($formState['workaround_note']) ?>" placeholder="VD: Dùng ẩn danh / 4G tạm..." />
-          </div>
-        </div>
-
-        <div class="mb-4">
-          <label for="itContent" class="form-label small fw-bold">Nội dung chi tiết / Kết quả khắc phục <span class="text-danger">*</span></label>
-          <textarea id="itContent" name="content" class="form-control" rows="4" placeholder="Mô tả tình trạng sự cố, phạm vi bảo trì hoặc xác nhận đã hoàn thành để công bố ngay lên UTH STATUS..." required><?= htmlspecialchars($formState['content']) ?></textarea>
-        </div>
-
-        <button type="submit" class="btn btn-uth w-100 py-2 rounded-3">
-          <i class="fa-solid fa-paper-plane me-2"></i>Gửi &amp; Công Bố Ngay Lên UTH STATUS
-        </button>
-      </form>
-    </div>
-      </div>
-
-      <!-- Cột phải: Danh sách sự cố đang công bố để Phòng IT kiểm tra & giải quyết -->
-      <div class="col-lg-6" id="approvedIncidentsSection">
+    <!-- Hàng chính: 2 cột song song (Gửi Thông Báo | Sự Cố Đang Công Bố) -->
+    <div class="row g-3 align-items-stretch mb-3">
+      <div class="col-lg-7">
+        <!-- Khối 1: Form Gửi Thông Báo -->
         <div class="it-card h-100">
-          <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+          <div class="it-card-head">
             <div>
-              <h2 class="h5 fw-bold mb-1" style="color:var(--uth-teal)">
-                <i class="fa-solid fa-clipboard-check me-2"></i>Sự Cố Đang Công Bố
-              </h2>
-              <p class="small text-muted mb-0">
-                Gồm các sự cố Phòng IT vừa gửi (tự động công bố ngay) và sự cố do Admin tạo. Cập nhật tiến độ hoặc đánh dấu hoàn tất trực tiếp tại đây.
+              <h1 class="h6 fw-bold mb-1" style="color:var(--uth-teal)">Gửi &amp; Công Bố Thông Báo Vận Hành</h1>
+              <p class="small text-muted mb-0" style="font-size:0.8rem;">
+                Tự động công bố ngay lên UTH STATUS (Sự cố / Bảo trì / Trang Sinh viên).
               </p>
             </div>
             <?php if ($isAuthorizedDept): ?>
-              <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
-                <?= $approvedIncOpenCount ?> đang mở
+              <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style="font-size:0.72rem;padding:5px 9px;">
+                Phiên <?= $isAdminSession ? 'Admin' : 'Phòng IT' ?>
+              </span>
+            <?php endif; ?>
+          </div>
+
+          <form method="POST" action="it_notify.php">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>" />
+            <input type="hidden" name="action" value="send_announcement" />
+
+            <?php if ($isAuthorizedDept): ?>
+              <input type="hidden" id="itChannelKey" name="channel_key" value="" />
+              <div class="mb-3">
+                <label for="itSourceName" class="form-label it-form-label">Đơn vị / Phòng ban IT gửi <span class="text-danger">*</span></label>
+                <input type="text" id="itSourceName" name="source_name" class="form-control" value="<?= htmlspecialchars($formState['source_name']) ?>" required />
+              </div>
+            <?php else: ?>
+              <div class="row g-2 mb-3">
+                <div class="col-md-6">
+                  <label for="itSourceName" class="form-label it-form-label">Đơn vị / Phòng ban IT gửi <span class="text-danger">*</span></label>
+                  <input type="text" id="itSourceName" name="source_name" class="form-control" value="<?= htmlspecialchars($formState['source_name']) ?>" required />
+                </div>
+                <div class="col-md-6">
+                  <label for="itChannelKey" class="form-label it-form-label">Mã xác thực Kênh IT (Key) <span class="text-danger">*</span></label>
+                  <div class="input-group">
+                    <input type="password" id="itChannelKey" name="channel_key" class="form-control font-monospace" value="" placeholder="Nhập X-IT-Channel-Key" autocomplete="off" required />
+                    <button type="button" class="btn btn-outline-secondary" onclick="toggleItKeyVis()" aria-label="Ẩn/hiện Key">
+                      <i id="itChannelKeyIcon" class="fa-regular fa-eye"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            <?php endif; ?>
+
+            <div class="row g-2 mb-3">
+              <div class="col-md-4">
+                <label for="itCategory" class="form-label it-form-label">Loại thông báo <span class="text-danger">*</span></label>
+                <select id="itCategory" name="category" class="form-select" onchange="syncItCategoryFields()">
+                  <option value="outage" <?= $formState['category'] === 'outage' ? 'selected' : '' ?>>Báo Sự cố dịch vụ</option>
+                  <option value="maintenance" <?= $formState['category'] === 'maintenance' ? 'selected' : '' ?>>Báo Kế hoạch Bảo trì</option>
+                  <option value="recovery" <?= $formState['category'] === 'recovery' ? 'selected' : '' ?>>Báo Đã Hoàn thành / Khôi phục</option>
+                  <option value="warning" <?= $formState['category'] === 'warning' ? 'selected' : '' ?>>Cảnh báo sớm</option>
+                </select>
+              </div>
+              <div class="col-md-5">
+                <label for="itServiceId" class="form-label it-form-label">Dịch vụ liên quan</label>
+                <select id="itServiceId" name="service_id" class="form-select">
+                  <option value="">-- Toàn hệ thống --</option>
+                  <?php foreach ($services as $s): ?>
+                    <option value="<?= (int) $s['id'] ?>" <?= $formState['service_id'] === (string) $s['id'] ? 'selected' : '' ?>><?= htmlspecialchars((string) $s['name']) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label for="itPriority" class="form-label it-form-label">Ưu tiên</label>
+                <select id="itPriority" name="priority" class="form-select">
+                  <option value="normal" <?= $formState['priority'] === 'normal' ? 'selected' : '' ?>>Bình thường</option>
+                  <option value="high" <?= $formState['priority'] === 'high' ? 'selected' : '' ?>>Cao</option>
+                  <option value="urgent" <?= $formState['priority'] === 'urgent' ? 'selected' : '' ?>>Khẩn cấp</option>
+                  <option value="low" <?= $formState['priority'] === 'low' ? 'selected' : '' ?>>Thấp</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="it-optional-box mb-3 d-none" id="itMaintWindowRow">
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <label for="itSchedAt" class="form-label it-form-label">Bắt đầu dự kiến</label>
+                  <input type="datetime-local" id="itSchedAt" name="scheduled_at" class="form-control" value="<?= htmlspecialchars($formState['scheduled_at']) ?>" />
+                </div>
+                <div class="col-md-6">
+                  <label for="itExpEnd" class="form-label it-form-label">Dự kiến hoàn thành</label>
+                  <input type="datetime-local" id="itExpEnd" name="expected_end" class="form-control" value="<?= htmlspecialchars($formState['expected_end']) ?>" />
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label for="itTitle" class="form-label it-form-label">Tiêu đề thông báo <span class="text-danger">*</span></label>
+              <input type="text" id="itTitle" name="title" class="form-control" value="<?= htmlspecialchars($formState['title']) ?>" placeholder="VD: Sự cố gián đoạn kết nối LMS / Thư viện số" required />
+            </div>
+
+            <div class="it-optional-box mb-3" id="itOutageMetaRow">
+              <div class="row g-2">
+                <div class="col-md-5">
+                  <label for="itEtaAt" class="form-label it-form-label">Dự kiến xong (ETA, tùy chọn)</label>
+                  <input type="datetime-local" id="itEtaAt" name="expected_resolved_at" class="form-control" value="<?= htmlspecialchars($formState['expected_resolved_at']) ?>" />
+                </div>
+                <div class="col-md-7">
+                  <label for="itWorkaround" class="form-label it-form-label">Hướng dẫn tạm cho SV (tùy chọn)</label>
+                  <input type="text" id="itWorkaround" name="workaround_note" maxlength="500" class="form-control" value="<?= htmlspecialchars($formState['workaround_note']) ?>" placeholder="VD: Dùng ẩn danh / 4G tạm..." />
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label for="itContent" class="form-label it-form-label">Nội dung chi tiết / Kết quả khắc phục <span class="text-danger">*</span></label>
+              <textarea id="itContent" name="content" class="form-control" rows="3" placeholder="Mô tả ngắn gọn tình trạng sự cố, phạm vi bảo trì hoặc xác nhận đã hoàn thành..." required><?= htmlspecialchars($formState['content']) ?></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-uth w-100 py-2">
+              Gửi &amp; Công Bố Ngay Lên UTH STATUS
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Cột phải: Danh sách sự cố đang công bố để Phòng IT kiểm tra & giải quyết -->
+      <div class="col-lg-5" id="approvedIncidentsSection">
+        <div class="it-card h-100 d-flex flex-column">
+          <div class="it-card-head">
+            <div>
+              <h2 class="h6 fw-bold mb-1" style="color:var(--uth-teal)">Sự Cố Đang Công Bố</h2>
+              <p class="small text-muted mb-0" style="font-size:0.8rem;">
+                Cập nhật tiến độ hoặc đánh dấu đã khắc phục trực tiếp tại đây.
+              </p>
+            </div>
+            <?php if ($isAuthorizedDept): ?>
+              <span class="badge <?= $approvedIncOpenCount > 0 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle' ?>" style="font-size:0.72rem;padding:5px 9px;">
+                <?= $approvedIncOpenCount > 0 ? "{$approvedIncOpenCount} đang mở" : 'Ổn định' ?>
               </span>
             <?php endif; ?>
           </div>
 
           <?php if (!$isAuthorizedDept): ?>
-            <div class="text-center py-5 px-3 rounded-3 bg-light border">
-              <div class="mb-2 text-muted"><i class="fa-solid fa-lock fa-2x" style="color:var(--uth-teal)"></i></div>
+            <div class="text-center py-5 px-3 rounded-3 bg-light border my-auto">
               <div class="fw-bold mb-1">Cần đăng nhập tài khoản Phòng ban IT</div>
-              <p class="small text-muted mb-3">Đăng nhập để xem danh sách sự cố đang công bố và trực tiếp cập nhật tiến độ hoặc đánh dấu khắc phục xong.</p>
+              <p class="small text-muted mb-3">Đăng nhập để xem sự cố đang công bố và cập nhật tiến độ khắc phục.</p>
               <a href="admin/login.php" class="btn btn-sm btn-uth rounded-pill px-4">Đăng nhập Phòng IT</a>
             </div>
           <?php else:
             $defaultIncTab = $approvedIncOpenCount > 0 ? 'open' : 'all';
           ?>
-            <div class="d-flex flex-wrap gap-1 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill inc-filter-pill <?= $defaultIncTab === 'open' ? 'active' : '' ?>" onclick="filterApprovedIncidents('open', this)">
                 Đang mở (<?= $approvedIncOpenCount ?>)
               </button>
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill inc-filter-pill" onclick="filterApprovedIncidents('resolved', this)">
-                Đã giải quyết (<?= $approvedIncResolvedCount ?>)
+                Đã xong (<?= $approvedIncResolvedCount ?>)
               </button>
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill inc-filter-pill <?= $defaultIncTab === 'all' ? 'active' : '' ?>" onclick="filterApprovedIncidents('all', this)">
                 Tất cả (<?= count($publishedIncidents) ?>)
               </button>
-              <button type="button" class="btn btn-sm btn-outline-uth rounded-pill ms-auto" onclick="window.location.reload()" title="Làm mới danh sách sự cố">
-                <i class="fa-solid fa-rotate"></i>
+              <button type="button" class="btn btn-sm btn-outline-uth rounded-pill ms-auto px-2 py-1" onclick="window.location.reload()" title="Làm mới danh sách sự cố" aria-label="Làm mới">
+                <i class="fa-solid fa-rotate" style="font-size:0.75rem;"></i>
               </button>
             </div>
 
-            <div class="approved-inc-scroll d-flex flex-column gap-2" id="approvedIncList">
+            <div class="approved-inc-scroll d-flex flex-column gap-2 flex-grow-1" id="approvedIncList">
               <?php if (empty($publishedIncidents)): ?>
-                <div class="text-center py-4 text-muted small border rounded-3 bg-light">
+                <div class="text-center py-5 text-muted small border rounded-3 bg-light my-auto">
                   Hiện chưa có sự cố nào đang công bố trên hệ thống.
                 </div>
               <?php else: foreach ($publishedIncidents as $inc):
@@ -602,7 +809,7 @@ if ($isAuthorizedDept) {
                 $iSevBadge = match ($iSev) {
                   'critical' => 'bg-danger',
                   'major'    => 'bg-warning text-dark',
-                  default    => 'bg-secondary',
+                  default    => 'bg-secondary-subtle text-secondary-emphasis border',
                 };
                 $iStBadge = $iIsResolved ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle';
                 $iGroup = $iIsResolved ? 'resolved' : 'open';
@@ -615,32 +822,32 @@ if ($isAuthorizedDept) {
                     'status'   => $iSt,
                 ], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
               ?>
-                <div class="approved-inc-item" data-inc-group="<?= $iGroup ?>" style="<?= $iHideStyle ?>">
+                <div class="approved-inc-item <?= $iIsResolved ? 'is-resolved' : 'is-open' ?>" data-inc-group="<?= $iGroup ?>" style="<?= $iHideStyle ?>">
                   <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
-                    <div class="fw-bold text-dark small">
+                    <div class="fw-semibold text-dark" style="font-size:0.86rem;">
                       <span class="text-muted me-1">#<?= (int) $inc['id'] ?></span><?= htmlspecialchars((string) $inc['title']) ?>
                     </div>
-                    <span class="badge <?= $iSevBadge ?> flex-shrink-0"><?= htmlspecialchars(mapIncidentSeverityLabelVi($iSev)) ?></span>
+                    <span class="badge <?= $iSevBadge ?> flex-shrink-0" style="font-size:0.68rem;"><?= htmlspecialchars(mapIncidentSeverityLabelVi($iSev)) ?></span>
                   </div>
-                  <div class="small text-muted mb-2">
-                    Dịch vụ: <strong class="text-dark"><?= htmlspecialchars((string) ($inc['affected_services'] ?: 'Toàn bộ hệ thống')) ?></strong>
+                  <div class="text-muted mb-2" style="font-size:0.76rem;">
+                    <strong class="text-dark fw-semibold"><?= htmlspecialchars((string) ($inc['affected_services'] ?: 'Toàn hệ thống')) ?></strong>
                     &bull; <?= date('H:i d/m/Y', strtotime((string) $inc['started_at'])) ?>
                   </div>
                   <?php if (!empty($inc['latest_update_msg'])): ?>
-                    <div class="small text-secondary bg-white border rounded p-2 mb-2" style="font-size:0.8rem">
+                    <div class="text-secondary bg-white border rounded px-2 py-1 mb-2" style="font-size:0.78rem;line-height:1.4;">
                       <?= nl2br(htmlspecialchars((string) $inc['latest_update_msg'])) ?>
                     </div>
                   <?php endif; ?>
                   <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                    <span class="badge <?= $iStBadge ?>"><?= htmlspecialchars(mapItProgressStatusLabel($iSt)) ?></span>
+                    <span class="badge <?= $iStBadge ?>" style="font-size:0.7rem;"><?= htmlspecialchars(mapItProgressStatusLabel($iSt)) ?></span>
                     <?php if (!$iIsResolved): ?>
-                      <button type="button" class="btn btn-sm btn-uth py-1 px-2" style="font-size:0.78rem"
+                      <button type="button" class="btn btn-sm btn-uth py-1 px-2" style="font-size:0.75rem"
                               data-inc="<?= $iModalPayload ?>"
                               onclick="openItResolveIncidentModal(this)">
-                        <i class="fa-solid fa-check me-1"></i>Tiếp nhận / Giải quyết
+                        Tiếp nhận / Giải quyết
                       </button>
                     <?php else: ?>
-                      <span class="small text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Đã xử lý xong</span>
+                      <span class="text-success fw-semibold" style="font-size:0.75rem;">Đã xử lý xong</span>
                     <?php endif; ?>
                   </div>
                 </div>
@@ -651,85 +858,60 @@ if ($isAuthorizedDept) {
       </div>
     </div>
 
-    <!-- Khối 2: Danh Sách Thông Báo Đã Gửi & Cập Nhật Trạng Thái Đồng Bộ Sang Admin -->
+    <!-- Khối 2: Danh Sách Thông Báo Đã Gửi & Đồng Bộ Trạng Thái -->
     <div id="sentHistorySection">
       <?php if (!$isAuthorizedDept): ?>
         <div class="it-card text-center py-4">
-          <div class="mb-2 text-muted"><i class="fa-solid fa-lock fa-2x" style="color:var(--uth-teal)"></i></div>
-          <h2 class="h6 fw-bold mb-1">Xem Danh Sách Đã Gửi &amp; Tự Cập Nhật Trạng Thái Sự Cố</h2>
+          <h2 class="h6 fw-bold mb-1">Danh Sách Đã Gửi &amp; Đồng Bộ Trạng Thái</h2>
           <p class="small text-muted mb-3">
-            Đăng nhập bằng <strong>tài khoản Phòng ban IT</strong> để xem lại toàn bộ thông báo đã gửi, theo dõi trạng thái Admin UTH STATUS phản hồi và cập nhật tiến độ khắc phục (tự động đồng bộ sang trang Admin).
+            Đăng nhập bằng <strong>tài khoản Phòng ban IT</strong> để xem lại toàn bộ thông báo đã gửi và cập nhật tiến độ khắc phục.
           </p>
-          <a href="admin/login.php" class="btn btn-uth rounded-pill px-4">
-            <i class="fa-solid fa-right-to-bracket me-1"></i>Đăng nhập tài khoản Phòng ban IT
-          </a>
+          <a href="admin/login.php" class="btn btn-uth rounded-pill px-4">Đăng nhập tài khoản Phòng ban IT</a>
         </div>
       <?php else: ?>
-        <!-- 4 thẻ thống kê nhanh -->
-        <div class="row g-3 mb-3">
-          <div class="col-6 col-md-3">
-            <div class="it-stat">
-              <div class="small text-muted fw-semibold">Tổng đã gửi</div>
-              <div class="fs-4 fw-bold" style="color:var(--uth-teal)"><?= $statsTotal ?></div>
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="it-stat">
-              <div class="small text-muted fw-semibold">Đã phát hành ngay</div>
-              <div class="fs-4 fw-bold text-primary"><?= $statsActive ?></div>
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="it-stat">
-              <div class="small text-muted fw-semibold">Chờ xử lý cũ</div>
-              <div class="fs-4 fw-bold text-warning-emphasis"><?= $statsPending ?></div>
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="it-stat">
-              <div class="small text-muted fw-semibold">Đã khắc phục / Xong</div>
-              <div class="fs-4 fw-bold text-success"><?= $statsDone ?></div>
-            </div>
-          </div>
-        </div>
-
         <div class="it-card">
-          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+          <div class="it-card-head">
             <div>
-              <h2 class="h6 fw-bold mb-0" style="color:var(--uth-teal)">
-                <i class="fa-solid fa-list-check me-2"></i>Danh Sách Thông Báo Đã Gửi &amp; Đồng Bộ Trạng Thái Với Admin
-              </h2>
-              <div class="small text-muted">Thông báo từ Phòng IT được <strong>tự động công bố ngay</strong> tới sinh viên. Khi chọn <strong>Đã khắc phục hoàn toàn</strong>, hệ thống tự đóng sự cố và khôi phục trạng thái dịch vụ ngay lập tức.</div>
+              <h2 class="h6 fw-bold mb-1" style="color:var(--uth-teal)">Lịch Sử Thông Báo Đã Gửi</h2>
+              <div class="small text-muted" style="font-size:0.8rem;">
+                Chọn <strong>Đã khắc phục hoàn toàn</strong> để tự đóng sự cố và khôi phục trạng thái dịch vụ ngay lập tức.
+              </div>
             </div>
-            <div class="d-flex flex-wrap gap-1">
-              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill active" onclick="filterSentRows('all', this)">Tất cả</button>
-              <?php if ($statsPending > 0): ?>
-                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('pending', this)">Chờ xử lý cũ</button>
-              <?php endif; ?>
-              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('active', this)">Đang mở</button>
-              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" onclick="filterSentRows('done', this)">Đã xong</button>
-              <button type="button" class="btn btn-sm btn-outline-uth rounded-pill ms-1" onclick="window.location.reload()" title="Làm mới trạng thái mới nhất">
-                <i class="fa-solid fa-rotate"></i>
-              </button>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <div class="it-search-wrap">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="search" id="itSentSearch" class="form-control it-search-input" placeholder="Tìm mã, tiêu đề, dịch vụ..." oninput="applySentFilters()" />
+              </div>
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill active" data-group="all" onclick="filterSentRows('all', this)">Tất cả</button>
+                <?php if ($statsPending > 0): ?>
+                  <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" data-group="pending" onclick="filterSentRows('pending', this)">Chờ cũ (<?= $statsPending ?>)</button>
+                <?php endif; ?>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" data-group="active" onclick="filterSentRows('active', this)">Đang mở</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill filter-pill" data-group="done" onclick="filterSentRows('done', this)">Đã xong</button>
+                <button type="button" class="btn btn-sm btn-outline-uth rounded-pill px-2 py-1" onclick="window.location.reload()" title="Làm mới trạng thái mới nhất" aria-label="Làm mới">
+                  <i class="fa-solid fa-rotate" style="font-size:0.75rem;"></i>
+                </button>
+              </div>
             </div>
           </div>
 
           <div class="table-responsive border rounded-3">
-            <table class="table table-hover it-table mb-0" id="itSentTable">
+            <table class="table it-table mb-0" id="itSentTable">
               <thead>
                 <tr>
-                  <th style="width:95px">Mã / Lúc gửi</th>
-                  <th style="width:170px">Loại &amp; Dịch vụ</th>
-                  <th>Nội dung &amp; Tiến độ IT</th>
-                  <th style="width:210px">Trạng thái hệ thống</th>
-                  <th class="text-end" style="width:155px">Cập nhật</th>
+                  <th style="width:92px">Mã / Lúc gửi</th>
+                  <th style="width:175px">Loại &amp; Dịch vụ</th>
+                  <th>Nội dung &amp; Tiến độ</th>
+                  <th style="width:195px">Trạng thái hệ thống</th>
+                  <th class="text-end" style="width:170px">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
                 <?php if (empty($sentList)): ?>
                   <tr>
                     <td colspan="5" class="text-center py-4 text-muted">
-                      Chưa có thông báo nào được gửi. Sử dụng biểu mẫu phía trên để gửi thông báo đầu tiên về Admin UTH STATUS.
+                      Chưa có thông báo nào được gửi. Sử dụng biểu mẫu phía trên để tạo thông báo đầu tiên.
                     </td>
                   </tr>
                 <?php else: foreach ($sentList as $row):
@@ -765,78 +947,84 @@ if ($isAuthorizedDept) {
                       'default_st' => $defaultNextStatus,
                       'cur_note'   => (string) ($row['it_progress_note'] ?? ''),
                   ], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
+
+                  $rowSearchText = htmlspecialchars(mb_strtolower(
+                      '#' . (int) $row['id'] . ' ' . (string) ($row['title'] ?? '') . ' ' . (string) ($row['content'] ?? '') . ' ' . (string) ($row['service_name'] ?? ''),
+                      'UTF-8'
+                  ), ENT_QUOTES, 'UTF-8');
                 ?>
-                  <tr class="it-sent-row" data-group="<?= $rowGroup ?>">
+                  <tr class="it-sent-row" data-group="<?= $rowGroup ?>" data-search="<?= $rowSearchText ?>">
                     <td style="white-space:nowrap">
                       <div class="fw-bold" style="color:var(--uth-teal)">#<?= (int) $row['id'] ?></div>
-                      <div class="text-muted" style="font-size:0.74rem"><?= date('H:i d/m/Y', strtotime((string) $row['created_at'])) ?></div>
+                      <div class="text-muted" style="font-size:0.73rem"><?= date('H:i d/m/Y', strtotime((string) $row['created_at'])) ?></div>
                     </td>
                     <td>
                       <div class="d-flex flex-wrap gap-1 mb-1">
-                        <span class="badge <?= $meta['category_badge'] ?>"><?= htmlspecialchars($meta['category_label']) ?></span>
+                        <span class="badge <?= $meta['category_badge'] ?>" style="font-size:0.69rem;"><?= htmlspecialchars($meta['category_label']) ?></span>
                       </div>
                       <div class="small fw-semibold text-dark"><?= htmlspecialchars((string) $row['service_name']) ?></div>
-                      <div class="mt-1"><span class="badge <?= $meta['priority_badge'] ?>"><?= htmlspecialchars($meta['priority_label']) ?></span></div>
+                      <div class="mt-1"><span class="badge <?= $meta['priority_badge'] ?>" style="font-size:0.67rem;"><?= htmlspecialchars($meta['priority_label']) ?></span></div>
                     </td>
                     <td>
-                      <div class="fw-bold mb-1"><?= htmlspecialchars((string) $row['title']) ?></div>
-                      <div class="text-muted small"><?= nl2br(htmlspecialchars((string) $row['content'])) ?></div>
+                      <div class="fw-semibold text-dark mb-1"><?= htmlspecialchars((string) $row['title']) ?></div>
+                      <div class="text-muted" style="font-size:0.81rem;line-height:1.45;"><?= nl2br(htmlspecialchars((string) $row['content'])) ?></div>
                       <?php if (!empty($row['it_progress_status']) || !empty($row['it_progress_note'])): ?>
-                        <div class="mt-2 p-2 rounded border bg-info-subtle text-info-emphasis small">
-                          <strong><i class="fa-solid fa-wrench me-1"></i>Cập nhật từ IT:</strong>
+                        <div class="it-note-box mt-2">
+                          <strong>Cập nhật IT:</strong>
                           <?= htmlspecialchars(mapItProgressStatusLabel((string) ($row['it_progress_status'] ?? ''))) ?>
                           <?php if (!empty($row['it_progress_note'])): ?>
-                            <div class="mt-1"><?= nl2br(htmlspecialchars((string) $row['it_progress_note'])) ?></div>
+                            <div class="mt-1 text-dark" style="opacity:0.85;"><?= nl2br(htmlspecialchars((string) $row['it_progress_note'])) ?></div>
                           <?php endif; ?>
                         </div>
                       <?php endif; ?>
                     </td>
                     <td>
-                      <span class="badge <?= $meta['status_badge'] ?>"><?= htmlspecialchars($meta['status_label']) ?></span>
+                      <span class="badge <?= $meta['status_badge'] ?>" style="font-size:0.71rem;"><?= htmlspecialchars($meta['status_label']) ?></span>
                       <?php if ($incId > 0): ?>
-                        <div class="mt-1 small">
-                          <span class="badge bg-danger-subtle text-danger border">
+                        <div class="mt-1">
+                          <span class="badge bg-light text-danger border" style="font-size:0.69rem;font-weight:600;">
                             Sự cố #<?= $incId ?><?= $incSt !== '' ? ' · ' . htmlspecialchars(mapItProgressStatusLabel($incSt)) : '' ?>
                           </span>
                         </div>
                       <?php endif; ?>
                       <?php if ($mId > 0): ?>
-                        <div class="mt-1 small">
-                          <span class="badge bg-warning-subtle text-warning-emphasis border">
+                        <div class="mt-1">
+                          <span class="badge bg-light text-warning-emphasis border" style="font-size:0.69rem;font-weight:600;">
                             Bảo trì #<?= $mId ?><?= $mSt !== '' ? ' · ' . htmlspecialchars(mapItProgressStatusLabel($mSt)) : '' ?>
                           </span>
                         </div>
                       <?php endif; ?>
                       <?php if (!empty($row['processed_by_name'])): ?>
-                        <div class="text-muted mt-1" style="font-size:0.72rem">Người thực hiện: <?= htmlspecialchars((string) $row['processed_by_name']) ?></div>
+                        <div class="text-muted mt-1" style="font-size:0.71rem"><?= htmlspecialchars((string) $row['processed_by_name']) ?></div>
                       <?php endif; ?>
                     </td>
                     <td class="text-end" style="white-space:nowrap">
                       <?php if (!$isDoneRow): ?>
-                        <div class="d-inline-flex flex-column align-items-end gap-1">
-                          <button type="button" class="btn btn-sm btn-uth fw-semibold px-2 py-1" style="font-size:0.78rem"
+                        <div class="it-row-actions">
+                          <button type="button" class="btn btn-sm btn-uth py-1 px-2" style="font-size:0.76rem"
                                   data-item="<?= $modalData ?>"
-                                  onclick="openItProgressModal(this)">
-                            <i class="fa-solid fa-pen-to-square me-1"></i>Cập nhật trạng thái
+                                  onclick="openItProgressModal(this)"
+                                  title="Cập nhật trạng thái &amp; đồng bộ sang Admin">
+                            Cập nhật trạng thái
                           </button>
                           <div class="d-flex gap-1">
-                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.72rem"
+                            <button type="button" class="btn btn-sm btn-outline-secondary flex-fill py-0 px-2" style="font-size:0.72rem;border-radius:7px;"
                                     data-item="<?= $modalData ?>"
                                     onclick="openItEditModal(this)"
                                     title="Chỉnh sửa nhanh tiêu đề, nội dung, ETA hoặc hướng dẫn tạm">
-                              <i class="fa-solid fa-pen me-1"></i>Sửa nhanh
+                              Sửa nhanh
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.72rem"
+                            <button type="button" class="btn btn-sm btn-outline-danger flex-fill py-0 px-2" style="font-size:0.72rem;border-radius:7px;"
                                     data-item="<?= $modalData ?>"
                                     onclick="openItRetractModal(this)"
                                     title="Thu hồi bản tin gửi nhầm khỏi trang Sinh viên">
-                              <i class="fa-solid fa-rotate-left me-1"></i>Thu hồi
+                              Thu hồi
                             </button>
                           </div>
                         </div>
                       <?php else: ?>
-                        <span class="badge <?= $act === 'retracted' ? 'bg-secondary-subtle text-secondary-emphasis border' : 'bg-success-subtle text-success border border-success-subtle' ?> py-2 px-2">
-                          <i class="fa-solid <?= $act === 'retracted' ? 'fa-ban' : 'fa-circle-check' ?> me-1"></i><?= $act === 'retracted' ? 'Đã thu hồi' : 'Đã đồng bộ xong' ?>
+                        <span class="badge <?= $act === 'retracted' ? 'bg-secondary-subtle text-secondary-emphasis border' : 'bg-success-subtle text-success border border-success-subtle' ?> py-1 px-2" style="font-size:0.72rem;">
+                          <?= $act === 'retracted' ? 'Đã thu hồi' : 'Đã đồng bộ xong' ?>
                         </span>
                       <?php endif; ?>
                     </td>
@@ -1101,15 +1289,24 @@ if ($isAuthorizedDept) {
       document.getElementById('itRetractReason').value = '';
       bootstrap.Modal.getOrCreateInstance(document.getElementById('modalItRetractAnnouncement')).show();
     }
+    var activeSentGroup = 'all';
+    function applySentFilters() {
+      var q = (document.getElementById('itSentSearch')?.value || '').trim().toLowerCase();
+      document.querySelectorAll('#itSentTable tbody tr.it-sent-row').forEach(function (tr) {
+        var g = tr.getAttribute('data-group');
+        var hay = (tr.getAttribute('data-search') || '').toLowerCase();
+        var groupOk = (activeSentGroup === 'all' || g === activeSentGroup);
+        var searchOk = (q === '' || hay.indexOf(q) !== -1);
+        tr.style.display = (groupOk && searchOk) ? '' : 'none';
+      });
+    }
     function filterSentRows(group, btn) {
+      activeSentGroup = group || 'all';
       document.querySelectorAll('.filter-pill').forEach(function (el) {
         el.classList.remove('active');
       });
       if (btn) btn.classList.add('active');
-      document.querySelectorAll('#itSentTable tbody tr.it-sent-row').forEach(function (tr) {
-        var g = tr.getAttribute('data-group');
-        tr.style.display = (group === 'all' || g === group) ? '' : 'none';
-      });
+      applySentFilters();
     }
     function openItProgressModal(btn) {
       var raw = btn.getAttribute('data-item');

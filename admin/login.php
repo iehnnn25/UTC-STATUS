@@ -123,7 +123,7 @@ function completeAuthenticatedSessionLogin(
         setFlash('success', 'Chào mừng sinh viên ' . htmlspecialchars((string) $_SESSION['admin_name']) . ' đã đăng nhập vào Hệ thống Lịch Dịch Vụ UTH.');
         header('Location: ../index.php');
     } elseif (($user['role'] ?? '') === 'it_staff') {
-        setFlash('success', 'Đăng nhập thành công! Chào mừng ' . htmlspecialchars((string) $_SESSION['admin_name']) . ' vào Cổng Báo Tin Phòng Ban IT.');
+        setFlash('success', 'Đăng nhập thành công! Chào mừng ' . (string) $_SESSION['admin_name'] . ' vào Cổng Báo Tin Phòng Ban IT.');
         header('Location: ../it_notify.php');
     } else {
         setFlash('success', 'Đăng nhập thành công! Chào mừng ' . htmlspecialchars((string) $_SESSION['admin_name']) . ' quay trở lại Bảng Quản trị.');
