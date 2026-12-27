@@ -7,7 +7,7 @@ Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Sta
 - **Website chính thức:** [https://www.uthstatus.id.vn](https://www.uthstatus.id.vn) *(tên miền gốc `uthstatus.id.vn` chuyển hướng 301 sang `www`)*
 - **Tên miền dự phòng (Railway):** [https://uth.up.railway.app](https://uth.up.railway.app)
 - **Healthcheck container:** `/health.php` (`{"status":"ok","service":"uth-status"}`)
-- **Kiểm thử tự động:** **115/115 PASS** (`1,096 assertions`, 0 lỗi, 25 bộ Unit & Feature)
+- **Kiểm thử tự động:** **120/120 PASS** (`1,153 assertions`, 0 lỗi, 26 bộ Unit & Feature)
 
 ---
 
@@ -63,7 +63,7 @@ UTC-STATUS/
 ├── assets/
 │   ├── css/                    # style.css (v4.2), admin.css (v3.5), uth-modern.css (v2.5), uth-compact.css (v1.0), ai_chat.css (v3.1)
 │   ├── img/                    # Logo chính thức UTH STATUS (light/dark SVG), uth-campus.jpg, uth-email-avatar.png
-│   └── js/                     # app.js (v5.4), admin.js (v2.1), ai_chat.js (v3.3)
+│   └── js/                     # app.js (v5.4), admin.js (v2.2), ai_chat.js (v3.3)
 ├── config/
 │   ├── database.php            # PDO Singleton, auto-seed, getClientIpAddress() sau reverse proxy
 │   ├── password_policy.php     # Chính sách mật khẩu mạnh 6 điều kiện (validateStrongPassword)
@@ -83,7 +83,7 @@ UTC-STATUS/
 │   ├── service_status.php      # Tính toán Uptime/SLA 90 ngày hợp nhất & tự động đồng bộ vòng đời lịch bảo trì
 │   ├── login_rate_limit.php    # Chống dò mật khẩu (khóa 5 phút sau 5 lần sai)
 │   └── mobile_auth.php         # Quản lý Bearer token SHA-256
-├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 115/115 PASS
+├── tests/                      # Bộ kiểm thử tự động (Unit & Feature) — 120/120 PASS
 ├── status.php                  # Trang xem trực tiếp trạng thái 9 dịch vụ công khai (không cần đăng nhập)
 ├── index.php                   # Cổng trạng thái dành cho Sinh viên
 ├── it_notify.php               # Cổng Báo Tin Phòng Ban IT (2 cột đồng bộ 2 chiều)
@@ -118,7 +118,7 @@ UTC-STATUS/
 - **Chống trùng lặp, gộp báo cáo & "Tôi cũng gặp lỗi này (+1)" (`config/incident_dedup.php`):**
   - Bảng **`incident_report_supporters`** (tổng **20 bảng MySQL**) với ràng buộc `UNIQUE(report_id, supporter_email)` và `ON DELETE CASCADE`.
   - Khi chọn dịch vụ hoặc gõ tiêu đề (hỗ trợ tiếng Việt có/không dấu), form tự động gọi `api/check_similar_reports.php` cảnh báo sự cố chính thức hoặc báo cáo FIFO tương tự kèm nút **`Tôi cũng gặp lỗi này (+1)`**.
-  - Nếu gửi thẳng API trùng tiêu đề (`similarity >= 0.45`, cùng dịch vụ trong 24h), backend tự gộp (`merged: true`); gửi quá 3 báo cáo *mới khác nhau* / 5 phút / email bị chặn HTTP `429`.
+  - Gộp trùng có **phân biệt phòng / tòa nhà** (`areIncidentLocationsCompatible()`): không gộp nhầm 2 sự cố Wi-Fi khác phòng (vd `Phòng A7.204` ≠ `Phòng B2.105`); áp dụng đồng nhất cho cả form báo cáo lẫn **Trợ lý UTH (`create_incident_report`)** — tự gộp (`similarity >= 0.45`, cùng dịch vụ trong 24h) và chặn spam quá 3 báo cáo *mới khác nhau* / 5 phút / email (`HTTP 429`).
   - Trang *Báo cáo đã gửi* của SV hiển thị cả báo cáo *Báo cùng*; bảng FIFO Admin giữ 1 dòng duy nhất kèm badge **`X người ảnh hưởng (+Y)`**, bảng danh sách người báo cùng trong modal chi tiết, xuất Excel có cột `Số Người Ảnh Hưởng` và tự gửi email hàng loạt khi hoàn thành / phản hồi nhanh.
 
 ### Trải nghiệm Sinh viên, Trang Công Khai & Giám sát TCP Dự phòng
@@ -126,7 +126,8 @@ UTC-STATUS/
 - **Giao diện Sinh viên tinh gọn (`assets/css/uth-compact.css?v=1.0`, `app.js?v=5.4`):** Hiển thị 8/9 dịch vụ ngay màn đầu `1440×900` (mô tả 1 dòng), lược nút `Tải ứng dụng` trùng ở topbar desktop, nhãn sidebar gọn 1 dòng (`Nhận thông báo`), 4 thẻ KPI trung tính chỉ tô đỏ/vàng khi có sự cố/bảo trì (`has-alert` > 0), lịch tháng chấm màu + số nhỏ kèm tooltip (không cắt chữ & **không bị nút `Trợ lý UTH` che ngày 25–26**).
 - **Dự kiến khắc phục (ETA) & Hướng dẫn xử lý tạm (`config/incident_meta.php`):** Cột `expected_resolved_at` và `workaround_note` trên bảng `incidents`, nhập/sửa tại Admin và hiển thị trực tiếp trên `status.php` + cổng Sinh viên.
 - **Chống *"xanh giả"* & Điểm nóng Wi-Fi theo khu vực:** Thẻ dịch vụ tự cảnh báo **`Đang có X phản ánh trong 60 phút qua`** khi có `>= 3` người phản ánh/bấm `+1` dù trạng thái chính thức chưa đổi, kèm chip tòa/phòng học bị báo nhiều nhất.
-- **TCP Port Check dự phòng & Cron Endpoint:** `api/health_check_runner.php` tự thử bắt tay TCP cổng `443`/`80` bằng `fsockopen()` khi HTTP trả `403`/`405` (chặn bot) hoặc timeout. Endpoint `api/health_check_cron.php` khóa mặc định bằng `CRON_TOKEN` (`HTTP 503` khi chưa cấu hình), chỉ tự đổi sang trạng thái lỗi khi thất bại `>= 2` lần liên tiếp.
+- **TCP Port Check dự phòng, Cron Endpoint & Chống SSRF:** `api/health_check_runner.php` xác thực chặt `check_url` qua `validateHealthCheckUrl()` (chặn `localhost`, `*.local`, `*.internal`, IP loopback/nội bộ/reserved và ghim IP công khai bằng `CURLOPT_RESOLVE` chống DNS rebinding), đồng thời tự thử bắt tay TCP cổng `443`/`80` bằng `fsockopen()` khi HTTP trả `403`/`405` (chặn bot) hoặc timeout. Endpoint `api/health_check_cron.php` khóa mặc định bằng `CRON_TOKEN` (`HTTP 503` khi chưa cấu hình), chỉ tự đổi sang trạng thái lỗi khi thất bại `>= 2` lần liên tiếp.
+- **Ẩn danh người báo & Việt hóa email công bố (`config/notifier.php`, `assets/js/admin.js?v=2.2`):** Khi Admin duyệt báo cáo sự cố của sinh viên A để công bố cho toàn trường, hệ thống **không chèn tên sinh viên A** (chỉ giữ `Vị trí:` nếu có), tự lọc sạch `Người báo:` ở cả Email/Slack lẫn API/trang web công khai (`api/incidents.php`, `api/uptime.php`, `api/public_status.php`, `status.php`), đồng thời Việt hóa nhãn mức độ & tiến trình (`Nhẹ`, `Lớn`, `Nghiêm trọng`, `Đang điều tra`, `Đã giải quyết`...).
 
 ### Đăng ký nhận thông báo Double Opt-in
 - Cố định ô email theo chính tài khoản đang đăng nhập (backend chặn HTTP `403` nếu gửi email khác).
@@ -175,4 +176,4 @@ UTC-STATUS/
 php run_tests.php
 # hoặc chạy run_tests.bat
 ```
-Kết quả hiện tại: **`115/115 PASS` (`1,096 assertions`, 0 lỗi, 25 bộ Unit & Feature)**.
+Kết quả hiện tại: **`120/120 PASS` (`1,153 assertions`, 0 lỗi, 26 bộ Unit & Feature)**.
