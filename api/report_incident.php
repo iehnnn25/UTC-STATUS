@@ -153,7 +153,7 @@ try {
     // ── Tự động gộp báo cáo trùng lặp (cùng dịch vụ, tiêu đề tương đồng trong 24h) ──
     $forceNew = !empty($body['force_new']);
     if (!$forceNew) {
-        $mergeTarget = findAutoMergeTarget($pdo, $serviceId, $title, INCIDENT_DEDUP_WINDOW_HOURS);
+        $mergeTarget = findAutoMergeTarget($pdo, $serviceId, $title, INCIDENT_DEDUP_WINDOW_HOURS, $location);
         if ($mergeTarget !== null) {
             $joinRes = addIncidentReportSupporter($pdo, (int) $mergeTarget['id'], [
                 'user_id'      => !empty($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null,

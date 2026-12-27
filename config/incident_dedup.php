@@ -483,22 +483,74 @@ function findSimilarOpenReports(
 }
 
 /**
- * Tìm báo cáo cha khớp mạnh nhất để tự động gộp khi gửi trực tiếp qua API.
+ * Xác định chuỗi vị trí có phải chung chung (không chỉ định phòng/tòa cụ thể) hay không.
+ */
+function isGenericIncidentLocation(string $location): bool
+{
+    $norm = normalizeIncidentMatchText($location);
+    if ($norm === '') {
+        return true;
+    }
+    return in_array($norm, [
+        'he thong truc tuyen',
+        'toan he thong',
+        'online',
+        'tat ca',
+        'khong xac dinh',
+        'chung',
+    ], true);
+}
+
+/**
+ * Kiểm tra hai vị trí sự cố có tương thích để tự động gộp hay không.
+ * Tránh gộp nhầm hai sự cố Wi-Fi ở hai phòng/tòa khác nhau (VD: Phòng A7.204 vs Phòng B2.105).
+ */
+function areIncidentLocationsCompatible(string $locA, string $locB): bool
+{
+    if (isGenericIncidentLocation($locA) || isGenericIncidentLocation($locB)) {
+        return true;
+    }
+    $normA = normalizeIncidentMatchText($locA);
+    $normB = normalizeIncidentMatchText($locB);
+    if ($normA === $normB || str_contains($normA, $normB) || str_contains($normB, $normA)) {
+        return true;
+    }
+    // Bỏ tiền tố chung để so sánh phần định danh phòng/tòa chính xác hơn
+    $stripPrefix = static fn(string $s): string => trim((string) preg_replace('/\b(phong|giang duong|lau|khu vuc)\b/u', ' ', $s));
+    $cleanA = (string) preg_replace('/\s+/u', ' ', $stripPrefix($normA));
+    $cleanB = (string) preg_replace('/\s+/u', ' ', $stripPrefix($normB));
+    if ($cleanA !== '' && $cleanB !== '' && ($cleanA === $cleanB || str_contains($cleanA, $cleanB) || str_contains($cleanB, $cleanA))) {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Tìm báo cáo cha khớp mạnh nhất để tự động gộp khi gửi trực tiếp qua API hoặc AI Agent.
  *
  * @return array<string,mixed>|null
  */
-function findAutoMergeTarget(PDO $pdo, ?int $serviceId, string $title, int $windowHours = INCIDENT_DEDUP_WINDOW_HOURS): ?array
-{
+function findAutoMergeTarget(
+    PDO $pdo,
+    ?int $serviceId,
+    string $title,
+    int $windowHours = INCIDENT_DEDUP_WINDOW_HOURS,
+    string $location = ''
+): ?array {
     $trimmedTitle = trim($title);
     if (mb_strlen($trimmedTitle, 'UTF-8') < 4) {
         return null;
     }
 
-    $matches = findSimilarOpenReports($pdo, $serviceId, $trimmedTitle, '', $windowHours, 3);
+    $matches = findSimilarOpenReports($pdo, $serviceId, $trimmedTitle, $location, $windowHours, 5);
     foreach ($matches as $m) {
-        if (!empty($m['is_strong_match']) && $m['similarity'] >= INCIDENT_DEDUP_AUTO_MERGE_THRESHOLD) {
-            return $m;
+        if (empty($m['is_strong_match']) || $m['similarity'] < INCIDENT_DEDUP_AUTO_MERGE_THRESHOLD) {
+            continue;
         }
+        if (!areIncidentLocationsCompatible($location, (string) ($m['location'] ?? ''))) {
+            continue;
+        }
+        return $m;
     }
     return null;
 }

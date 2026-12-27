@@ -15,6 +15,7 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/service_status.php';
 require_once __DIR__ . '/../config/incident_meta.php';
+require_once __DIR__ . '/../config/notifier.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -108,7 +109,15 @@ try {
              ORDER BY created_at ASC'
         );
         $updStmt->execute([':id' => $inc['id']]);
-        $inc['updates'] = $updStmt->fetchAll();
+        $updates = $updStmt->fetchAll();
+        foreach ($updates as &$upd) {
+            $upd['message'] = sanitizePublicNotificationMessage((string) ($upd['message'] ?? ''));
+        }
+        unset($upd);
+        $inc['updates'] = $updates;
+        if (!empty($inc['workaround_note'])) {
+            $inc['workaround_note'] = sanitizePublicNotificationMessage((string) $inc['workaround_note']);
+        }
     }
     unset($inc);
 

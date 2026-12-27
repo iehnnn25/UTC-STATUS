@@ -34,6 +34,98 @@ function runTcpPortProbe(string $host, int $port, float $timeoutSec = 3.0): arra
     ];
 }
 
+/**
+ * Kiểm tra an toàn URL Health Check chống SSRF và ghim IP công khai (chống DNS rebinding).
+ * Chặn loopback (127.0.0.1 / ::1), dải IP nội bộ/reserved (10.x, 172.16.x, 192.168.x, 169.254.x...),
+ * và các tên miền nội bộ (.local, .internal, localhost).
+ *
+ * @return array{ok:bool, host?:string, port?:int, scheme?:string, resolved_ip?:string, error?:string}
+ */
+function validateHealthCheckUrl(string $url): array
+{
+    $url = trim($url);
+    $parts = parse_url($url);
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    $rawHost = trim((string) ($parts['host'] ?? ''));
+    $host = strtolower(rtrim(trim($rawHost, '[]'), '.'));
+
+    if (
+        $url === '' ||
+        !filter_var($url, FILTER_VALIDATE_URL) ||
+        !in_array($scheme, ['http', 'https'], true) ||
+        $host === '' ||
+        isset($parts['user']) ||
+        isset($parts['pass'])
+    ) {
+        return ['ok' => false, 'error' => 'URL kiểm tra không hợp lệ.'];
+    }
+
+    if (
+        $host === 'localhost' ||
+        str_ends_with($host, '.localhost') ||
+        str_ends_with($host, '.local') ||
+        str_ends_with($host, '.internal')
+    ) {
+        return ['ok' => false, 'error' => 'URL kiểm tra không được trỏ tới tên miền nội bộ hoặc localhost.'];
+    }
+
+    $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
+    if ($port <= 0 || $port > 65535) {
+        return ['ok' => false, 'error' => 'Cổng URL kiểm tra không hợp lệ.'];
+    }
+
+    $candidateIps = [];
+    if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+        $candidateIps[] = $host;
+    } else {
+        $dnsRecords = @dns_get_record($host, DNS_A | DNS_AAAA);
+        if (is_array($dnsRecords)) {
+            foreach ($dnsRecords as $rec) {
+                if (!empty($rec['ip'])) {
+                    $candidateIps[] = (string) $rec['ip'];
+                } elseif (!empty($rec['ipv6'])) {
+                    $candidateIps[] = (string) $rec['ipv6'];
+                }
+            }
+        }
+        if ($candidateIps === []) {
+            $ipv4List = @gethostbynamel($host);
+            if (is_array($ipv4List)) {
+                $candidateIps = $ipv4List;
+            }
+        }
+    }
+
+    $candidateIps = array_values(array_unique(array_filter($candidateIps)));
+    if ($candidateIps === []) {
+        return ['ok' => false, 'error' => 'Không thể phân giải địa chỉ IP công khai cho URL kiểm tra.'];
+    }
+
+    $publicFlags = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+    foreach ($candidateIps as $ip) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, $publicFlags) === false) {
+            return ['ok' => false, 'error' => 'URL kiểm tra trỏ tới địa chỉ IP nội bộ/dành riêng nên bị chặn (chống SSRF).'];
+        }
+    }
+
+    // Ưu tiên IPv4 nếu có để tương thích tốt hơn với hạ tầng hosting
+    $resolvedIp = $candidateIps[0];
+    foreach ($candidateIps as $ip) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            $resolvedIp = $ip;
+            break;
+        }
+    }
+
+    return [
+        'ok'          => true,
+        'host'        => $host,
+        'port'        => $port,
+        'scheme'      => $scheme,
+        'resolved_ip' => $resolvedIp,
+    ];
+}
+
 function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $changedBy): array
 {
     if (!function_exists('curl_init')) {
@@ -66,25 +158,23 @@ function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $chan
             continue;
         }
 
-        $parts = parse_url($url);
-        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        if (
-            !filter_var($url, FILTER_VALIDATE_URL) ||
-            !in_array($scheme, ['http', 'https'], true) ||
-            empty($parts['host']) ||
-            isset($parts['user']) ||
-            isset($parts['pass'])
-        ) {
+        $urlCheck = validateHealthCheckUrl($url);
+        if (empty($urlCheck['ok'])) {
             $results[] = [
                 'service_id' => $id,
                 'name' => $service['name'],
                 'check_url' => $url,
                 'current_status' => $service['status'],
                 'check_status' => 'invalid_url',
-                'error' => 'URL kiểm tra không hợp lệ.',
+                'error' => (string) ($urlCheck['error'] ?? 'URL kiểm tra không hợp lệ.'),
             ];
             continue;
         }
+
+        $safeHost = (string) $urlCheck['host'];
+        $port = (int) $urlCheck['port'];
+        $resolvedIp = (string) $urlCheck['resolved_ip'];
+        $formattedIp = str_contains($resolvedIp, ':') ? "[{$resolvedIp}]" : $resolvedIp;
 
         $startedAt = microtime(true);
         $curl = curl_init($url);
@@ -101,6 +191,8 @@ function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $chan
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_USERAGENT => 'UTH-StatusPage-HealthCheck/2.0',
+            // Ghim đúng IP công khai đã kiểm tra nhằm ngăn tấn công DNS rebinding
+            CURLOPT_RESOLVE => ["{$safeHost}:{$port}:{$formattedIp}"],
         ]);
 
         $response = curl_exec($curl);
@@ -112,10 +204,9 @@ function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $chan
         $isBotBlocked = in_array($httpCode, [403, 405], true);
         $tcpProbe = null;
         $probeMethod = 'http';
-        $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
 
         if ($httpCode === 0 || $isBotBlocked) {
-            $tcpProbe = runTcpPortProbe((string) $parts['host'], $port, 3.0);
+            $tcpProbe = runTcpPortProbe($formattedIp, $port, 3.0);
             $probeMethod = 'http+tcp_fallback';
         }
 

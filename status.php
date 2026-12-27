@@ -13,6 +13,7 @@ require_once __DIR__ . '/config/service_status.php';
 require_once __DIR__ . '/config/incident_meta.php';
 require_once __DIR__ . '/config/incident_dedup.php';
 require_once __DIR__ . '/config/maintenance_lock.php';
+require_once __DIR__ . '/config/notifier.php';
 
 $pdo = Database::getInstance();
 $pdo->exec('SET NAMES utf8mb4');
@@ -317,7 +318,7 @@ $overallBannerCls = $overallStatus === 'operational'
             <?php endif; ?>
             <?php if (!empty($inc['workaround_note'])): ?>
               <div class="small p-2 rounded mt-2" style="background:var(--uth-teal-soft);">
-                <i class="fa-solid fa-lightbulb me-1 text-warning"></i><strong>Hướng dẫn tạm trong lúc chờ:</strong> <?= htmlspecialchars((string) $inc['workaround_note']) ?>
+                <i class="fa-solid fa-lightbulb me-1 text-warning"></i><strong>Hướng dẫn tạm trong lúc chờ:</strong> <?= htmlspecialchars(sanitizePublicNotificationMessage((string) $inc['workaround_note'])) ?>
               </div>
             <?php endif; ?>
           </div>

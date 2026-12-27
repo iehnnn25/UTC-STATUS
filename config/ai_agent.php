@@ -14,6 +14,7 @@ require_once __DIR__ . '/ai_config.php';
 require_once __DIR__ . '/service_status.php';
 require_once __DIR__ . '/maintenance_lock.php';
 require_once __DIR__ . '/incident_media.php';
+require_once __DIR__ . '/incident_dedup.php';
 require_once __DIR__ . '/smtp_mailer.php';
 
 /**
@@ -470,6 +471,79 @@ function executeAgentTool(
                 $description = $title;
             }
             $finalLocation = $location !== '' ? $location : 'Hệ thống trực tuyến';
+            $reporterEmail = mb_substr((string) ($actor['email'] ?: ($actor['username'] . '@student.uth.edu.vn')), 0, 150);
+
+            ensureIncidentReportSupportersTable($pdo);
+
+            // Tự động gộp nếu trùng báo cáo đang mở (cùng dịch vụ, tiêu đề tương đồng, vị trí tương thích trong 24h)
+            $mergeTarget = findAutoMergeTarget($pdo, $serviceId, $title, INCIDENT_DEDUP_WINDOW_HOURS, $finalLocation);
+            if ($mergeTarget !== null) {
+                $joinRes = addIncidentReportSupporter($pdo, (int) $mergeTarget['id'], [
+                    'user_id'      => $userId > 0 ? $userId : null,
+                    'student_code' => (string) $actor['username'],
+                    'name'         => (string) $actor['full_name'],
+                    'email'        => $reporterEmail,
+                    'note'         => mb_substr($description, 0, 240, 'UTF-8'),
+                ]);
+                if (!empty($joinRes['ok'])) {
+                    try {
+                        $ip = function_exists('getClientIpAddress') ? getClientIpAddress() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+                        $pdo->prepare(
+                            'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                             VALUES (:uid, :uname, "auto_merge_incident_report", "incident_report", :tid, :det, :ip, NOW())'
+                        )->execute([
+                            ':uid'   => $userId > 0 ? $userId : null,
+                            ':uname' => mb_substr((string) $actor['username'], 0, 80),
+                            ':tid'   => (int) $joinRes['report_id'],
+                            ':det'   => "AI Agent tự động gộp báo cáo trùng '{$title}' vào [#{$joinRes['report_id']}] ({$svcLabel}) — tổng {$joinRes['affected_count']} người bị ảnh hưởng",
+                            ':ip'    => substr((string) $ip, 0, 45),
+                        ]);
+                    } catch (Throwable $e) {
+                        error_log('[AI Agent AutoMerge Log Error] ' . $e->getMessage());
+                    }
+
+                    return [
+                        'ok'         => true,
+                        'refresh_ui' => true,
+                        'trace'      => [
+                            'tool'    => 'create_incident_report',
+                            'label'   => "Gộp vào báo cáo có sẵn (#{$joinRes['report_id']})",
+                            'status'  => 'ok',
+                            'summary' => "{$svcLabel} • {$joinRes['affected_count']} người bị ảnh hưởng",
+                        ],
+                        'data'       => [
+                            'report_id'      => (int) $joinRes['report_id'],
+                            'merged'         => true,
+                            'affected_count' => (int) $joinRes['affected_count'],
+                            'fifo_rank'      => (string) $joinRes['fifo_rank'],
+                            'service'        => (string) $joinRes['service_name'],
+                            'location'       => $finalLocation,
+                        ],
+                        'message'    => "🔁 **ĐÃ GỘP VÀO BÁO CÁO SỰ CỐ CÓ SẴN ([#{$joinRes['report_id']}])!**\n\n"
+                            . "• Hệ thống phát hiện lỗi tương tự ở dịch vụ **{$svcLabel}** đã được ghi nhận trước đó (tránh trùng hàng đợi FIFO).\n"
+                            . "• Tổng số sinh viên cùng gặp lỗi hiện tại: **{$joinRes['affected_count']} người**\n"
+                            . "• Thứ tự ưu tiên FIFO: **{$joinRes['fifo_rank']}**\n\n"
+                            . "Khi đội ngũ IT xử lý xong báo cáo `[#{$joinRes['report_id']}]`, hệ thống sẽ gửi thông báo tới email `{$reporterEmail}` của bạn.",
+                    ];
+                }
+            }
+
+            // Chống spam tạo quá nhiều báo cáo sự cố MỚI riêng biệt qua AI Agent
+            $waitSecs = getIncidentReportRateLimitWaitSeconds($pdo, $reporterEmail);
+            if ($waitSecs > 0) {
+                $waitMins = (int) ceil($waitSecs / 60);
+                return [
+                    'ok'      => false,
+                    'trace'   => [
+                        'tool'    => 'create_incident_report',
+                        'label'   => 'Giới hạn chống spam báo cáo',
+                        'status'  => 'rate_limited',
+                        'summary' => "Chờ {$waitMins} phút",
+                    ],
+                    'data'    => ['retry_after_seconds' => $waitSecs],
+                    'message' => "⏳ Bạn đã gửi quá nhiều báo cáo sự cố mới liên tiếp (tối đa " . INCIDENT_REPORT_MAX_NEW_PER_WINDOW . " báo cáo / " . INCIDENT_REPORT_RATE_WINDOW_MINUTES . " phút). Vui lòng chờ khoảng **{$waitMins} phút** hoặc bấm **\"Tôi cũng gặp lỗi này (+1)\"** vào báo cáo đang mở.",
+                ];
+            }
 
             $hasShotCol = ensureIncidentReportScreenshotColumn($pdo);
             $sql = $hasShotCol
@@ -484,7 +558,7 @@ function executeAgentTool(
                 ':loc'    => mb_substr($finalLocation, 0, 150),
                 ':rname'  => mb_substr((string) $actor['full_name'], 0, 100),
                 ':scode'  => mb_substr((string) $actor['username'], 0, 50),
-                ':remail' => mb_substr((string) ($actor['email'] ?: ($actor['username'] . '@student.uth.edu.vn')), 0, 150),
+                ':remail' => $reporterEmail,
                 ':title'  => mb_substr($title, 0, 255),
                 ':descr'  => $description,
                 ':sev'    => $severity,

@@ -10,6 +10,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/service_status.php';
 require_once __DIR__ . '/../config/incident_meta.php';
 require_once __DIR__ . '/../config/incident_dedup.php';
+require_once __DIR__ . '/../config/notifier.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -86,7 +87,7 @@ try {
             'started_fmt'           => $started !== '' ? date('H:i d/m/Y', strtotime($started)) : '',
             'expected_resolved_at'  => $eta,
             'expected_resolved_fmt' => $eta ? date('H:i d/m/Y', strtotime($eta)) : null,
-            'workaround_note'       => !empty($inc['workaround_note']) ? (string) $inc['workaround_note'] : null,
+            'workaround_note'       => !empty($inc['workaround_note']) ? sanitizePublicNotificationMessage((string) $inc['workaround_note']) : null,
             'affected_services'     => (string) ($inc['affected_services'] ?? 'Hệ thống chung'),
         ];
     }, $metrics['active_incidents'] ?? []);

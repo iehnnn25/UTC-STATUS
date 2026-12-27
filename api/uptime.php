@@ -11,6 +11,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/service_status.php';
+require_once __DIR__ . '/../config/notifier.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -114,6 +115,12 @@ try {
     );
     $incStmt->execute([':id' => $serviceId]);
     $serviceIncidents = $incStmt->fetchAll();
+    foreach ($serviceIncidents as &$sInc) {
+        if (isset($sInc['latest_update']) && $sInc['latest_update'] !== null) {
+            $sInc['latest_update'] = sanitizePublicNotificationMessage((string) $sInc['latest_update']);
+        }
+    }
+    unset($sInc);
 
     jsonOut(200, [
         'service' => [
